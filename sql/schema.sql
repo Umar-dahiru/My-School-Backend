@@ -1,0 +1,149 @@
+-- =====================================================================
+-- SmartSchool database schema (Supabase / PostgreSQL 13+)
+-- Safe to run more than once.
+-- =====================================================================
+
+-- ---------- Users (admins and teachers) ----------
+create table if not exists users (
+  id              uuid primary key default gen_random_uuid(),
+  role            text not null check (role in ('admin', 'teacher')),
+  name            text not null,
+  email           text not null,
+  password_hash   text not null,
+  phone           text,
+  gender          text check (gender in ('Male', 'Female')),
+  qualification   text,
+  employment_date date,
+  status          text not null default 'active' check (status in ('active', 'disabled')),
+  created_at      timestamptz not null default now()
+);
+
+create unique index if not exists users_email_unique on users (lower(email));
+
+
+-- ---------- Classes ----------
+create table if not exists classes (
+  id                uuid primary key default gen_random_uuid(),
+  name              text not null unique,
+  level             text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_teacher_id  uuid references users (id) on delete set null,
+  status            text not null default 'active' check (status in ('active', 'inactive'))
+);
+
+
+-- ---------- Subjects ----------
+create table if not exists subjects (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null unique,
+  code         text not null unique,
+  description  text not null default '',
+  levels       text[] not null check (cardinality(levels) > 0),
+  status       text not null default 'active' check (status in ('active', 'inactive'))
+);
+
+
+-- ---------- Which subjects each class offers ----------
+create table if not exists class_subjects (
+  class_id    uuid not null references classes (id) on delete cascade,
+  subject_id  uuid not null references subjects (id) on delete cascade,
+  primary key (class_id, subject_id)
+);
+
+
+-- ---------- Students ----------
+create table if not exists students (
+  id              uuid primary key default gen_random_uuid(),
+  admission_no    text not null unique,
+  first_name      text not null,
+  middle_name     text not null default '',
+  last_name       text not null,
+  gender          text not null check (gender in ('Male', 'Female')),
+  dob             date,
+  class_id        uuid not null references classes (id) on delete restrict,
+  guardian_name   text not null default '',
+  guardian_phone  text not null default '',
+  email           text not null default '',
+  admission_date  date,
+  status          text not null default 'Active'
+                  check (status in ('Active', 'Inactive', 'Graduated', 'Withdrawn'))
+);
+
+create index if not exists students_class_idx on students (class_id);
+
+
+-- ---------- Teacher assignments (teacher + class + subject) ----------
+create table if not exists teacher_assignments (
+  id             uuid primary key default gen_random_uuid(),
+  teacher_id     uuid not null references users (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  status         text not null default 'active' check (status in ('active', 'inactive')),
+  unique (teacher_id, class_id, subject_id, academic_year)
+);
+
+
+-- ---------- Assessments (scores) ----------
+create table if not exists assessments (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete restrict,
+  subject_id     uuid not null references subjects (id) on delete restrict,
+  teacher_id     uuid references users (id) on delete set null,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  ca1            smallint not null check (ca1 between 0 and 20),
+  ca2            smallint not null check (ca2 between 0 and 20),
+  ca3            smallint not null check (ca3 between 0 and 20),
+  exam           smallint not null check (exam between 0 and 40),
+  total          smallint generated always as (ca1 + ca2 + ca3 + exam) stored,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  unique (student_id, subject_id, term, academic_year)
+);
+
+create index if not exists assessments_lookup_idx
+  on assessments (class_id, subject_id, academic_year, term);
+
+
+-- ---------- Activity log (append only) ----------
+create table if not exists activity_logs (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid references users (id) on delete set null,
+  user_name   text not null,
+  role        text not null,
+  action      text not null,
+  details     text not null default '',
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists activity_logs_time_idx on activity_logs (created_at desc);
+
+
+-- ---------- School settings (always exactly one row) ----------
+create table if not exists settings (
+  id             int primary key default 1 check (id = 1),
+  school_name    text not null,
+  address        text not null default '',
+  academic_year  text not null,
+  current_term   text not null default 'First Term',
+  principal      text not null default 'The Principal'
+);
+
+
+-- =====================================================================
+-- Security: Supabase exposes the "public" schema through its own web API.
+-- This backend does not use that API, so we switch on Row Level Security
+-- with no policies. The backend connects as the "postgres" role, which
+-- bypasses these rules, while anyone using the public Supabase API key
+-- is denied all access.
+-- =====================================================================
+alter table users               enable row level security;
+alter table classes             enable row level security;
+alter table subjects            enable row level security;
+alter table class_subjects      enable row level security;
+alter table students            enable row level security;
+alter table teacher_assignments enable row level security;
+alter table assessments         enable row level security;
+alter table activity_logs       enable row level security;
+alter table settings            enable row level security;
