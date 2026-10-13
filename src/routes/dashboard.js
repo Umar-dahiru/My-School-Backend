@@ -1,7 +1,41 @@
 import { Router } from 'express';
 import { query, queryOne } from '../db.js';
+import { gradeFor } from '../utils/grading.js';
 
 const router = Router();
+
+const GRADE_ORDER = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+
+/**
+ * How many scores fall in each grade for the current session and term.
+ * Teachers only count their own scores. Uses the grading scale in
+ * utils/grading.js, so changing the scale there changes this chart too.
+ */
+async function loadGradeDistribution(teacherId = null) {
+  const params = teacherId ? [teacherId] : [];
+
+  const { rows } = await query(
+    `select a.total, count(*)::int as count
+       from assessments a
+       join settings s
+         on s.academic_year = a.academic_year
+        and s.current_term = a.term
+      ${teacherId ? 'where a.teacher_id = $1' : ''}
+      group by a.total`,
+    params
+  );
+
+  const counts = Object.fromEntries(GRADE_ORDER.map((grade) => [grade, 0]));
+
+  rows.forEach((row) => {
+    const { grade } = gradeFor(row.total);
+
+    counts[grade] = (counts[grade] || 0) + row.count;
+  });
+
+  return Object.entries(counts).map(([grade, count]) => ({ grade, count }));
+}
 
 
 router.get('/', async (req, res) => {
@@ -60,17 +94,23 @@ router.get('/', async (req, res) => {
       [userId]
     );
 
-    return res.json({ stats, assignments, recentActivities, recentAssessments });
+    return res.json({
+      stats,
+      assignments,
+      gradeDistribution: await loadGradeDistribution(userId),
+      recentActivities,
+      recentAssessments,
+    });
   }
 
   // ---------- Admin dashboard ----------
   const stats = await queryOne(
     `select
-       (select count(*) from students)::int               as students,
+       (select count(*) from students)::int                     as students,
        (select count(*) from users where role = 'teacher')::int as teachers,
-       (select count(*) from classes)::int                as classes,
-       (select count(*) from subjects)::int               as subjects,
-       (select count(*) from assessments)::int            as assessments`
+       (select count(*) from classes)::int                      as classes,
+       (select count(*) from subjects)::int                     as subjects,
+       (select count(*) from assessments)::int                  as assessments`
   );
 
   const { rows: studentsByLevel } = await query(
@@ -81,7 +121,21 @@ router.get('/', async (req, res) => {
       order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`
   );
 
-  return res.json({ stats, studentsByLevel, recentActivities, recentAssessments });
+  const { rows: studentsByGender } = await query(
+    `select gender, count(*)::int as count
+       from students
+      group by gender
+      order by gender`
+  );
+
+  return res.json({
+    stats,
+    studentsByLevel,
+    studentsByGender,
+    gradeDistribution: await loadGradeDistribution(),
+    recentActivities,
+    recentAssessments,
+  });
 });
 
 

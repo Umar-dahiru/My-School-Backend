@@ -5,6 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { gradeFor, commentFor } from '../utils/grading.js';
+import { streamReportPdf } from '../utils/reportPdf.js';
 
 const router = Router();
 
@@ -120,6 +121,9 @@ async function loadSchool() {
 }
 
 
+// ---------------------------------------------------------------
+// JSON reports (used by the "Check missing scores" screen)
+// ---------------------------------------------------------------
 router.get('/class/:classId', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
 
@@ -160,6 +164,67 @@ router.get('/student/:id', async (req, res) => {
     term,
     expectedSubjects: report.expectedSubjects,
     ...card,
+  });
+});
+
+
+// ---------------------------------------------------------------
+// PDF reports (used for preview, print and download)
+// ---------------------------------------------------------------
+
+// Every student in the class, one per page.
+router.get('/class/:classId/pdf', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your classes.');
+  }
+
+  const report = await buildClassReport(req.params.classId, year, term);
+
+  if (report.students.length === 0) {
+    throw httpError(404, 'This class has no active students.');
+  }
+
+  await logActivity(req.user, 'Report generated', `${report.class.name} (class PDF), ${term} ${year}`);
+
+  streamReportPdf(res, {
+    school: await loadSchool(),
+    report,
+    cards: report.students,
+    fileName: `${report.class.name} ${term} ${year}`,
+  });
+});
+
+
+// One student.
+router.get('/student/:id/pdf', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+
+  const student = await queryOne('select class_id from students where id = $1', [req.params.id]);
+
+  if (!student) {
+    throw httpError(404, 'Student not found.');
+  }
+
+  if (!(await canViewClass(req.user, student.class_id))) {
+    throw httpError(403, 'This student is not in one of your classes.');
+  }
+
+  const report = await buildClassReport(student.class_id, year, term);
+  const card = report.students.find((row) => row.student.id === req.params.id);
+
+  if (!card) {
+    throw httpError(404, 'Only active students have report cards.');
+  }
+
+  await logActivity(req.user, 'Report generated', `${card.student.name} (PDF), ${term} ${year}`);
+
+  streamReportPdf(res, {
+    school: await loadSchool(),
+    report,
+    cards: [card],
+    fileName: `${card.student.name} ${term} ${year}`,
   });
 });
 
