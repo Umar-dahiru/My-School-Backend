@@ -147,3 +147,27 @@ alter table teacher_assignments enable row level security;
 alter table assessments         enable row level security;
 alter table activity_logs       enable row level security;
 alter table settings            enable row level security;
+
+
+-- =====================================================================
+-- Class history: remembers each student's class per session
+-- (used by promotion, graduation and old report cards)
+-- =====================================================================
+create table if not exists student_class_history (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  academic_year  text not null,
+  action         text not null check (action in ('Promoted', 'Graduated')),
+  to_class_id    uuid references classes (id) on delete set null,
+  changed_by     uuid references users (id) on delete set null,
+  created_at     timestamptz not null default now()
+);
+
+create index if not exists student_history_student_idx
+  on student_class_history (student_id);
+
+create index if not exists student_history_class_year_idx
+  on student_class_history (class_id, academic_year);
+
+alter table student_class_history enable row level security;

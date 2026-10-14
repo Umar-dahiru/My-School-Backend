@@ -17,6 +17,38 @@ const periodSchema = z.object({
 
 
 /**
+ * Students who belong on a class report for a session.
+ * This includes students who have since been promoted or have graduated,
+ * so old report cards keep working after promotion.
+ *
+ * A student is included when they:
+ *   - have scores recorded in that class for that session, or
+ *   - were moved out of that class (class history) in that session, or
+ *   - are in that class right now and the session is the current one.
+ */
+async function findClassStudents(classId, year, term = null) {
+  const { rows } = await query(
+    `select s.id,
+            s.admission_no as "admissionNo",
+            concat_ws(' ', s.first_name, s.middle_name, s.last_name) as name,
+            s.gender
+       from students s
+      where s.id in (select student_id from assessments
+                      where class_id = $1 and academic_year = $2
+                        and ($3::text is null or term = $3))
+         or s.id in (select student_id from student_class_history
+                      where class_id = $1 and academic_year = $2)
+         or (s.class_id = $1 and s.status = 'Active'
+             and $2 = (select academic_year from settings))
+      order by s.last_name, s.first_name`,
+    [classId, year, term]
+  );
+
+  return rows;
+}
+
+
+/**
  * Build the full report for one class.
  *
  * Rules:
@@ -33,16 +65,7 @@ async function buildClassReport(classId, year, term) {
     throw httpError(404, 'Class not found.');
   }
 
-  const { rows: students } = await query(
-    `select id,
-            admission_no as "admissionNo",
-            concat_ws(' ', first_name, middle_name, last_name) as name,
-            gender
-       from students
-      where class_id = $1 and status = 'Active'
-      order by last_name, first_name`,
-    [classId]
-  );
+  const students = await findClassStudents(classId, year, term);
 
   const { rows: scores } = await query(
     `select a.student_id as "studentId",
@@ -122,6 +145,20 @@ async function loadSchool() {
 
 
 // ---------------------------------------------------------------
+// Student list for a class and session (includes students who moved up)
+// ---------------------------------------------------------------
+router.get('/class/:classId/students', async (req, res) => {
+  const { year } = z.object({ year: z.string().min(4) }).parse(req.query);
+
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your classes.');
+  }
+
+  res.json({ data: await findClassStudents(req.params.classId, year) });
+});
+
+
+// ---------------------------------------------------------------
 // JSON reports (used by the "Check missing scores" screen)
 // ---------------------------------------------------------------
 router.get('/class/:classId', async (req, res) => {
@@ -148,12 +185,19 @@ router.get('/student/:id', async (req, res) => {
     throw httpError(404, 'Student not found.');
   }
 
-  if (!(await canViewClass(req.user, student.class_id))) {
+  // For an old session the student may have been in a different class.
+  const classId = req.query.classId || student.class_id;
+
+  if (!(await canViewClass(req.user, classId))) {
     throw httpError(403, 'This student is not in one of your classes.');
   }
 
-  const report = await buildClassReport(student.class_id, year, term);
+  const report = await buildClassReport(classId, year, term);
   const card = report.students.find((row) => row.student.id === req.params.id);
+
+  if (!card) {
+    throw httpError(404, 'This student has no report for that class and period.');
+  }
 
   await logActivity(req.user, 'Report generated', `${card.student.name}, ${term} ${year}`);
 
@@ -183,7 +227,7 @@ router.get('/class/:classId/pdf', async (req, res) => {
   const report = await buildClassReport(req.params.classId, year, term);
 
   if (report.students.length === 0) {
-    throw httpError(404, 'This class has no active students.');
+    throw httpError(404, 'This class has no students for that session.');
   }
 
   await logActivity(req.user, 'Report generated', `${report.class.name} (class PDF), ${term} ${year}`);
@@ -207,15 +251,17 @@ router.get('/student/:id/pdf', async (req, res) => {
     throw httpError(404, 'Student not found.');
   }
 
-  if (!(await canViewClass(req.user, student.class_id))) {
+  const classId = req.query.classId || student.class_id;
+
+  if (!(await canViewClass(req.user, classId))) {
     throw httpError(403, 'This student is not in one of your classes.');
   }
 
-  const report = await buildClassReport(student.class_id, year, term);
+  const report = await buildClassReport(classId, year, term);
   const card = report.students.find((row) => row.student.id === req.params.id);
 
   if (!card) {
-    throw httpError(404, 'Only active students have report cards.');
+    throw httpError(404, 'This student has no report for that class and period.');
   }
 
   await logActivity(req.user, 'Report generated', `${card.student.name} (PDF), ${term} ${year}`);
