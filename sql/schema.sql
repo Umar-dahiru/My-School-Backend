@@ -171,3 +171,55 @@ create index if not exists student_history_class_year_idx
   on student_class_history (class_id, academic_year);
 
 alter table student_class_history enable row level security;
+
+
+
+-- =====================================================================
+-- Announcements (staff notices and parent notices)
+-- =====================================================================
+
+-- Parent email address, used for emailing announcements
+alter table students add column if not exists guardian_email text not null default '';
+
+create table if not exists announcements (
+  id               uuid primary key default gen_random_uuid(),
+  title            text not null,
+  body             text not null,
+  audience         text not null check (audience in
+                     ('staff', 'teachers', 'admins', 'parents_all', 'parents_level', 'parents_class')),
+  level            text check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_id         uuid references classes (id) on delete set null,
+  pinned           boolean not null default false,
+  expires_at       timestamptz,
+  created_by       uuid references users (id) on delete set null,
+  created_by_name  text not null,
+  email_requested  boolean not null default false,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists announcements_created_idx on announcements (created_at desc);
+
+-- Which staff member has read which announcement
+create table if not exists announcement_reads (
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  user_id          uuid not null references users (id) on delete cascade,
+  read_at          timestamptz not null default now(),
+  primary key (announcement_id, user_id)
+);
+
+-- One row per parent email address, so failed emails can be retried
+create table if not exists announcement_deliveries (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  email            text not null,
+  guardian_name    text not null default '',
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, email)
+);
+
+alter table announcements           enable row level security;
+alter table announcement_reads      enable row level security;
+alter table announcement_deliveries enable row level security;

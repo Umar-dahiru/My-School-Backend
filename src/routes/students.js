@@ -27,6 +27,7 @@ const studentFields = {
   dob: optionalDate,
   guardianName: z.string().trim().default(''),
   guardianPhone: z.string().trim().default(''),
+  guardianEmail: z.union([z.string().trim().email(), z.literal('')]).default(''),
   email: z.union([z.string().email(), z.literal('')]).default(''),
   admissionDate: optionalDate,
   status: z.enum(['Active', 'Inactive', 'Graduated', 'Withdrawn']).default('Active'),
@@ -60,6 +61,7 @@ const SELECT_STUDENT = `
          c.level,
          s.guardian_name    as "guardianName",
          s.guardian_phone   as "guardianPhone",
+         s.guardian_email   as "guardianEmail",
          s.email,
          s.admission_date   as "admissionDate",
          s.status
@@ -70,9 +72,9 @@ const SELECT_STUDENT = `
 const INSERT_STUDENT = `
   insert into students (
     admission_no, first_name, middle_name, last_name, gender, dob, class_id,
-    guardian_name, guardian_phone, email, admission_date, status
+    guardian_name, guardian_phone, guardian_email, email, admission_date, status
   )
-  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `;
 
 function studentValues(student) {
@@ -86,6 +88,7 @@ function studentValues(student) {
     student.classId,
     student.guardianName,
     student.guardianPhone,
+    student.guardianEmail,
     student.email,
     emptyToNull(student.admissionDate),
     student.status,
@@ -185,8 +188,9 @@ router.put('/:id', adminOnly, async (req, res) => {
         set admission_no = $1,  first_name = $2,    middle_name = $3,
             last_name = $4,     gender = $5,        dob = $6,
             class_id = $7,      guardian_name = $8, guardian_phone = $9,
-            email = $10,        admission_date = $11, status = $12
-      where id = $13
+            guardian_email = $10, email = $11,      admission_date = $12,
+            status = $13
+      where id = $14
       returning id`,
     [...studentValues(student), req.params.id]
   );

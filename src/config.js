@@ -54,4 +54,14 @@ export const config = {
 
   defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
+
+  // Email for parent announcements. "gmail" uses a Gmail app password;
+  // "brevo" is an alternative that works on hosts that block SMTP.
+  email: {
+    provider: process.env.EMAIL_PROVIDER || 'gmail',
+    from: process.env.EMAIL_FROM || process.env.GMAIL_USER || '',
+    gmailUser: process.env.GMAIL_USER || '',
+    gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
+    brevoApiKey: process.env.BREVO_API_KEY || '',
+  },
 };
