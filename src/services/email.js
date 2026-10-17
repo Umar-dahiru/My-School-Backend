@@ -45,7 +45,7 @@ async function getGmailTransporter() {
     },
     connectionTimeout: 15000,
     greetingTimeout: 15000,
-    socketTimeout: 20000,
+    socketTimeout: 30000,
   });
 
   return transporter;
@@ -53,47 +53,58 @@ async function getGmailTransporter() {
 
 
 /**
- * Send one email.
- *   to       - recipient address
- *   fromName - the school name shown as the sender
+ * Send ONE email to a whole block of parents (up to 100 addresses).
+ * Parents are put in "bcc", so they cannot see each other's addresses.
+ * Returns { rejected } with the addresses the mail server refused.
  */
-export async function sendEmail({ to, fromName, subject, text, html }) {
+export async function sendBlock({ fromName, subject, text, html, recipients }) {
   const senderName = String(fromName || 'School').replace(/["<>]/g, '');
 
   // Optional alternative: Brevo's web API (works on hosts that block SMTP).
+  // Not tested yet. It sends to the school's own address with the parents in bcc.
   if (config.email.provider === 'brevo') {
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': config.email.brevoApiKey,
-        'content-type': 'application/json',
-        accept: 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { name: senderName, email: config.email.from },
-        to: [{ email: to }],
-        subject,
-        textContent: text,
-        htmlContent: html,
-      }),
-    });
+    const rejected = [];
 
-    if (!response.ok) {
-      const detail = await response.text();
+    for (let start = 0; start < recipients.length; start += 50) {
+      const group = recipients.slice(start, start + 50);
 
-      throw new Error(`Brevo error ${response.status}: ${detail.slice(0, 200)}`);
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': config.email.brevoApiKey,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: config.email.from },
+          to: [{ email: config.email.from }],
+          bcc: group.map((email) => ({ email })),
+          subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+      });
+
+      if (!response.ok) {
+        const detail = await response.text();
+
+        throw new Error(`Brevo error ${response.status}: ${detail.slice(0, 200)}`);
+      }
     }
 
-    return;
+    return { rejected };
   }
 
   const mailer = await getGmailTransporter();
 
-  await mailer.sendMail({
+  const info = await mailer.sendMail({
     from: `"${senderName}" <${config.email.gmailUser}>`,
-    to,
+    to: config.email.gmailUser,
+    bcc: recipients,
     subject,
     text,
     html,
   });
+
+  return { rejected: info.rejected || [] };
 }

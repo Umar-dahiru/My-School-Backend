@@ -63,5 +63,8 @@ export const config = {
     gmailUser: process.env.GMAIL_USER || '',
     gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
     brevoApiKey: process.env.BREVO_API_KEY || '',
+
+    // Emails are sent in blocks of at most this many addresses (100 is the limit).
+    blockSize: Math.min(100, Math.max(1, Number(process.env.EMAIL_BLOCK_SIZE) || 100)),
   },
 };

@@ -178,6 +178,35 @@ router.get('/', async (req, res) => {
 });
 
 
+// The highest admission number used with the current prefix, so the admin
+// knows where to continue from. (Must stay above the "/:id" route.)
+router.get('/last-admission', adminOnly, async (_req, res) => {
+  const prefix = await loadPrefix();
+
+  const last = await queryOne(
+    `select admission_no as "admissionNo",
+            substring(admission_no from char_length($1) + 1) as suffix
+       from students
+      where admission_no like $2
+        and substring(admission_no from char_length($1) + 1) ~ '^[0-9]+$'
+      order by substring(admission_no from char_length($1) + 1)::bigint desc
+      limit 1`,
+    [prefix, `${prefix}%`]
+  );
+
+  // Next number keeps the same width, for example 0042 -> 0043
+  const nextNumber = last
+    ? String(Number(last.suffix) + 1).padStart(last.suffix.length, '0')
+    : '0001';
+
+  res.json({
+    prefix,
+    lastAdmissionNo: last ? last.admissionNo : null,
+    nextNumber,
+  });
+});
+
+
 router.get('/:id', async (req, res) => {
   const student = await queryOne(`${SELECT_STUDENT} where s.id = $1`, [req.params.id]);
 

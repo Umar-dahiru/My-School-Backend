@@ -22,6 +22,9 @@ import reportRoutes from './routes/reports.js';
 import activityRoutes from './routes/activity.js';
 import settingsRoutes from './routes/settings.js';
 import adminRoutes from './routes/admin.js';
+import attendanceRoutes from './routes/attendance.js';
+import examRoutes from './routes/exams.js';
+import schoolReportRoutes from './routes/schoolReport.js';
 
 
 const app = express();
@@ -63,6 +66,9 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/attendance', attendanceRoutes);
+app.use('/api/exam-papers', examRoutes);
+app.use('/api/school-report', schoolReportRoutes);
 
 
 // ---------- Errors ----------

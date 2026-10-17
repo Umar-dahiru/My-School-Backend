@@ -272,3 +272,68 @@ end $$;
 update settings
    set school_name = 'Ibnu Abbas Center for Arabic and Islamic Education Yola'
  where school_name = 'SmartSchool Islamic Academy';
+
+
+
+-- =====================================================================
+-- Chunk 2: emails are sent in blocks; each delivery remembers its block
+-- =====================================================================
+alter table announcement_deliveries add column if not exists batch int not null default 1;
+
+
+-- =====================================================================
+-- Update 5: attendance and exam questions
+-- =====================================================================
+
+-- One row per student per day
+create table if not exists attendance (
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid not null references students (id) on delete cascade,
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  status           text not null check (status in ('present', 'absent', 'late', 'excused')),
+  marked_by        uuid references users (id) on delete set null,
+  updated_at       timestamptz not null default now(),
+  unique (student_id, attendance_date)
+);
+
+create index if not exists attendance_class_date_idx on attendance (class_id, attendance_date);
+
+
+-- Exam papers written by teachers (one per class, subject, session and term)
+create table if not exists exam_papers (
+  id                uuid primary key default gen_random_uuid(),
+  teacher_id        uuid references users (id) on delete set null,
+  teacher_name      text not null,
+  class_id          uuid not null references classes (id) on delete cascade,
+  subject_id        uuid not null references subjects (id) on delete cascade,
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  title             text not null,
+  duration_minutes  int check (duration_minutes between 5 and 600),
+  instructions      text not null default '',
+  status            text not null default 'draft' check (status in ('draft', 'submitted')),
+  submitted_at      timestamptz,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+
+create table if not exists exam_questions (
+  id         uuid primary key default gen_random_uuid(),
+  paper_id   uuid not null references exam_papers (id) on delete cascade,
+  position   int not null,
+  section    text not null check (section in ('objective', 'theory')),
+  body       text not null,
+  marks      smallint not null check (marks between 1 and 100),
+  option_a   text not null default '',
+  option_b   text not null default '',
+  option_c   text not null default '',
+  option_d   text not null default '',
+  answer     text not null default '' check (answer in ('', 'A', 'B', 'C', 'D')),
+  unique (paper_id, position)
+);
+
+alter table attendance     enable row level security;
+alter table exam_papers    enable row level security;
+alter table exam_questions enable row level security;

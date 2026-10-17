@@ -5,7 +5,8 @@ import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { getPagination } from '../utils/filters.js';
-import { isEmailConfigured, sendEmail } from '../services/email.js';
+import { config } from '../config.js';
+import { isEmailConfigured, sendBlock } from '../services/email.js';
 
 const router = Router();
 
@@ -177,6 +178,8 @@ async function findParents(announcement) {
 
 /**
  * Create one pending email row per unique parent email address.
+ * Addresses are grouped into blocks of at most config.email.blockSize (100),
+ * so a problem with one block never stops the others.
  */
 async function queueEmails(announcementId, parents) {
   const emails = new Map();
@@ -185,13 +188,27 @@ async function queueEmails(announcementId, parents) {
     if (parent.email) emails.set(parent.email, parent.guardianName);
   });
 
+  const { rows: existing } = await query(
+    'select email from announcement_deliveries where announcement_id = $1',
+    [announcementId]
+  );
+
+  const known = new Set(existing.map((row) => row.email));
+  let position = known.size;
+
   for (const [email, guardianName] of emails) {
+    if (known.has(email)) continue;
+
+    const batch = Math.floor(position / config.email.blockSize) + 1;
+
     await query(
-      `insert into announcement_deliveries (announcement_id, email, guardian_name)
-       values ($1, $2, $3)
+      `insert into announcement_deliveries (announcement_id, email, guardian_name, batch)
+       values ($1, $2, $3, $4)
        on conflict (announcement_id, email) do nothing`,
-      [announcementId, email, guardianName]
+      [announcementId, email, guardianName, batch]
     );
+
+    position += 1;
   }
 
   return emails.size;
@@ -199,12 +216,36 @@ async function queueEmails(announcementId, parents) {
 
 
 /**
- * Send the pending and failed emails of one announcement, one at a time.
- * This runs in the background after the request has already been answered.
+ * The subject, plain text and HTML of an announcement email.
+ */
+function buildMessage(announcement, school) {
+  return {
+    subject: `${school.school_name}: ${announcement.title}`,
+    text: `${announcement.title}\n\n${announcement.body}\n\n${school.school_name}`,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
+        <h2 style="color:#0f6b5c">${escapeHtml(announcement.title)}</h2>
+        <p style="white-space:pre-wrap;line-height:1.5">${escapeHtml(announcement.body)}</p>
+        <hr style="border:none;border-top:1px solid #ddd">
+        <p style="color:#777;font-size:13px">${escapeHtml(school.school_name)}</p>
+      </div>`,
+  };
+}
+
+
+/**
+ * Send the waiting and failed emails of one announcement, one block at a time
+ * (or only one block when onlyBatch is given). Runs in the background after the
+ * request has already been answered.
+ *
+ * A block is ONE email with up to 100 parents in bcc. If a block fails, the
+ * others still go out; the job only stops early when the Gmail account itself is
+ * the problem (wrong password, daily limit) or two blocks fail in a row.
  */
 const running = new Set();
+const PAUSE_BETWEEN_BLOCKS_MS = 4000;
 
-async function sendPendingEmails(announcementId) {
+async function sendPendingEmails(announcementId, onlyBatch = null) {
   if (running.has(announcementId)) {
     return;
   }
@@ -220,52 +261,71 @@ async function sendPendingEmails(announcementId) {
     if (!announcement) return;
 
     const school = await queryOne('select school_name from settings');
+    const message = buildMessage(announcement, school);
 
-    const { rows: deliveries } = await query(
-      `select id, email
+    const { rows: blocks } = await query(
+      `select distinct batch
          from announcement_deliveries
-        where announcement_id = $1 and status in ('pending', 'failed')
-        order by created_at`,
-      [announcementId]
+        where announcement_id = $1
+          and status in ('pending', 'failed')
+          and ($2::int is null or batch = $2)
+        order by batch`,
+      [announcementId, onlyBatch]
     );
 
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-        <h2 style="color:#0f6b5c">${escapeHtml(announcement.title)}</h2>
-        <p style="white-space:pre-wrap;line-height:1.5">${escapeHtml(announcement.body)}</p>
-        <hr style="border:none;border-top:1px solid #ddd">
-        <p style="color:#777;font-size:13px">${escapeHtml(school.school_name)}</p>
-      </div>`;
+    let failedInARow = 0;
 
-    for (const delivery of deliveries) {
+    for (const { batch } of blocks) {
+      const { rows: deliveries } = await query(
+        `select id, email
+           from announcement_deliveries
+          where announcement_id = $1 and batch = $2 and status in ('pending', 'failed')
+          order by created_at`,
+        [announcementId, batch]
+      );
+
       try {
-        await sendEmail({
-          to: delivery.email,
+        const { rejected } = await sendBlock({
           fromName: school.school_name,
-          subject: `${school.school_name}: ${announcement.title}`,
-          text: `${announcement.title}\n\n${announcement.body}\n\n${school.school_name}`,
-          html,
+          ...message,
+          recipients: deliveries.map((delivery) => delivery.email),
         });
 
-        await query(
-          `update announcement_deliveries set status = 'sent', error = '', sent_at = now() where id = $1`,
-          [delivery.id]
-        );
+        const refused = new Set(rejected.map((address) => String(address).toLowerCase()));
+        const sentIds = deliveries.filter((d) => !refused.has(d.email)).map((d) => d.id);
+        const refusedIds = deliveries.filter((d) => refused.has(d.email)).map((d) => d.id);
+
+        if (sentIds.length > 0) {
+          await query(
+            `update announcement_deliveries set status = 'sent', error = '', sent_at = now() where id = any($1)`,
+            [sentIds]
+          );
+        }
+
+        if (refusedIds.length > 0) {
+          await query(
+            `update announcement_deliveries set status = 'failed', error = 'The mail server refused this address' where id = any($1)`,
+            [refusedIds]
+          );
+        }
+
+        failedInARow = 0;
       } catch (error) {
         await query(
-          `update announcement_deliveries set status = 'failed', error = $2 where id = $1`,
-          [delivery.id, String(error.message).slice(0, 300)]
+          `update announcement_deliveries set status = 'failed', error = $2 where id = any($1)`,
+          [deliveries.map((delivery) => delivery.id), String(error.message).slice(0, 300)]
         );
 
-        // Stop early if the account itself is the problem, so we do not fail every email.
-        const stopMessage = /5\.4\.5|daily user sending|quota|rate limit/i.test(error.message);
+        failedInARow += 1;
 
-        if (error.code === 'EAUTH' || stopMessage) {
-          break;
+        const accountProblem = error.code === 'EAUTH' || /5\.4\.5|daily user sending|quota|rate limit/i.test(error.message);
+
+        if (accountProblem || failedInARow >= 2) {
+          break; // the rest stay "pending" and can be sent later
         }
       }
 
-      await sleep(400); // gentle pace so Gmail does not block us
+      await sleep(PAUSE_BETWEEN_BLOCKS_MS); // gentle pace so Gmail does not block us
     }
   } finally {
     running.delete(announcementId);
@@ -273,9 +333,9 @@ async function sendPendingEmails(announcementId) {
 }
 
 
-function startEmailJob(announcementId) {
+function startEmailJob(announcementId, onlyBatch = null) {
   setImmediate(() => {
-    sendPendingEmails(announcementId).catch((error) => console.error('Email job failed:', error));
+    sendPendingEmails(announcementId, onlyBatch).catch((error) => console.error('Email job failed:', error));
   });
 }
 
@@ -454,9 +514,24 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
     pending: deliveries.filter((delivery) => delivery.status === 'pending').length,
   };
 
+  const { rows: blocks } = await query(
+    `select batch,
+            count(*)::int                                        as total,
+            count(*) filter (where status = 'sent')::int         as sent,
+            count(*) filter (where status = 'failed')::int       as failed,
+            count(*) filter (where status = 'pending')::int      as pending
+       from announcement_deliveries
+      where announcement_id = $1
+      group by batch
+      order by batch`,
+    [announcement.id]
+  );
+
   res.json({
     announcement,
     summary,
+    blocks,
+    blockSize: config.email.blockSize,
     emailConfigured: isEmailConfigured(),
     parents: parents.map((parent) => {
       const delivery = byEmail.get(parent.email);
@@ -490,6 +565,13 @@ router.post('/:id/email', adminOnly, async (req, res) => {
     throw httpError(409, 'Email is not set up on the server yet.');
   }
 
+  if (running.has(announcement.id)) {
+    throw httpError(409, 'Emails for this announcement are already being sent. Wait a minute, then refresh.');
+  }
+
+  // Optional: send or retry just one block
+  const { batch } = z.object({ batch: z.number().int().min(1).optional() }).parse(req.body || {});
+
   const parents = await findParents(announcement);
 
   await queueEmails(announcement.id, parents);
@@ -498,11 +580,13 @@ router.post('/:id/email', adminOnly, async (req, res) => {
   const waiting = await queryOne(
     `select count(*)::int as total
        from announcement_deliveries
-      where announcement_id = $1 and status in ('pending', 'failed')`,
-    [announcement.id]
+      where announcement_id = $1
+        and status in ('pending', 'failed')
+        and ($2::int is null or batch = $2)`,
+    [announcement.id, batch ?? null]
   );
 
-  startEmailJob(announcement.id);
+  startEmailJob(announcement.id, batch ?? null);
 
   await logActivity(req.user, 'Announcement emailed', `${announcement.title}: ${waiting.total} email(s) queued`);
 
