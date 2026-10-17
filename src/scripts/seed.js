@@ -99,9 +99,10 @@ export async function seedDatabase(client) {
   `);
 
   await client.query(
-    `insert into settings (id, school_name, address, academic_year, current_term, principal)
-     values (1, 'SmartSchool Islamic Academy', 'Yola, Adamawa State, Nigeria', $1, 'First Term', 'The Principal')`,
-    [session]
+    `insert into settings (id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
+     values (1, 'Ibnu Abbas Center for Arabic and Islamic Education Yola', 'Ibnu Abbas',
+             'Yola, Adamawa State, Nigeria', $1, 'First Term', 'The Principal', $2)`,
+    [session, `${session}/`]
   );
 
 
@@ -210,28 +211,19 @@ export async function seedDatabase(client) {
     const firstName = isMale ? pick(MALE_NAMES) : pick(FEMALE_NAMES);
     const lastName = pick(FAMILY_NAMES);
 
-    const email = classRow.level === 'SSS'
-      ? `${firstName}.${lastName}${index}@student.smartschool.test`.toLowerCase()
-      : '';
-
     students.push({
       id: randomUUID(),
       classId: classRow.id,
       level: classRow.level,
       row: [
-        // id
-        null,
-        // admission_no
-        `${thisYear - 1 - randomInt(4)}/2029/ICAIE/${pad(index + 1)}`,
-        firstName,
-        Math.random() < 0.5 ? pick(MALE_NAMES) : '',
-        lastName,
+        null, // id (filled in below)
+        `${session}/${pad(index + 1, 4)}`, // admission number
+        `${firstName} ${lastName}`, // full name
         isMale ? 'Male' : 'Female',
         `${thisYear - age}-${pad(1 + randomInt(12), 2)}-${pad(1 + randomInt(28), 2)}`,
         classRow.id,
         `${pick(MALE_NAMES)} ${lastName}`,
         `0${pick([803, 806, 810, 813, 816, 703, 706, 802])}${pad(randomInt(1e7), 7)}`,
-        email,
         `${thisYear - 1 - randomInt(4)}-09-${pad(1 + randomInt(25), 2)}`,
         Math.random() < 0.97 ? 'Active' : 'Inactive',
       ],
@@ -244,10 +236,10 @@ export async function seedDatabase(client) {
     client,
     'students',
     [
-      'id', 'admission_no', 'first_name', 'middle_name', 'last_name', 'gender', 'dob',
-      'class_id', 'guardian_name', 'guardian_phone', 'email', 'admission_date', 'status',
+      'id', 'admission_no', 'full_name', 'gender', 'dob',
+      'class_id', 'guardian_name', 'guardian_phone', 'admission_date', 'status',
     ],
-    ['uuid', 'text', 'text', 'text', 'text', 'text', 'date', 'uuid', 'text', 'text', 'text', 'date', 'text'],
+    ['uuid', 'text', 'text', 'text', 'date', 'uuid', 'text', 'text', 'date', 'text'],
     students.map((student) => student.row)
   );
 

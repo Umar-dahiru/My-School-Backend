@@ -45,7 +45,7 @@ router.get('/', async (req, res) => {
   // Recent score submissions (a teacher only sees their own)
   const { rows: recentAssessments } = await query(
     `select a.id,
-            concat_ws(' ', s.first_name, s.last_name) as "studentName",
+            s.full_name as "studentName",
             c.name        as "className",
             sub.name      as "subjectName",
             a.total,

@@ -105,7 +105,7 @@ router.get('/', async (req, res) => {
   const { rows } = await query(
     `select a.id,
             a.student_id                       as "studentId",
-            concat_ws(' ', s.first_name, s.last_name) as "studentName",
+            s.full_name as "studentName",
             s.admission_no                     as "admissionNo",
             c.name                             as "className",
             sub.name                           as "subjectName",
@@ -136,7 +136,7 @@ router.get('/sheet', async (req, res) => {
 
   const { rows } = await query(
     `select s.id as "studentId",
-            concat_ws(' ', s.first_name, s.middle_name, s.last_name) as name,
+            s.full_name as name,
             s.admission_no as "admissionNo",
             a.ca1, a.ca2, a.ca3, a.exam, a.total
        from students s
@@ -147,7 +147,7 @@ router.get('/sheet', async (req, res) => {
              and a.term = $4
       where s.class_id = $1
         and s.status = 'Active'
-      order by s.last_name, s.first_name`,
+      order by s.full_name`,
     [classId, subjectId, year, term]
   );
 

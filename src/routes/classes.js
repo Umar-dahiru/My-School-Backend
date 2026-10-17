@@ -74,12 +74,12 @@ router.get('/:id', async (req, res) => {
   const { rows: students } = await query(
     `select id,
             admission_no as "admissionNo",
-            concat_ws(' ', first_name, middle_name, last_name) as name,
+            full_name as name,
             gender,
             status
        from students
       where class_id = $1
-      order by last_name, first_name`,
+      order by full_name`,
     [classRow.id]
   );
 

@@ -73,6 +73,18 @@ function drawCard(doc, school, report, card) {
 
   let y = doc.page.margins.top;
 
+  // ---------- School logo ----------
+  if (school.logo) {
+    try {
+      const imageData = Buffer.from(school.logo.split(',')[1], 'base64');
+
+      doc.image(imageData, left + pageWidth / 2 - 24, y, { fit: [48, 48] });
+      y += 54;
+    } catch {
+      // a broken logo should never stop a report card from printing
+    }
+  }
+
   // ---------- Heading ----------
   doc
     .font('Helvetica-Bold')

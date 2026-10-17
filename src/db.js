@@ -10,8 +10,13 @@ export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
   max: 10,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
+
+  // Hosted databases close connections that sit idle. Let go of ours sooner
+  // than they do, and keep the live ones awake.
+  idleTimeoutMillis: 10000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
+  connectionTimeoutMillis: 15000,
 });
 
 pool.on('error', (error) => {
@@ -19,11 +24,31 @@ pool.on('error', (error) => {
 });
 
 
+// Problems that mean "the connection died", not "the query is wrong".
+const CONNECTION_PROBLEM = /Connection terminated|connection timeout|ECONNRESET|ETIMEDOUT|terminating connection/i;
+
+
+/**
+ * Run a query. If the connection had died, try once more on a fresh one.
+ */
+async function withRetry(run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (!CONNECTION_PROBLEM.test(error.message || '')) {
+      throw error;
+    }
+
+    return run();
+  }
+}
+
+
 /**
  * Run a query and return the full result.
  */
 export function query(text, params) {
-  return pool.query(text, params);
+  return withRetry(() => pool.query(text, params));
 }
 
 
@@ -31,7 +56,7 @@ export function query(text, params) {
  * Run a query and return only the first row (or undefined).
  */
 export async function queryOne(text, params) {
-  const result = await pool.query(text, params);
+  const result = await query(text, params);
 
   return result.rows[0];
 }
@@ -51,7 +76,7 @@ export async function transaction(callback) {
 
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
     client.release();

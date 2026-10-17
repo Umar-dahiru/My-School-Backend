@@ -30,7 +30,7 @@ async function findClassStudents(classId, year, term = null) {
   const { rows } = await query(
     `select s.id,
             s.admission_no as "admissionNo",
-            concat_ws(' ', s.first_name, s.middle_name, s.last_name) as name,
+            s.full_name as name,
             s.gender
        from students s
       where s.id in (select student_id from assessments
@@ -40,7 +40,7 @@ async function findClassStudents(classId, year, term = null) {
                       where class_id = $1 and academic_year = $2)
          or (s.class_id = $1 and s.status = 'Active'
              and $2 = (select academic_year from settings))
-      order by s.last_name, s.first_name`,
+      order by s.full_name`,
     [classId, year, term]
   );
 
@@ -137,9 +137,14 @@ async function buildClassReport(classId, year, term) {
 }
 
 
-async function loadSchool() {
+async function loadSchool(withLogo = false) {
   return queryOne(
-    'select school_name as "schoolName", address, principal from settings'
+    `select school_name as "schoolName",
+            short_name  as "shortName",
+            address,
+            principal,
+            ${withLogo ? 'logo' : "'' as logo"}
+       from settings`
   );
 }
 
@@ -233,7 +238,7 @@ router.get('/class/:classId/pdf', async (req, res) => {
   await logActivity(req.user, 'Report generated', `${report.class.name} (class PDF), ${term} ${year}`);
 
   streamReportPdf(res, {
-    school: await loadSchool(),
+    school: await loadSchool(true),
     report,
     cards: report.students,
     fileName: `${report.class.name} ${term} ${year}`,
@@ -267,7 +272,7 @@ router.get('/student/:id/pdf', async (req, res) => {
   await logActivity(req.user, 'Report generated', `${card.student.name} (PDF), ${term} ${year}`);
 
   streamReportPdf(res, {
-    school: await loadSchool(),
+    school: await loadSchool(true),
     report,
     cards: [card],
     fileName: `${card.student.name} ${term} ${year}`,

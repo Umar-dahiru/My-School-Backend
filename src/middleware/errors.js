@@ -19,6 +19,16 @@ export function notFound(_req, _res, next) {
 }
 
 
+// Friendly text for the most common "already exists" problems.
+const DUPLICATE_MESSAGES = {
+  students_admission_no_key: 'That admission number is already used by another student.',
+  users_email_unique: 'That email address is already used by another account.',
+  classes_name_key: 'A class with that name already exists.',
+  subjects_name_key: 'A subject with that name already exists.',
+  subjects_code_key: 'A subject with that code already exists.',
+};
+
+
 /**
  * One place that turns every error into a clean JSON response.
  */
@@ -42,7 +52,7 @@ export function errorHandler(error, _req, res, _next) {
   // PostgreSQL: duplicate value
   if (error.code === '23505') {
     return res.status(409).json({
-      error: 'That value already exists (duplicate).',
+      error: DUPLICATE_MESSAGES[error.constraint] || 'That value already exists (duplicate).',
       details: error.detail,
     });
   }

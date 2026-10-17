@@ -91,6 +91,7 @@ function toWhatsAppNumber(phone) {
  */
 function visibleTo(user) {
   if (user.role === 'admin') {
+    // $1 is referenced so the user id parameter is always used by the query
     return { conditions: ['$1::uuid is not null'], params: [user.id] };
   }
 
@@ -133,14 +134,14 @@ async function findParents(announcement) {
 
   const { rows } = await query(
     `select s.id,
-            concat_ws(' ', s.first_name, s.last_name) as student,
+            s.full_name as student,
             s.guardian_name  as "guardianName",
             s.guardian_phone as phone,
             s.guardian_email as email
        from students s
        join classes c on c.id = s.class_id
       where ${conditions.join(' and ')}
-      order by s.last_name, s.first_name`,
+      order by s.full_name`,
     params
   );
 

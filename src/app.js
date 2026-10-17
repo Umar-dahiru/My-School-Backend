@@ -7,6 +7,7 @@ import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
+import brandingRoutes from './routes/branding.js';
 import dashboardRoutes from './routes/dashboard.js';
 import studentRoutes from './routes/students.js';
 import teacherRoutes from './routes/teachers.js';
@@ -42,6 +43,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/public', brandingRoutes);
 
 
 // ---------- Everything below needs a valid login token ----------

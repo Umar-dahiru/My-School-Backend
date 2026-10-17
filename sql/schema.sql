@@ -54,15 +54,12 @@ create table if not exists class_subjects (
 create table if not exists students (
   id              uuid primary key default gen_random_uuid(),
   admission_no    text not null unique,
-  first_name      text not null,
-  middle_name     text not null default '',
-  last_name       text not null,
+  full_name       text not null,
   gender          text not null check (gender in ('Male', 'Female')),
   dob             date,
   class_id        uuid not null references classes (id) on delete restrict,
   guardian_name   text not null default '',
   guardian_phone  text not null default '',
-  email           text not null default '',
   admission_date  date,
   status          text not null default 'Active'
                   check (status in ('Active', 'Inactive', 'Graduated', 'Withdrawn'))
@@ -223,3 +220,55 @@ create table if not exists announcement_deliveries (
 alter table announcements           enable row level security;
 alter table announcement_reads      enable row level security;
 alter table announcement_deliveries enable row level security;
+
+
+
+-- =====================================================================
+-- Update 4: one student name column, no student email, school branding
+-- =====================================================================
+
+-- Merge first / middle / last name into one "full_name" column and drop
+-- the student email column. Safe to run again.
+alter table students add column if not exists full_name text;
+
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema()
+                and table_name = 'students' and column_name = 'first_name') then
+    update students
+       set full_name = btrim(concat_ws(' ', first_name, nullif(middle_name, ''), last_name))
+     where full_name is null;
+
+    alter table students drop column first_name;
+    alter table students drop column middle_name;
+    alter table students drop column last_name;
+  end if;
+
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema()
+                and table_name = 'students' and column_name = 'email') then
+    alter table students drop column email;
+  end if;
+end $$;
+
+alter table students alter column full_name set not null;
+
+
+-- School branding and admission number prefix
+alter table settings add column if not exists short_name text not null default 'Ibnu Abbas';
+alter table settings add column if not exists logo text not null default '';
+
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = current_schema()
+                    and table_name = 'settings' and column_name = 'admission_prefix') then
+    alter table settings add column admission_prefix text not null default '';
+    update settings set admission_prefix = academic_year || '/';
+  end if;
+end $$;
+
+update settings
+   set school_name = 'Ibnu Abbas Center for Arabic and Islamic Education Yola'
+ where school_name = 'SmartSchool Islamic Academy';
