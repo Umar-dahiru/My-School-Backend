@@ -45,7 +45,7 @@ async function getGmailTransporter() {
     },
     connectionTimeout: 15000,
     greetingTimeout: 15000,
-    socketTimeout: 30000,
+    socketTimeout: 90000, // attachments make the upload slower
   });
 
   return transporter;
@@ -57,7 +57,7 @@ async function getGmailTransporter() {
  * Parents are put in "bcc", so they cannot see each other's addresses.
  * Returns { rejected } with the addresses the mail server refused.
  */
-export async function sendBlock({ fromName, subject, text, html, recipients }) {
+export async function sendBlock({ fromName, subject, text, html, recipients, attachments = [] }) {
   const senderName = String(fromName || 'School').replace(/["<>]/g, '');
 
   // Optional alternative: Brevo's web API (works on hosts that block SMTP).
@@ -82,6 +82,12 @@ export async function sendBlock({ fromName, subject, text, html, recipients }) {
           subject,
           textContent: text,
           htmlContent: html,
+          ...(attachments.length > 0 && {
+            attachment: attachments.map((file) => ({
+              name: file.filename,
+              content: file.content.toString('base64'),
+            })),
+          }),
         }),
       });
 
@@ -104,6 +110,11 @@ export async function sendBlock({ fromName, subject, text, html, recipients }) {
     subject,
     text,
     html,
+    attachments: attachments.map((file) => ({
+      filename: file.filename,
+      content: file.content,
+      contentType: file.contentType,
+    })),
   });
 
   return { rejected: info.rejected || [] };

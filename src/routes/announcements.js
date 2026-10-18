@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -7,6 +7,8 @@ import { logActivity } from '../utils/activity.js';
 import { getPagination } from '../utils/filters.js';
 import { config } from '../config.js';
 import { isEmailConfigured, sendBlock } from '../services/email.js';
+import { buildAnnouncementEmail } from '../services/emailTemplate.js';
+import { ALLOWED_TYPES, MAX_FILES, MAX_FILE_BYTES, cleanFileName, detectFileType } from '../utils/attachments.js';
 
 const router = Router();
 
@@ -217,19 +219,14 @@ async function queueEmails(announcementId, parents) {
 
 /**
  * The subject, plain text and HTML of an announcement email.
+ * The layout lives in services/emailTemplate.js.
  */
 function buildMessage(announcement, school) {
-  return {
-    subject: `${school.school_name}: ${announcement.title}`,
-    text: `${announcement.title}\n\n${announcement.body}\n\n${school.school_name}`,
-    html: `
-      <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-        <h2 style="color:#0f6b5c">${escapeHtml(announcement.title)}</h2>
-        <p style="white-space:pre-wrap;line-height:1.5">${escapeHtml(announcement.body)}</p>
-        <hr style="border:none;border-top:1px solid #ddd">
-        <p style="color:#777;font-size:13px">${escapeHtml(school.school_name)}</p>
-      </div>`,
-  };
+  return buildAnnouncementEmail({
+    title: announcement.title,
+    body: announcement.body,
+    schoolName: school.school_name,
+  });
 }
 
 
@@ -263,6 +260,14 @@ async function sendPendingEmails(announcementId, onlyBatch = null) {
     const school = await queryOne('select school_name from settings');
     const message = buildMessage(announcement, school);
 
+    const { rows: attachments } = await query(
+      `select filename, content_type as "contentType", data as content
+         from announcement_attachments
+        where announcement_id = $1
+        order by created_at`,
+      [announcementId]
+    );
+
     const { rows: blocks } = await query(
       `select distinct batch
          from announcement_deliveries
@@ -288,6 +293,7 @@ async function sendPendingEmails(announcementId, onlyBatch = null) {
         const { rejected } = await sendBlock({
           fromName: school.school_name,
           ...message,
+          attachments,
           recipients: deliveries.map((delivery) => delivery.email),
         });
 
@@ -376,8 +382,21 @@ router.get('/', async (req, res) => {
     params
   );
 
+  // File names only (the files themselves are downloaded one at a time).
+  const files = rows.length === 0 ? [] : (await query(
+    `select id, announcement_id as "announcementId", filename, content_type as "contentType", size
+       from announcement_attachments
+      where announcement_id = any($1::uuid[])
+      order by created_at`,
+    [rows.map((row) => row.id)]
+  )).rows;
+
   res.json({
-    data: rows.map((row) => ({ ...row, audienceLabel: AUDIENCE_LABELS[row.audience] })),
+    data: rows.map((row) => ({
+      ...row,
+      audienceLabel: AUDIENCE_LABELS[row.audience],
+      attachments: files.filter((file) => file.announcementId === row.id),
+    })),
     total: count.total,
     page,
     limit,
@@ -591,6 +610,87 @@ router.post('/:id/email', adminOnly, async (req, res) => {
   await logActivity(req.user, 'Announcement emailed', `${announcement.title}: ${waiting.total} email(s) queued`);
 
   res.json({ queued: waiting.total });
+});
+
+
+// Attach an image or PDF to an announcement (admin only).
+// The file is sent as the raw request body: POST /:id/attachments?name=report.pdf
+router.post(
+  '/:id/attachments',
+  adminOnly,
+  express.raw({ type: ALLOWED_TYPES, limit: MAX_FILE_BYTES + 1024 }),
+  async (req, res) => {
+    const announcement = await queryOne('select id from announcements where id = $1', [req.params.id]);
+
+    if (!announcement) {
+      throw httpError(404, 'Announcement not found.');
+    }
+
+    const file = Buffer.isBuffer(req.body) ? req.body : null;
+
+    if (!file || file.length === 0) {
+      throw httpError(400, 'Choose a PDF or an image (PNG, JPG, GIF or WEBP).');
+    }
+
+    const type = detectFileType(file);
+
+    if (!type) {
+      throw httpError(400, 'That file is not a valid PDF or image.');
+    }
+
+    const existing = await queryOne(
+      'select count(*)::int as total from announcement_attachments where announcement_id = $1',
+      [announcement.id]
+    );
+
+    if (existing.total >= MAX_FILES) {
+      throw httpError(409, `An announcement can have at most ${MAX_FILES} files.`);
+    }
+
+    const name = Array.isArray(req.query.name) ? req.query.name[0] : req.query.name;
+
+    const saved = await queryOne(
+      `insert into announcement_attachments (announcement_id, filename, content_type, size, data)
+       values ($1, $2, $3, $4, $5)
+       returning id, filename, content_type as "contentType", size`,
+      [announcement.id, cleanFileName(name, type), type, file.length, file]
+    );
+
+    res.status(201).json(saved);
+  }
+);
+
+
+// Download one attached file (anyone who is allowed to see the announcement).
+router.get('/:id/attachments/:fileId', async (req, res) => {
+  const { conditions, params } = visibleTo(req.user);
+
+  params.push(req.params.id);
+
+  const allowed = await queryOne(
+    `select 1 from announcements a where ${conditions.join(' and ')} and a.id = $${params.length}`,
+    params
+  );
+
+  if (!allowed) {
+    throw httpError(404, 'Announcement not found.');
+  }
+
+  const file = await queryOne(
+    `select filename, content_type as "contentType", data
+       from announcement_attachments
+      where id = $1 and announcement_id = $2`,
+    [req.params.fileId, req.params.id]
+  );
+
+  if (!file) {
+    throw httpError(404, 'File not found.');
+  }
+
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(file.data);
 });
 
 

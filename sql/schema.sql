@@ -337,3 +337,20 @@ create table if not exists exam_questions (
 alter table attendance     enable row level security;
 alter table exam_papers    enable row level security;
 alter table exam_questions enable row level security;
+-- =====================================================================
+-- Update 6: files (images and PDFs) attached to announcements
+-- =====================================================================
+create table if not exists announcement_attachments (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists announcement_attachments_announcement_idx
+  on announcement_attachments (announcement_id);
+
+alter table announcement_attachments enable row level security;
