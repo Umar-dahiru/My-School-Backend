@@ -66,3 +66,29 @@ export function cleanFileName(name, type) {
 
   return matches.test(base) ? base : `${base}.${extension}`;
 }
+
+
+/**
+ * The school logo is saved in the settings as a small PNG or JPEG "data URL".
+ * Email programs do not show those, so it is sent as an inline picture
+ * (referred to as cid:schoollogo). Returns null when there is no usable logo.
+ */
+export const LOGO_CID = 'schoollogo';
+
+export function logoFromDataUrl(dataUrl) {
+  const match = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+
+  if (!match) return null;
+
+  const content = Buffer.from(match[2], 'base64');
+  const type = detectFileType(content);
+
+  if (type !== `image/${match[1]}`) return null; // must really be that kind of image
+
+  return {
+    filename: `logo.${match[1] === 'jpeg' ? 'jpg' : 'png'}`,
+    contentType: type,
+    content,
+    cid: LOGO_CID,
+  };
+}

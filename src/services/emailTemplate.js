@@ -20,6 +20,9 @@
  * Pure functions only: no database, no network, no config.
  */
 
+import { sanitizeHtml, htmlToText } from '../utils/richHtml.js';
+import { LOGO_CID } from '../utils/attachments.js';
+
 const BRAND = '#0f6b5c';
 
 function escapeHtml(text) {
@@ -177,9 +180,13 @@ function renderBlockHtml(block) {
 }
 
 
-function renderHtml({ title, body, schoolName }) {
-  const content = parseBlocks(body).map(renderBlockHtml).join('\n');
+function renderHtml({ title, content, schoolName, withLogo }) {
   const school = escapeHtml(schoolName);
+
+  // The logo is a small picture sent inside the email (see logoFromDataUrl).
+  const logo = withLogo
+    ? `<td style="padding-right:12px;vertical-align:middle;"><img src="cid:${LOGO_CID}" alt="" height="44" style="display:block;height:44px;width:auto;border:0;border-radius:8px;background:#ffffff;padding:3px;"></td>`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -188,7 +195,12 @@ function renderHtml({ title, body, schoolName }) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f5f4;">
     <tr><td align="center" style="padding:24px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
-        <tr><td style="${FONT}background:${BRAND};color:#ffffff;padding:18px 28px;font-size:16px;font-weight:bold;">${school}</td></tr>
+        <tr><td style="background:${BRAND};padding:16px 24px;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            ${logo}
+            <td style="${FONT}color:#ffffff;font-size:16px;font-weight:bold;vertical-align:middle;">${school}</td>
+          </tr></table>
+        </td></tr>
         <tr><td style="padding:28px;">
           <h1 style="${FONT}margin:0 0 20px;font-size:24px;line-height:1.3;color:#111;">${escapeHtml(title)}</h1>
           ${content}
@@ -225,16 +237,23 @@ function renderBlockText(block) {
 }
 
 
-export function buildAnnouncementEmail({ title, body, schoolName }) {
-  const text = [
-    title,
-    ...parseBlocks(body).map(renderBlockText),
-    schoolName,
-  ].join('\n\n');
+/**
+ * bodyFormat "html"  = a message written in the visual editor (cleaned HTML)
+ * bodyFormat "text"  = an older message written with the simple text marks
+ * withLogo           = the logo is attached as an inline picture
+ */
+export function buildAnnouncementEmail({ title, body, bodyFormat = 'text', schoolName, withLogo = false }) {
+  const isHtml = bodyFormat === 'html';
+
+  const content = isHtml
+    ? sanitizeHtml(body, { email: true })
+    : parseBlocks(body).map(renderBlockHtml).join('\n');
+
+  const message = isHtml ? htmlToText(body) : parseBlocks(body).map(renderBlockText).join('\n\n');
 
   return {
     subject: `${schoolName}: ${title}`,
-    text,
-    html: renderHtml({ title, body, schoolName }),
+    text: [title, message, schoolName].join('\n\n'),
+    html: renderHtml({ title, content, schoolName, withLogo }),
   };
 }

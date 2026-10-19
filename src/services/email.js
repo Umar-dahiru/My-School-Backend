@@ -82,8 +82,9 @@ export async function sendBlock({ fromName, subject, text, html, recipients, att
           subject,
           textContent: text,
           htmlContent: html,
-          ...(attachments.length > 0 && {
-            attachment: attachments.map((file) => ({
+          ...(attachments.some((file) => !file.cid) && {
+            // Brevo has no inline pictures, so only real attachments are sent
+            attachment: attachments.filter((file) => !file.cid).map((file) => ({
               name: file.filename,
               content: file.content.toString('base64'),
             })),
@@ -114,6 +115,7 @@ export async function sendBlock({ fromName, subject, text, html, recipients, att
       filename: file.filename,
       content: file.content,
       contentType: file.contentType,
+      ...(file.cid && { cid: file.cid, contentDisposition: 'inline' }),
     })),
   });
 

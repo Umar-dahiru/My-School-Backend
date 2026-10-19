@@ -8,7 +8,8 @@ import { getPagination } from '../utils/filters.js';
 import { config } from '../config.js';
 import { isEmailConfigured, sendBlock } from '../services/email.js';
 import { buildAnnouncementEmail } from '../services/emailTemplate.js';
-import { ALLOWED_TYPES, MAX_FILES, MAX_FILE_BYTES, cleanFileName, detectFileType } from '../utils/attachments.js';
+import { ALLOWED_TYPES, MAX_FILES, MAX_FILE_BYTES, cleanFileName, detectFileType, logoFromDataUrl } from '../utils/attachments.js';
+import { sanitizeHtml, visibleText } from '../utils/richHtml.js';
 
 const router = Router();
 
@@ -38,7 +39,9 @@ const isParentAudience = (audience) => audience.startsWith('parents_');
 const createSchema = z
   .object({
     title: z.string().trim().min(1, 'Required').max(150),
-    body: z.string().trim().min(1, 'Required').max(5000),
+    body: z.string().trim().min(1, 'Write a message first.').max(60000),
+    // "html" = written in the visual editor, "text" = plain text
+    bodyFormat: z.enum(['text', 'html']).default('text'),
     audience: z.enum(AUDIENCES),
     level: z.enum(LEVELS).nullable().optional(),
     classId: z.string().uuid().nullable().optional(),
@@ -47,6 +50,10 @@ const createSchema = z
     sendEmail: z.boolean().default(false),
   })
   .superRefine((value, context) => {
+    if (value.bodyFormat === 'text' && value.body.length > 5000) {
+      context.addIssue({ code: 'custom', path: ['body'], message: 'The message is too long (5000 characters at most).' });
+    }
+
     if (value.audience === 'parents_level' && !value.level) {
       context.addIssue({ code: 'custom', path: ['level'], message: 'Choose a level' });
     }
@@ -221,11 +228,13 @@ async function queueEmails(announcementId, parents) {
  * The subject, plain text and HTML of an announcement email.
  * The layout lives in services/emailTemplate.js.
  */
-function buildMessage(announcement, school) {
+function buildMessage(announcement, school, withLogo) {
   return buildAnnouncementEmail({
     title: announcement.title,
     body: announcement.body,
+    bodyFormat: announcement.bodyFormat,
     schoolName: school.school_name,
+    withLogo,
   });
 }
 
@@ -251,22 +260,27 @@ async function sendPendingEmails(announcementId, onlyBatch = null) {
 
   try {
     const announcement = await queryOne(
-      'select title, body from announcements where id = $1',
+      'select title, body, body_format as "bodyFormat" from announcements where id = $1',
       [announcementId]
     );
 
     if (!announcement) return;
 
-    const school = await queryOne('select school_name from settings');
-    const message = buildMessage(announcement, school);
+    const school = await queryOne('select school_name, logo from settings');
 
-    const { rows: attachments } = await query(
+    // The logo goes in the email header. Brevo cannot do inline pictures, so it is skipped there.
+    const logo = config.email.provider === 'brevo' ? null : logoFromDataUrl(school.logo);
+    const message = buildMessage(announcement, school, Boolean(logo));
+
+    const { rows: files } = await query(
       `select filename, content_type as "contentType", data as content
          from announcement_attachments
         where announcement_id = $1
         order by created_at`,
       [announcementId]
     );
+
+    const attachments = logo ? [logo, ...files] : files;
 
     const { rows: blocks } = await query(
       `select distinct batch
@@ -362,6 +376,7 @@ router.get('/', async (req, res) => {
     `select a.id,
             a.title,
             a.body,
+            a.body_format             as "bodyFormat",
             a.audience,
             a.level,
             a.class_id                as "classId",
@@ -455,15 +470,33 @@ router.post('/', adminOnly, async (req, res) => {
     throw httpError(409, 'Email is not set up on the server yet. Post without email, or add the email settings first.');
   }
 
+  // A message from the visual editor is cleaned here no matter what the browser sent.
+  let body = input.body;
+
+  if (input.bodyFormat === 'html') {
+    body = sanitizeHtml(body);
+
+    const words = visibleText(body);
+
+    if (words === '') {
+      throw httpError(400, 'Write a message first.');
+    }
+
+    if (words.length > 5000) {
+      throw httpError(400, 'The message is too long (5000 characters at most).');
+    }
+  }
+
   const created = await queryOne(
     `insert into announcements
-            (title, body, audience, level, class_id, pinned, expires_at,
+            (title, body, body_format, audience, level, class_id, pinned, expires_at,
              created_by, created_by_name, email_requested)
-     values ($1, $2, $3, $4, $5, $6, ($7::date + 1)::timestamptz, $8, $9, $10)
+     values ($1, $2, $3, $4, $5, $6, $7, ($8::date + 1)::timestamptz, $9, $10, $11)
      returning id, title, audience, level, class_id as "classId"`,
     [
       input.title,
-      input.body,
+      body,
+      input.bodyFormat,
       input.audience,
       input.audience === 'parents_level' ? input.level : null,
       input.audience === 'parents_class' ? input.classId : null,
@@ -501,7 +534,7 @@ router.post('/', adminOnly, async (req, res) => {
 // Parents for an announcement, with WhatsApp numbers and email status (admin only).
 router.get('/:id/recipients', adminOnly, async (req, res) => {
   const announcement = await queryOne(
-    `select id, title, body, audience, level, class_id as "classId", email_requested as "emailRequested"
+    `select id, title, body, body_format as "bodyFormat", audience, level, class_id as "classId", email_requested as "emailRequested"
        from announcements where id = $1`,
     [req.params.id]
   );

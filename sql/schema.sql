@@ -354,3 +354,9 @@ create index if not exists announcement_attachments_announcement_idx
   on announcement_attachments (announcement_id);
 
 alter table announcement_attachments enable row level security;
+-- =====================================================================
+-- Update 7: announcements written in the visual editor are stored as cleaned HTML
+-- =====================================================================
+alter table announcements
+  add column if not exists body_format text not null default 'text'
+  check (body_format in ('text', 'html'));
