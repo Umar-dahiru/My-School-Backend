@@ -25,6 +25,8 @@ import adminRoutes from './routes/admin.js';
 import attendanceRoutes from './routes/attendance.js';
 import examRoutes from './routes/exams.js';
 import schoolReportRoutes from './routes/schoolReport.js';
+import resultsRoutes from './routes/results.js';
+import overviewRoutes from './routes/overview.js';
 
 
 const app = express();
@@ -69,6 +71,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/exam-papers', examRoutes);
 app.use('/api/school-report', schoolReportRoutes);
+app.use('/api/results', resultsRoutes);
+app.use('/api/overview', overviewRoutes);
 
 
 // ---------- Errors ----------

@@ -6,6 +6,10 @@ import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { gradeFor, commentFor } from '../utils/grading.js';
 import { streamReportPdf } from '../utils/reportPdf.js';
+import { adminOnly } from '../middleware/auth.js';
+import { approvedOnly as approvedSql } from '../utils/approval.js';
+import { createZip } from '../utils/zipWriter.js';
+import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 
 const router = Router();
 
@@ -58,7 +62,7 @@ async function findClassStudents(classId, year, term = null) {
  *    position and the next position is skipped (1, 2, 2, 4).
  *  - A position is only shown when at least two students have scores.
  */
-async function buildClassReport(classId, year, term) {
+async function buildClassReport(classId, year, term, { onlyApproved = false } = {}) {
   const classRow = await queryOne('select id, name, level from classes where id = $1', [classId]);
 
   if (!classRow) {
@@ -77,9 +81,31 @@ async function buildClassReport(classId, year, term) {
       where a.student_id = any($1)
         and a.academic_year = $2
         and a.term = $3
+        and ${approvedSql('a', '$4')}
       order by sub.name`,
-    [students.map((student) => student.id), year, term]
+    [students.map((student) => student.id), year, term, onlyApproved]
   );
+
+  // Subjects whose scores exist but are not approved yet (left out of printed report cards).
+  let pendingSubjects = [];
+
+  if (onlyApproved) {
+    const { rows } = await query(
+      `select distinct sub.name
+         from assessments a
+         join subjects sub on sub.id = a.subject_id
+        where a.student_id = any($1)
+          and a.academic_year = $2
+          and a.term = $3
+          and not ${approvedSql('a', '$4')}
+        order by sub.name`,
+      [students.map((student) => student.id), year, term, true]
+    );
+
+    pendingSubjects = rows.map((row) => row.name);
+  }
+
+  const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings');
 
   // Every subject that has at least one score in this class.
   const subjectMap = new Map(scores.map((score) => [score.subjectId, score.subject]));
@@ -130,6 +156,8 @@ async function buildClassReport(classId, year, term) {
     class: classRow,
     year,
     term,
+    nextTermBegins: dates?.nextTermBegins || null,
+    pendingSubjects,
     expectedSubjects,
     incomplete: rows.filter((row) => row.missing.length > 0).length,
     students: rows,
@@ -146,6 +174,25 @@ async function loadSchool(withLogo = false) {
             ${withLogo ? 'logo' : "'' as logo"}
        from settings`
   );
+}
+
+
+// Printed report cards show only approved results when the school requires approval.
+async function approvalRequired() {
+  const row = await queryOne('select require_approval as "required" from settings');
+
+  return Boolean(row?.required);
+}
+
+
+// Stop with a clear message when nothing in the class has been approved yet.
+function assertSomethingApproved(report, onlyApproved) {
+  if (onlyApproved && report.expectedSubjects.length === 0 && report.pendingSubjects.length > 0) {
+    throw httpError(
+      409,
+      `None of the results for ${report.class.name} are approved yet (${report.pendingSubjects.join(', ')}). Approve them in Results review first.`
+    );
+  }
 }
 
 
@@ -229,11 +276,14 @@ router.get('/class/:classId/pdf', async (req, res) => {
     throw httpError(403, 'This is not one of your classes.');
   }
 
-  const report = await buildClassReport(req.params.classId, year, term);
+  const onlyApproved = await approvalRequired();
+  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved });
 
   if (report.students.length === 0) {
     throw httpError(404, 'This class has no students for that session.');
   }
+
+  assertSomethingApproved(report, onlyApproved);
 
   await logActivity(req.user, 'Report generated', `${report.class.name} (class PDF), ${term} ${year}`);
 
@@ -262,12 +312,15 @@ router.get('/student/:id/pdf', async (req, res) => {
     throw httpError(403, 'This student is not in one of your classes.');
   }
 
-  const report = await buildClassReport(classId, year, term);
+  const onlyApproved = await approvalRequired();
+  const report = await buildClassReport(classId, year, term, { onlyApproved });
   const card = report.students.find((row) => row.student.id === req.params.id);
 
   if (!card) {
     throw httpError(404, 'This student has no report for that class and period.');
   }
+
+  assertSomethingApproved(report, onlyApproved);
 
   await logActivity(req.user, 'Report generated', `${card.student.name} (PDF), ${term} ${year}`);
 
@@ -277,6 +330,99 @@ router.get('/student/:id/pdf', async (req, res) => {
     cards: [card],
     fileName: `${card.student.name} ${term} ${year}`,
   });
+});
+
+
+// ---------------------------------------------------------------
+// ZIP downloads: one PDF per student
+// ---------------------------------------------------------------
+const fileSafe = (text) => String(text).replace(/[\\/]+/g, '-');
+
+async function cardEntries(school, report, folder = '') {
+  const entries = [];
+
+  for (const card of report.students) {
+    const data = await renderToBuffer((out) =>
+      streamReportPdf(out, { school, report, cards: [card], fileName: card.student.name })
+    );
+
+    entries.push({
+      name: `${folder}${fileSafe(card.student.name)} - ${fileSafe(card.student.admissionNo)}.pdf`,
+      data,
+    });
+  }
+
+  return entries;
+}
+
+
+// Every student of one class.
+router.get('/class/:classId/zip', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your classes.');
+  }
+
+  const onlyApproved = await approvalRequired();
+  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved });
+
+  if (report.students.length === 0) {
+    throw httpError(404, 'This class has no students for that session.');
+  }
+
+  assertSomethingApproved(report, onlyApproved);
+
+  const entries = await cardEntries(await loadSchool(true), report);
+
+  await logActivity(req.user, 'Report cards zipped', `${report.class.name}, ${term} ${year}: ${entries.length} file(s)`);
+
+  sendZip(res, createZip(entries), `${report.class.name} ${term} ${fileSafe(year)}`);
+});
+
+
+// Every class of the school, one folder per class (admin only).
+router.get('/school/zip', adminOnly, async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+
+  const { rows: classes } = await query(
+    `select id, name
+       from classes
+      where status = 'active'
+      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], level), name`
+  );
+
+  const onlyApproved = await approvalRequired();
+  const school = await loadSchool(true);
+  const entries = [];
+  const skipped = [];
+
+  for (const classRow of classes) {
+    const report = await buildClassReport(classRow.id, year, term, { onlyApproved });
+
+    if (report.students.length === 0) {
+      continue;
+    }
+
+    if (onlyApproved && report.expectedSubjects.length === 0) {
+      skipped.push(`${classRow.name}: ${report.pendingSubjects.length > 0 ? 'results not approved yet' : 'no results'}`);
+      continue;
+    }
+
+    entries.push(...await cardEntries(school, report, `${fileSafe(classRow.name)}/`));
+  }
+
+  if (entries.length === 0) {
+    throw httpError(404, 'There are no report cards to download yet. Check that results are approved.');
+  }
+
+  if (skipped.length > 0) {
+    entries.push({ name: '_Not included.txt', data: Buffer.from(`These classes were left out:\n${skipped.join('\n')}\n`) });
+  }
+
+  await logActivity(req.user, 'Report cards zipped', `All classes, ${term} ${year}: ${entries.length} file(s)`);
+
+  sendZip(res, createZip(entries), `Report cards ${term} ${fileSafe(year)}`);
 });
 
 

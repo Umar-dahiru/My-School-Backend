@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query, queryOne } from '../db.js';
 import { gradeFor } from '../utils/grading.js';
+import { loadAttention } from '../utils/insights.js';
 
 const router = Router();
 
@@ -135,6 +136,12 @@ router.get('/', async (req, res) => {
     gradeDistribution: await loadGradeDistribution(),
     recentActivities,
     recentAssessments,
+    // Things that need an administrator. A problem here must never break the dashboard.
+    attention: await loadAttention().catch((error) => {
+      console.error('Could not load the attention summary:', error.message);
+
+      return null;
+    }),
   });
 });
 

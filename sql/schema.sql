@@ -360,3 +360,111 @@ alter table announcement_attachments enable row level security;
 alter table announcements
   add column if not exists body_format text not null default 'text'
   check (body_format in ('text', 'html'));
+-- =====================================================================
+-- Update 8: results workflow, result corrections, attendance permission,
+--           term dates and promotion rules
+-- =====================================================================
+
+-- School-wide rules (all have safe defaults)
+alter table settings
+  add column if not exists require_approval boolean not null default true,
+  add column if not exists next_term_begins date,
+  add column if not exists attendance_edit_days smallint not null default 3
+      check (attendance_edit_days between 0 and 60),
+  add column if not exists promotion_pass_mark smallint not null default 40
+      check (promotion_pass_mark between 0 and 100),
+  add column if not exists promotion_min_attendance smallint not null default 0
+      check (promotion_min_attendance between 0 and 100);
+
+
+-- One record per class, subject, session and term: where the scores are in the process
+create table if not exists assessment_sheets (
+  id             uuid primary key default gen_random_uuid(),
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  status         text not null default 'draft'
+                 check (status in ('draft', 'submitted', 'approved', 'returned')),
+  submitted_by   uuid references users (id) on delete set null,
+  submitted_at   timestamptz,
+  reviewed_by    uuid references users (id) on delete set null,
+  reviewed_at    timestamptz,
+  review_note    text not null default '',
+  updated_at     timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+
+-- Unfinished scores. Blank boxes are allowed here; the real table (assessments) only
+-- ever holds complete scores, so report cards are not affected by drafts.
+create table if not exists assessment_drafts (
+  sheet_id    uuid not null references assessment_sheets (id) on delete cascade,
+  student_id  uuid not null references students (id) on delete cascade,
+  ca1         smallint check (ca1 between 0 and 20),
+  ca2         smallint check (ca2 between 0 and 20),
+  ca3         smallint check (ca3 between 0 and 20),
+  exam        smallint check (exam between 0 and 40),
+  updated_by  uuid references users (id) on delete set null,
+  updated_at  timestamptz not null default now(),
+  primary key (sheet_id, student_id)
+);
+
+-- Every change to a score that was already saved (old and new values, who, why)
+create table if not exists result_corrections (
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid references students (id) on delete set null,
+  student_name     text not null,
+  admission_no     text not null default '',
+  class_id         uuid references classes (id) on delete set null,
+  class_name       text not null,
+  subject_id       uuid references subjects (id) on delete set null,
+  subject_name     text not null,
+  academic_year    text not null,
+  term             text not null,
+  old_ca1          smallint,
+  old_ca2          smallint,
+  old_ca3          smallint,
+  old_exam         smallint,
+  new_ca1          smallint not null,
+  new_ca2          smallint not null,
+  new_ca3          smallint not null,
+  new_exam         smallint not null,
+  reason           text not null default '',
+  changed_by       uuid references users (id) on delete set null,
+  changed_by_name  text not null,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists result_corrections_period_idx
+  on result_corrections (academic_year, term, created_at desc);
+
+-- Results that existed before this update are treated as already approved.
+insert into assessment_sheets (class_id, subject_id, academic_year, term, status, reviewed_at)
+select distinct class_id, subject_id, academic_year, term, 'approved', now()
+  from assessments
+ where not exists (select 1 from assessment_sheets);
+
+
+-- A teacher asks to change attendance of a locked (older) date
+create table if not exists attendance_edit_requests (
+  id               uuid primary key default gen_random_uuid(),
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  requested_by     uuid not null references users (id) on delete cascade,
+  reason           text not null,
+  status           text not null default 'pending'
+                   check (status in ('pending', 'approved', 'rejected')),
+  decided_by       uuid references users (id) on delete set null,
+  decided_at       timestamptz,
+  decision_note    text not null default '',
+  expires_at       timestamptz,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists attendance_requests_status_idx
+  on attendance_edit_requests (status, created_at desc);
+
+alter table assessment_sheets          enable row level security;
+alter table assessment_drafts          enable row level security;
+alter table result_corrections         enable row level security;
+alter table attendance_edit_requests   enable row level security;

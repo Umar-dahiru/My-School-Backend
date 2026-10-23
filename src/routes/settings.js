@@ -17,7 +17,12 @@ const SELECT_SETTINGS = `
          current_term      as "currentTerm",
          principal,
          admission_prefix  as "admissionPrefix",
-         (logo <> '')      as "hasLogo"
+         (logo <> '')      as "hasLogo",
+         require_approval  as "requireApproval",
+         next_term_begins::text as "nextTermBegins",
+         attendance_edit_days   as "attendanceEditDays",
+         promotion_pass_mark    as "promotionPassMark",
+         promotion_min_attendance as "promotionMinAttendance"
     from settings
 `;
 
@@ -40,6 +45,15 @@ const settingsSchema = z.object({
 
   // undefined = keep the current logo, "" or null = remove it, otherwise a new logo
   logo: z.string().max(MAX_LOGO_LENGTH, 'That logo file is too large').nullable().optional(),
+
+  // Results, attendance and promotion rules. Left out = keep the current value.
+  requireApproval: z.boolean().optional(),
+  attendanceEditDays: z.number().int().min(0, 'Use 0 or more days').max(60, 'Use 60 days or fewer').optional(),
+  promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
+  promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
+
+  // undefined = keep, "" or null = clear the date
+  nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
 });
 
 
@@ -67,7 +81,12 @@ router.put('/', adminOnly, async (req, res) => {
             current_term = $5,
             principal = $6,
             admission_prefix = $7,
-            logo = case when $8::boolean then $9 else logo end`,
+            logo = case when $8::boolean then $9 else logo end,
+            require_approval = coalesce($10::boolean, require_approval),
+            attendance_edit_days = coalesce($11::int, attendance_edit_days),
+            promotion_pass_mark = coalesce($12::int, promotion_pass_mark),
+            promotion_min_attendance = coalesce($13::int, promotion_min_attendance),
+            next_term_begins = case when $14::boolean then $15::date else next_term_begins end`,
     [
       input.schoolName,
       input.shortName,
@@ -78,6 +97,12 @@ router.put('/', adminOnly, async (req, res) => {
       input.admissionPrefix,
       changeLogo,
       newLogo,
+      input.requireApproval ?? null,
+      input.attendanceEditDays ?? null,
+      input.promotionPassMark ?? null,
+      input.promotionMinAttendance ?? null,
+      input.nextTermBegins !== undefined,
+      input.nextTermBegins || null,
     ]
   );
 

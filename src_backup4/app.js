@@ -1,0 +1,79 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import morgan from 'morgan';
+import { config } from './config.js';
+import { authenticate } from './middleware/auth.js';
+import { errorHandler, notFound } from './middleware/errors.js';
+
+import authRoutes from './routes/auth.js';
+import brandingRoutes from './routes/branding.js';
+import dashboardRoutes from './routes/dashboard.js';
+import studentRoutes from './routes/students.js';
+import teacherRoutes from './routes/teachers.js';
+import adminAccountRoutes from './routes/admins.js';
+import promotionRoutes from './routes/promotions.js';
+import announcementRoutes from './routes/announcements.js';
+import assignmentRoutes from './routes/assignments.js';
+import classRoutes from './routes/classes.js';
+import subjectRoutes from './routes/subjects.js';
+import assessmentRoutes from './routes/assessments.js';
+import reportRoutes from './routes/reports.js';
+import activityRoutes from './routes/activity.js';
+import settingsRoutes from './routes/settings.js';
+import adminRoutes from './routes/admin.js';
+import attendanceRoutes from './routes/attendance.js';
+import examRoutes from './routes/exams.js';
+import schoolReportRoutes from './routes/schoolReport.js';
+
+
+const app = express();
+
+
+// ---------- Security and request handling ----------
+app.use(helmet());
+app.use(cors({ origin: config.corsOrigins }));
+app.use(express.json({ limit: '2mb' }));
+
+if (!config.isProduction) {
+  app.use(morgan('dev'));
+}
+
+
+// ---------- Public routes ----------
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, time: new Date().toISOString() });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/public', brandingRoutes);
+
+
+// ---------- Everything below needs a valid login token ----------
+app.use('/api', authenticate);
+
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/students', studentRoutes);
+app.use('/api/teachers', teacherRoutes);
+app.use('/api/admins', adminAccountRoutes);
+app.use('/api/promotions', promotionRoutes);
+app.use('/api/announcements', announcementRoutes);
+app.use('/api/assignments', assignmentRoutes);
+app.use('/api/classes', classRoutes);
+app.use('/api/subjects', subjectRoutes);
+app.use('/api/assessments', assessmentRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/attendance', attendanceRoutes);
+app.use('/api/exam-papers', examRoutes);
+app.use('/api/school-report', schoolReportRoutes);
+
+
+// ---------- Errors ----------
+app.use(notFound);
+app.use(errorHandler);
+
+
+export default app;

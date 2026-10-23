@@ -4,6 +4,8 @@ import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
+import { approvedOnly } from '../utils/approval.js';
+import { recommend, sessionDates } from '../utils/promotionRule.js';
 
 const router = Router();
 
@@ -177,11 +179,76 @@ router.get('/classes/:classId', async (req, res) => {
     ? await queryOne('select id, name from classes where name = $1', [suggestedName])
     : null;
 
+  // ----- Recommendation: average of the session's approved results, plus attendance -----
+  const rules = await queryOne(
+    `select academic_year as year,
+            require_approval as "requireApproval",
+            promotion_pass_mark as "passMark",
+            promotion_min_attendance as "minAttendance"
+       from settings`
+  );
+
+  const year = typeof req.query.year === 'string' && /^\d{4}\/\d{4}$/.test(req.query.year)
+    ? req.query.year
+    : rules.year;
+
+  const studentIds = students.map((student) => student.id);
+
+  const { rows: averages } = await query(
+    `select a.student_id as "studentId",
+            round(avg(a.total)::numeric, 1)::float as average,
+            count(*)::int as subjects
+       from assessments a
+      where a.student_id = any($1)
+        and a.academic_year = $2
+        and ${approvedOnly('a', '$3')}
+      group by a.student_id`,
+    [studentIds, year, rules.requireApproval]
+  );
+
+  const dates = sessionDates(year);
+
+  const { rows: attendance } = dates
+    ? (await query(
+        `select student_id as "studentId",
+                count(*) filter (where status in ('present', 'late'))::int as attended,
+                count(*) filter (where status in ('present', 'late', 'absent'))::int as counted
+           from attendance
+          where student_id = any($1)
+            and attendance_date between $2::date and $3::date
+          group by student_id`,
+        [studentIds, dates.from, dates.to]
+      ))
+    : { rows: [] };
+
+  const averageOf = new Map(averages.map((row) => [row.studentId, row]));
+  const attendanceOf = new Map(attendance.map((row) => [row.studentId, row]));
+
+  const withAdvice = students.map((student) => {
+    const result = averageOf.get(student.id);
+    const days = attendanceOf.get(student.id);
+    const rate = days && days.counted > 0 ? Math.round((days.attended / days.counted) * 100) : null;
+
+    return {
+      ...student,
+      average: result ? result.average : null,
+      subjects: result ? result.subjects : 0,
+      attendanceRate: rate,
+      ...recommend({
+        average: result ? result.average : null,
+        attendanceRate: rate,
+        passMark: rules.passMark,
+        minAttendance: rules.minAttendance,
+      }),
+    };
+  });
+
   res.json({
     class: classRow,
     exit: levelExit(classRow),
     suggestedClass: suggestedClass || null,
-    students,
+    students: withAdvice,
+    rule: { year, passMark: rules.passMark, minAttendance: rules.minAttendance, approvedOnly: rules.requireApproval },
   });
 });
 

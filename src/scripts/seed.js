@@ -323,6 +323,13 @@ export async function seedDatabase(client) {
     assessmentRows
   );
 
+  // The demo scores count as approved, so report cards show them.
+  await client.query(
+    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, reviewed_at)
+     select distinct class_id, subject_id, academic_year, term, 'approved', now()
+       from assessments`
+  );
+
   await client.query(
     `insert into activity_logs (user_id, user_name, role, action, details)
      values ($1, $2, 'admin', 'Demo database reset', 'Initial seed')`,
