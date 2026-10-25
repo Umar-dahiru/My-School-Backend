@@ -26,6 +26,8 @@ import attendanceRoutes from './routes/attendance.js';
 import examRoutes from './routes/exams.js';
 import schoolReportRoutes from './routes/schoolReport.js';
 import resultsRoutes from './routes/results.js';
+import messagingRoutes from './routes/messaging.js';
+import smsRoutes from './routes/sms.js';
 import overviewRoutes from './routes/overview.js';
 
 
@@ -59,6 +61,8 @@ app.use('/api/students', studentRoutes);
 app.use('/api/teachers', teacherRoutes);
 app.use('/api/admins', adminAccountRoutes);
 app.use('/api/promotions', promotionRoutes);
+app.use('/api/announcements', messagingRoutes);
+app.use('/api/sms', smsRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/classes', classRoutes);

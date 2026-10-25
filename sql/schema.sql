@@ -468,3 +468,60 @@ alter table assessment_sheets          enable row level security;
 alter table assessment_drafts          enable row level security;
 alter table result_corrections         enable row level security;
 alter table attendance_edit_requests   enable row level security;
+-- =====================================================================
+-- Update 9: announcement channels (email, SMS, voice) and delivery notes
+-- =====================================================================
+alter table announcements
+  add column if not exists sms_requested   boolean not null default false,
+  add column if not exists voice_requested boolean not null default false,
+  add column if not exists sms_text        text    not null default '',
+  add column if not exists voice_sent_at   timestamptz,
+  add column if not exists email_note      text    not null default '',
+  add column if not exists sms_note        text    not null default '';
+
+-- One row per parent mobile number that should get the SMS
+create table if not exists announcement_sms (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  phone            text not null,
+  guardian_name    text not null default '',
+  batch            int  not null default 1,
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  provider_ref     text not null default '',
+  cost             numeric(10, 2) not null default 0,
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, phone)
+);
+
+create index if not exists announcement_sms_status_idx
+  on announcement_sms (announcement_id, status);
+
+-- The recording played to parents on a voice call (MP3 or WAV)
+create table if not exists announcement_audio (
+  announcement_id  uuid primary key references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+
+alter table announcement_sms   enable row level security;
+alter table announcement_audio enable row level security;
+-- =====================================================================
+-- Update 10: voice calls removed; messages sent from the SMS page are marked
+-- =====================================================================
+alter table announcements
+  add column if not exists kind text not null default 'announcement'
+      check (kind in ('announcement', 'sms'));
+
+create index if not exists announcements_kind_idx on announcements (kind, created_at desc);
+
+-- Voice calls were removed (safe to run when they never existed)
+drop table if exists announcement_audio;
+
+alter table announcements
+  drop column if exists voice_requested,
+  drop column if exists voice_sent_at;

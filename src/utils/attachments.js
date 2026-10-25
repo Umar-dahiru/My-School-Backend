@@ -3,7 +3,7 @@
  * Pure functions, no database or network.
  */
 export const MAX_FILES = 3;
-export const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB each
+export const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB each (Brevo's limit for attachments)
 
 export const ALLOWED_TYPES = [
   'application/pdf',

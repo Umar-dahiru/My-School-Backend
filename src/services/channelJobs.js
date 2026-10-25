@@ -1,0 +1,204 @@
+import { query, queryOne } from '../db.js';
+import { config } from '../config.js';
+import { isEmailConfigured, sendBlock } from './email.js';
+import { buildAnnouncementEmail } from './emailTemplate.js';
+import { emailQuotaLeft, emailStore, smsStore } from './deliveryStores.js';
+import { runDelivery } from './deliveryEngine.js';
+import { describeSmsError, isFatalSmsError, isLimitSmsError, isSmsConfigured, sendSms } from './textflow.js';
+import { describeEmailError, isFatalEmailError, isLimitEmailError } from '../utils/emailErrors.js';
+import { logoFromDataUrl } from '../utils/attachments.js';
+import { htmlToText } from '../utils/richHtml.js';
+
+const PAUSE_BETWEEN_EMAIL_BLOCKS_MS = 4000;   // gentle pace so Gmail does not block us
+const PAUSE_BETWEEN_SMS_BLOCKS_MS = 1500;     // TextFlow allows 60 requests a minute
+
+// Jobs that are running right now, so the same one is never started twice.
+const running = new Set();
+const key = (channel, announcementId) => `${channel}:${announcementId}`;
+
+export const isRunning = (channel, announcementId) => running.has(key(channel, announcementId));
+
+
+// ---------------------------------------------------------------
+// The email (subject, text, html) and the logo in its header
+// ---------------------------------------------------------------
+
+/**
+ * The logo reaches the email in one of two ways:
+ *   - a public web address (PUBLIC_API_URL is set): works with every provider, Brevo included
+ *   - an inline picture inside the email: Gmail only
+ */
+export function logoForEmail(school) {
+  const logo = logoFromDataUrl(school.logo);
+
+  if (!logo) return { options: {}, attachments: [] };
+
+  if (config.publicUrl) {
+    return { options: { logoUrl: `${config.publicUrl}/api/public/logo` }, attachments: [] };
+  }
+
+  if (config.email.provider === 'brevo') return { options: {}, attachments: [] };
+
+  return { options: { withLogo: true }, attachments: [logo] };
+}
+
+
+export function buildEmailMessage(announcement, school, logoOptions = {}) {
+  return buildAnnouncementEmail({
+    title: announcement.title,
+    body: announcement.body,
+    bodyFormat: announcement.bodyFormat,
+    schoolName: school.school_name,
+    ...logoOptions,
+  });
+}
+
+
+async function setNote(column, announcementId, note) {
+  // column is one of two fixed names (never user input)
+  await query(`update announcements set ${column} = $2 where id = $1`, [announcementId, note.slice(0, 400)]);
+}
+
+
+// ---------------------------------------------------------------
+// Email job
+// ---------------------------------------------------------------
+async function sendPendingEmails(announcementId, options) {
+  const announcement = await queryOne(
+    'select title, body, body_format as "bodyFormat" from announcements where id = $1',
+    [announcementId]
+  );
+
+  if (!announcement) return;
+
+  const school = await queryOne('select school_name, logo from settings');
+  const logo = logoForEmail(school);
+  const message = buildEmailMessage(announcement, school, logo.options);
+
+  const { rows: files } = await query(
+    `select filename, content_type as "contentType", data as content
+       from announcement_attachments
+      where announcement_id = $1
+      order by created_at`,
+    [announcementId]
+  );
+
+  const attachments = [...logo.attachments, ...files];
+
+  const summary = await runDelivery({
+    store: emailStore(announcementId, options),
+    quota: emailQuotaLeft,
+    pauseMs: PAUSE_BETWEEN_EMAIL_BLOCKS_MS,
+    isFatal: isFatalEmailError,
+    isLimit: isLimitEmailError,
+    describe: describeEmailError,
+    send: async (items) => {
+      const result = await sendBlock({
+        fromName: school.school_name,
+        ...message,
+        attachments,
+        recipients: items.map((item) => item.address),
+      });
+
+      // Part of a block may fail (Brevo sends in groups): explain it in words.
+      const reason = result.partialError ? describeEmailError(result.partialError) : '';
+
+      return { ...result, failures: (result.failures || []).map((failure) => ({ ...failure, error: reason || failure.error })) };
+    },
+  });
+
+  await setNote('email_note', announcementId, summary.note);
+}
+
+
+// ---------------------------------------------------------------
+// SMS job
+// ---------------------------------------------------------------
+async function sendPendingSms(announcementId, options) {
+  const announcement = await queryOne('select sms_text from announcements where id = $1', [announcementId]);
+
+  if (!announcement || !announcement.sms_text) return;
+
+  const summary = await runDelivery({
+    store: smsStore(announcementId, options),
+    pauseMs: PAUSE_BETWEEN_SMS_BLOCKS_MS,
+    isFatal: isFatalSmsError,
+    isLimit: isLimitSmsError,
+    describe: describeSmsError,
+    send: (items) => sendSms({ recipients: items.map((item) => item.address), message: announcement.sms_text }),
+  });
+
+  await setNote('sms_note', announcementId, summary.note);
+}
+
+
+function start(channel, announcementId, work) {
+  const id = key(channel, announcementId);
+
+  if (running.has(id)) return false;
+
+  running.add(id);
+
+  setImmediate(() => {
+    work()
+      .catch((error) => console.error(`${channel} job failed:`, error))
+      .finally(() => running.delete(id));
+  });
+
+  return true;
+}
+
+
+/** Send the waiting (and failed) emails in the background. Returns false if already running. */
+export const startEmailJob = (announcementId, options = {}) =>
+  start('email', announcementId, () => sendPendingEmails(announcementId, options));
+
+/** Send the waiting (and failed) SMS messages in the background. */
+export const startSmsJob = (announcementId, options = {}) =>
+  start('sms', announcementId, () => sendPendingSms(announcementId, options));
+
+
+// ---------------------------------------------------------------
+// Continue automatically
+// A daily limit or a busy provider leaves messages "pending". Every 30 minutes
+// the server looks for them and carries on when sending is possible again.
+// ---------------------------------------------------------------
+export async function resumePending() {
+  if (isEmailConfigured() && (await emailQuotaLeft()) > 0) {
+    const { rows } = await query(
+      `select distinct d.announcement_id as id
+         from announcement_deliveries d
+         join announcements a on a.id = d.announcement_id
+        where d.status = 'pending' and a.email_requested`
+    );
+
+    for (const { id } of rows) startEmailJob(id, { statuses: ['pending'] });
+  }
+
+  if (isSmsConfigured()) {
+    const { rows } = await query(
+      `select distinct s.announcement_id as id
+         from announcement_sms s
+         join announcements a on a.id = s.announcement_id
+        where s.status = 'pending' and a.sms_requested`
+    );
+
+    for (const { id } of rows) startSmsJob(id, { statuses: ['pending'] });
+  }
+}
+
+
+export function startResumer() {
+  const run = () => resumePending().catch((error) => console.error('Could not resume waiting messages:', error.message));
+
+  setTimeout(run, 60 * 1000).unref();
+  setInterval(run, 30 * 60 * 1000).unref();
+}
+
+
+// ---------------------------------------------------------------
+// Text of an announcement for people who read it on a phone (for example an SMS draft)
+// ---------------------------------------------------------------
+export function plainMessage(announcement) {
+  return announcement.bodyFormat === 'html' ? htmlToText(announcement.body) : announcement.body;
+}

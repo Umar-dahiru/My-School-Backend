@@ -180,12 +180,13 @@ function renderBlockHtml(block) {
 }
 
 
-function renderHtml({ title, content, schoolName, withLogo }) {
+function renderHtml({ title, content, schoolName, withLogo, logoUrl }) {
   const school = escapeHtml(schoolName);
 
   // The logo is a small picture sent inside the email (see logoFromDataUrl).
-  const logo = withLogo
-    ? `<td style="padding-right:12px;vertical-align:middle;"><img src="cid:${LOGO_CID}" alt="" height="44" style="display:block;height:44px;width:auto;border:0;border-radius:8px;background:#ffffff;padding:3px;"></td>`
+  const logoSource = logoUrl ? escapeHtml(logoUrl) : withLogo ? `cid:${LOGO_CID}` : '';
+  const logo = logoSource
+    ? `<td style="padding-right:12px;vertical-align:middle;"><img src="${logoSource}" alt="" height="44" style="display:block;height:44px;width:auto;border:0;border-radius:8px;background:#ffffff;padding:3px;"></td>`
     : '';
 
   return `<!DOCTYPE html>
@@ -241,8 +242,9 @@ function renderBlockText(block) {
  * bodyFormat "html"  = a message written in the visual editor (cleaned HTML)
  * bodyFormat "text"  = an older message written with the simple text marks
  * withLogo           = the logo is attached as an inline picture
+ * logoUrl            = or: the logo is loaded from this web address (works with every provider)
  */
-export function buildAnnouncementEmail({ title, body, bodyFormat = 'text', schoolName, withLogo = false }) {
+export function buildAnnouncementEmail({ title, body, bodyFormat = 'text', schoolName, withLogo = false, logoUrl = '' }) {
   const isHtml = bodyFormat === 'html';
 
   const content = isHtml
@@ -254,6 +256,6 @@ export function buildAnnouncementEmail({ title, body, bodyFormat = 'text', schoo
   return {
     subject: `${schoolName}: ${title}`,
     text: [title, message, schoolName].join('\n\n'),
-    html: renderHtml({ title, content, schoolName, withLogo }),
+    html: renderHtml({ title, content, schoolName, withLogo, logoUrl }),
   };
 }

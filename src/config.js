@@ -55,16 +55,42 @@ export const config = {
   defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
 
-  // Email for parent announcements. "gmail" uses a Gmail app password;
-  // "brevo" is an alternative that works on hosts that block SMTP.
-  email: {
-    provider: process.env.EMAIL_PROVIDER || 'gmail',
-    from: process.env.EMAIL_FROM || process.env.GMAIL_USER || '',
-    gmailUser: process.env.GMAIL_USER || '',
-    gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
-    brevoApiKey: process.env.BREVO_API_KEY || '',
+  // The public address of this API (for example https://my-school.onrender.com). Optional.
+  // It lets the school logo appear in emails sent through Brevo.
+  publicUrl: (process.env.PUBLIC_API_URL || '').replace(/\/+$/, ''),
 
-    // Emails are sent in blocks of at most this many addresses (100 is the limit).
-    blockSize: Math.min(100, Math.max(1, Number(process.env.EMAIL_BLOCK_SIZE) || 100)),
+  // Email for announcements.
+  //   "brevo"  free, 300 emails a day, works over the web (recommended)
+  //   "gmail"  a Gmail app password (500 a day, but often blocked on hosting services)
+  email: (() => {
+    const provider = (process.env.EMAIL_PROVIDER || 'gmail').toLowerCase();
+
+    // The most addresses one email may hold. Brevo allows 99 recipients when a file is attached.
+    const providerMax = provider === 'brevo' ? 50 : 100;
+
+    // Most free plans stop after a number of emails a day. 0 = no limit.
+    const defaultDaily = provider === 'brevo' ? 300 : 400;
+
+    return {
+      provider,
+      from: process.env.EMAIL_FROM || process.env.GMAIL_USER || '',
+      gmailUser: process.env.GMAIL_USER || '',
+      gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
+      brevoApiKey: process.env.BREVO_API_KEY || '',
+      brevoUrl: process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email',
+      blockSize: Math.min(providerMax, Math.max(1, Number(process.env.EMAIL_BLOCK_SIZE) || providerMax)),
+      dailyLimit: process.env.EMAIL_DAILY_LIMIT === undefined
+        ? defaultDaily
+        : Math.max(0, Number(process.env.EMAIL_DAILY_LIMIT) || 0),
+    };
+  })(),
+
+  // SMS and voice calls to parents through TextFlow (textflow.ng).
+  sms: {
+    token: process.env.TEXTFLOW_API_TOKEN || '',
+    senderId: (process.env.TEXTFLOW_SENDER_ID || 'Textflow').slice(0, 11),
+    baseUrl: (process.env.TEXTFLOW_BASE_URL || 'https://textflow.ng/api/v1').replace(/\/+$/, ''),
+    blockSize: Math.min(200, Math.max(1, Number(process.env.SMS_BLOCK_SIZE) || 100)),
+    pricePerPage: Number(process.env.SMS_PRICE_PER_PAGE) || 7,
   },
 };
