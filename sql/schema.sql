@@ -577,3 +577,34 @@ alter table report_header           enable row level security;
 alter table report_periods          enable row level security;
 alter table report_fees             enable row level security;
 alter table report_level_signatures enable row level security;
+
+
+
+-- =====================================================================
+-- Update 12: new score limits  CA1, CA2, CA3 = 10 each, Exam = 70 (total 100)
+-- NOT VALID: the new limits apply to every score saved from now on, while
+-- results already saved under the old limits are left exactly as they are.
+-- =====================================================================
+alter table assessments
+  drop constraint if exists assessments_ca1_check,
+  drop constraint if exists assessments_ca2_check,
+  drop constraint if exists assessments_ca3_check,
+  drop constraint if exists assessments_exam_check;
+
+alter table assessments
+  add constraint assessments_ca1_check  check (ca1 between 0 and 10) not valid,
+  add constraint assessments_ca2_check  check (ca2 between 0 and 10) not valid,
+  add constraint assessments_ca3_check  check (ca3 between 0 and 10) not valid,
+  add constraint assessments_exam_check check (exam between 0 and 70) not valid;
+
+alter table assessment_drafts
+  drop constraint if exists assessment_drafts_ca1_check,
+  drop constraint if exists assessment_drafts_ca2_check,
+  drop constraint if exists assessment_drafts_ca3_check,
+  drop constraint if exists assessment_drafts_exam_check;
+
+alter table assessment_drafts
+  add constraint assessment_drafts_ca1_check  check (ca1 between 0 and 10) not valid,
+  add constraint assessment_drafts_ca2_check  check (ca2 between 0 and 10) not valid,
+  add constraint assessment_drafts_ca3_check  check (ca3 between 0 and 10) not valid,
+  add constraint assessment_drafts_exam_check check (exam between 0 and 70) not valid;

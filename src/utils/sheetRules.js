@@ -9,7 +9,7 @@
  *   returned     sent back to the teacher to fix
  */
 export const SCORE_FIELDS = ['ca1', 'ca2', 'ca3', 'exam'];
-export const SCORE_MAX = { ca1: 20, ca2: 20, ca3: 20, exam: 40 };
+export const SCORE_MAX = { ca1: 10, ca2: 10, ca3: 10, exam: 70 };
 
 export const STATUS_LABELS = {
   not_started: 'Not started',

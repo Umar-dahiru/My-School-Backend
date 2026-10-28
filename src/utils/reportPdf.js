@@ -31,7 +31,7 @@ const COLUMNS = [
 const TABLE_WIDTH = COLUMNS.reduce((sum, column) => sum + column.width, 0);
 
 // Highest mark for each part (must match the limits in the assessments table).
-const MAX_MARKS = { ca1: 20, ca2: 20, ca3: 20, exam: 40, total: 100 };
+const MAX_MARKS = { ca1: 10, ca2: 10, ca3: 10, exam: 70, total: 100 };
 
 const FALLBACK_HEADER = { title: 'STUDENT REPORT CARD', motto: '', phone: '', email: '', showLogo: true };
 

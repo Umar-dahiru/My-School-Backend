@@ -41,19 +41,19 @@ const keyShape = {
 
 const fullRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(20),
-  ca2: scoreSchema(20),
-  ca3: scoreSchema(20),
-  exam: scoreSchema(40),
+  ca1: scoreSchema(10),
+  ca2: scoreSchema(10),
+  ca3: scoreSchema(10),
+  exam: scoreSchema(70),
 });
 
 // Drafts may have empty boxes.
 const draftRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(20).nullable().optional(),
-  ca2: scoreSchema(20).nullable().optional(),
-  ca3: scoreSchema(20).nullable().optional(),
-  exam: scoreSchema(40).nullable().optional(),
+  ca1: scoreSchema(10).nullable().optional(),
+  ca2: scoreSchema(10).nullable().optional(),
+  ca3: scoreSchema(10).nullable().optional(),
+  exam: scoreSchema(70).nullable().optional(),
 });
 
 const draftSchema = z.object({ ...keyShape, records: z.array(draftRecord).min(1).max(500) });

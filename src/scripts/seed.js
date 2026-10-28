@@ -307,10 +307,10 @@ export async function seedDatabase(client) {
         teacherFor[student.classId + subject.id],
         session,
         'First Term',
-        score(20, ability),
-        score(20, ability),
-        score(20, ability),
-        score(40, ability),
+        score(10, ability),
+        score(10, ability),
+        score(10, ability),
+        score(70, ability),
       ]);
     }
   }

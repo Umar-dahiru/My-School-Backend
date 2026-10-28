@@ -13,7 +13,7 @@ const router = Router();
 
 
 // ---------------------------------------------------------------
-// Validation: CA scores 0-20, exam 0-40, whole numbers only.
+// Validation: CA scores 0-10, exam 0-70, whole numbers only.
 // The total is calculated by the database, never sent by the client.
 // ---------------------------------------------------------------
 const termSchema = z.enum(['First Term', 'Second Term', 'Third Term']);
@@ -35,10 +35,10 @@ const bulkSchema = z.object({
     .array(
       z.object({
         studentId: z.string().uuid(),
-        ca1: scoreSchema(20),
-        ca2: scoreSchema(20),
-        ca3: scoreSchema(20),
-        exam: scoreSchema(40),
+        ca1: scoreSchema(10),
+        ca2: scoreSchema(10),
+        ca3: scoreSchema(10),
+        exam: scoreSchema(70),
       })
     )
     .min(1)
