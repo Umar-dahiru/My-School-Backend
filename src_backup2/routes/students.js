@@ -1,0 +1,346 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { query, queryOne, transaction } from '../db.js';
+import { adminOnly } from '../middleware/auth.js';
+import { httpError } from '../middleware/errors.js';
+import { logActivity } from '../utils/activity.js';
+import { canViewClass } from '../utils/access.js';
+import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
+
+const router = Router();
+
+
+// ---------------------------------------------------------------
+// Validation
+//
+// Admission numbers have two parts: the prefix the admin sets in Settings
+// (for example "2026/2027/") and the number typed when adding a student
+// (for example "0001"). Together: 2026/2027/0001. Each admission number can
+// only be used once.
+// ---------------------------------------------------------------
+const optionalDate = z.preprocess(
+  (value) => (value === '' ? null : value),
+  z.string().date().nullable().optional()
+);
+
+const studentFields = {
+  name: z.string().trim().min(2, 'Enter the student\'s full name'),
+  gender: z.enum(['Male', 'Female']),
+  dob: optionalDate,
+  guardianName: z.string().trim().default(''),
+  guardianPhone: z.string().trim().default(''),
+  guardianEmail: z.union([z.string().trim().email(), z.literal('')]).default(''),
+  admissionDate: optionalDate,
+  status: z.enum(['Active', 'Inactive', 'Graduated', 'Withdrawn']).default('Active'),
+};
+
+// Adding a student: only the number part is typed.
+const createSchema = z.object({
+  ...studentFields,
+  admissionNumber: z
+    .string()
+    .trim()
+    .min(1, 'Enter the admission number')
+    .regex(/^[A-Za-z0-9-]+$/, 'Use letters, numbers or dashes only (the prefix is added for you)'),
+  classId: z.string().uuid(),
+});
+
+// Editing a student: the full admission number can be corrected.
+const updateSchema = z.object({
+  ...studentFields,
+  admissionNo: z.string().trim().min(1, 'Enter the admission number'),
+  classId: z.string().uuid(),
+});
+
+// Excel import: the number alone (0001) or the full number (2026/2027/0001).
+const importRowSchema = z.object({
+  ...studentFields,
+  admissionNo: z.string().trim().min(1, 'Required'),
+  className: z.string().trim().min(1, 'Required'),
+});
+
+
+// ---------------------------------------------------------------
+// SQL
+// ---------------------------------------------------------------
+const SELECT_STUDENT = `
+  select s.id,
+         s.admission_no     as "admissionNo",
+         s.full_name        as name,
+         s.gender,
+         s.dob,
+         s.class_id         as "classId",
+         c.name             as "className",
+         c.level,
+         s.guardian_name    as "guardianName",
+         s.guardian_phone   as "guardianPhone",
+         s.guardian_email   as "guardianEmail",
+         s.admission_date   as "admissionDate",
+         s.status
+    from students s
+    join classes c on c.id = s.class_id
+`;
+
+const INSERT_STUDENT = `
+  insert into students (
+    admission_no, full_name, gender, dob, class_id,
+    guardian_name, guardian_phone, guardian_email, admission_date, status
+  )
+  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`;
+
+function studentValues(student, admissionNo) {
+  return [
+    admissionNo,
+    student.name,
+    student.gender,
+    emptyToNull(student.dob),
+    student.classId,
+    student.guardianName,
+    student.guardianPhone,
+    student.guardianEmail,
+    emptyToNull(student.admissionDate),
+    student.status,
+  ];
+}
+
+
+async function loadPrefix() {
+  const settings = await queryOne('select admission_prefix from settings');
+
+  return settings.admission_prefix || '';
+}
+
+
+/**
+ * Stop two students sharing one admission number, with a clear message.
+ */
+async function assertAdmissionFree(admissionNo, exceptStudentId = null) {
+  const used = await queryOne(
+    `select full_name
+       from students
+      where lower(admission_no) = lower($1)
+        and ($2::uuid is null or id <> $2::uuid)`,
+    [admissionNo, exceptStudentId]
+  );
+
+  if (used) {
+    throw httpError(409, `The admission number ${admissionNo} is already used by ${used.full_name}.`);
+  }
+}
+
+
+// ---------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------
+
+// List students. Teachers only see students in their own classes.
+router.get('/', async (req, res) => {
+  const { page, limit, offset } = getPagination(req, 2000);
+  const { q: search, classId, level, status } = req.query;
+  const filter = new SqlFilter();
+
+  if (req.user.role === 'teacher') {
+    filter.add(
+      `s.class_id in (
+         select class_id from teacher_assignments
+          where teacher_id = ? and status = 'active'
+       )`,
+      req.user.id
+    );
+  }
+
+  if (search) {
+    filter.add('(s.admission_no ilike ? or s.full_name ilike ?)', `%${search}%`);
+  }
+
+  if (classId) filter.add('s.class_id = ?', classId);
+  if (level) filter.add('c.level = ?', level);
+  if (status) filter.add('s.status = ?', status);
+
+  const count = await queryOne(
+    `select count(*)::int as total
+       from students s
+       join classes c on c.id = s.class_id
+       ${filter.where}`,
+    filter.params
+  );
+
+  const { rows } = await query(
+    `${SELECT_STUDENT}
+     ${filter.where}
+     order by s.full_name
+     limit ${limit} offset ${offset}`,
+    filter.params
+  );
+
+  res.json({ data: rows, total: count.total, page, limit });
+});
+
+
+// The highest admission number used with the current prefix, so the admin
+// knows where to continue from. (Must stay above the "/:id" route.)
+router.get('/last-admission', adminOnly, async (_req, res) => {
+  const prefix = await loadPrefix();
+
+  const last = await queryOne(
+    `select admission_no as "admissionNo",
+            substring(admission_no from char_length($1) + 1) as suffix
+       from students
+      where admission_no like $2
+        and substring(admission_no from char_length($1) + 1) ~ '^[0-9]+$'
+      order by substring(admission_no from char_length($1) + 1)::bigint desc
+      limit 1`,
+    [prefix, `${prefix}%`]
+  );
+
+  // Next number keeps the same width, for example 0042 -> 0043
+  const nextNumber = last
+    ? String(Number(last.suffix) + 1).padStart(last.suffix.length, '0')
+    : '0001';
+
+  res.json({
+    prefix,
+    lastAdmissionNo: last ? last.admissionNo : null,
+    nextNumber,
+  });
+});
+
+
+router.get('/:id', async (req, res) => {
+  const student = await queryOne(`${SELECT_STUDENT} where s.id = $1`, [req.params.id]);
+
+  if (!student) {
+    throw httpError(404, 'Student not found.');
+  }
+
+  if (!(await canViewClass(req.user, student.classId))) {
+    throw httpError(403, 'This student is not in one of your classes.');
+  }
+
+  res.json(student);
+});
+
+
+router.post('/', adminOnly, async (req, res) => {
+  const student = createSchema.parse(req.body);
+  const admissionNo = `${await loadPrefix()}${student.admissionNumber}`;
+
+  await assertAdmissionFree(admissionNo);
+
+  const created = await queryOne(`${INSERT_STUDENT} returning id`, studentValues(student, admissionNo));
+
+  await logActivity(req.user, 'Student created', `${student.name} (${admissionNo})`);
+
+  res.status(201).json(await queryOne(`${SELECT_STUDENT} where s.id = $1`, [created.id]));
+});
+
+
+router.put('/:id', adminOnly, async (req, res) => {
+  const student = updateSchema.parse(req.body);
+
+  await assertAdmissionFree(student.admissionNo, req.params.id);
+
+  const updated = await queryOne(
+    `update students
+        set admission_no = $1,  full_name = $2,      gender = $3,
+            dob = $4,           class_id = $5,       guardian_name = $6,
+            guardian_phone = $7, guardian_email = $8, admission_date = $9,
+            status = $10
+      where id = $11
+      returning id`,
+    [...studentValues(student, student.admissionNo), req.params.id]
+  );
+
+  if (!updated) {
+    throw httpError(404, 'Student not found.');
+  }
+
+  await logActivity(req.user, 'Student updated', student.name);
+
+  res.json(await queryOne(`${SELECT_STUDENT} where s.id = $1`, [updated.id]));
+});
+
+
+// Deleting a student also deletes their assessments (ON DELETE CASCADE).
+router.delete('/:id', adminOnly, async (req, res) => {
+  const removed = await queryOne(
+    'delete from students where id = $1 returning full_name',
+    [req.params.id]
+  );
+
+  if (!removed) {
+    throw httpError(404, 'Student not found.');
+  }
+
+  await logActivity(req.user, 'Student deleted', removed.full_name);
+
+  res.json({ ok: true });
+});
+
+
+// Bulk import. The browser reads the Excel file and sends the rows as JSON.
+router.post('/import', adminOnly, async (req, res) => {
+  const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
+  const prefix = await loadPrefix();
+
+  const classRows = (await query('select id, name from classes')).rows;
+  const classIdByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c.id]));
+
+  const existing = (await query('select lower(admission_no) as admission_no from students')).rows;
+  const usedNumbers = new Set(existing.map((row) => row.admission_no));
+
+  const accepted = [];
+  const rejected = [];
+
+  rows.forEach((raw, index) => {
+    const parsed = importRowSchema.safeParse(raw);
+    const problems = [];
+
+    if (!parsed.success) {
+      parsed.error.issues.forEach((issue) => {
+        problems.push(`${issue.path.join('.')}: ${issue.message}`);
+      });
+    } else {
+      // "0001" gets the school prefix; a number with a slash is used as it is.
+      const entered = parsed.data.admissionNo;
+      const admissionNo = entered.includes('/') ? entered : `${prefix}${entered}`;
+      const classId = classIdByName.get(parsed.data.className.toLowerCase());
+
+      if (!classId) {
+        problems.push(`className: class "${parsed.data.className}" not found`);
+      }
+
+      if (usedNumbers.has(admissionNo.toLowerCase())) {
+        problems.push(`admissionNo: ${admissionNo} is already used`);
+      }
+
+      if (problems.length === 0) {
+        usedNumbers.add(admissionNo.toLowerCase());
+        accepted.push({ ...parsed.data, classId, admissionNo });
+      }
+    }
+
+    if (problems.length > 0) {
+      // +2 because row 1 of the sheet is the header
+      rejected.push({ row: index + 2, admissionNo: raw.admissionNo || '', errors: problems });
+    }
+  });
+
+  await transaction(async (client) => {
+    for (const student of accepted) {
+      await client.query(INSERT_STUDENT, studentValues(student, student.admissionNo));
+    }
+  });
+
+  await logActivity(
+    req.user,
+    'Excel import',
+    `${accepted.length} imported, ${rejected.length} rejected`
+  );
+
+  res.json({ imported: accepted.length, rejected });
+});
+
+
+export default router;
