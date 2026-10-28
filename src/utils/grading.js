@@ -29,3 +29,17 @@ export function commentFor(average) {
 
   return 'Needs to work harder and seek extra help.';
 }
+
+
+/**
+ * The grading key printed on report cards, built from the same table as the grades,
+ * so the key can never disagree with the grades.
+ * Returns [{ range: '80-100', grade: 'A', remark: 'Excellent' }, ...]
+ */
+export function gradeKey() {
+  return GRADE_SCALE.map(([minimum, grade, remark], index) => {
+    const maximum = index === 0 ? 100 : GRADE_SCALE[index - 1][0] - 1;
+
+    return { range: `${minimum}-${maximum}`, grade, remark };
+  });
+}

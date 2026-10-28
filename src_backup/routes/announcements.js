@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -7,6 +7,14 @@ import { logActivity } from '../utils/activity.js';
 import { getPagination } from '../utils/filters.js';
 import { config } from '../config.js';
 import { isEmailConfigured, sendBlock } from '../services/email.js';
+import { isSmsConfigured } from '../services/textflow.js';
+import { findParents, findStaff } from '../services/recipients.js';
+import { queueAnnouncementEmails, queueAnnouncementSms } from '../services/queues.js';
+import { buildEmailMessage, isRunning, logoForEmail, startEmailJob, startSmsJob } from '../services/channelJobs.js';
+import { ALLOWED_TYPES, MAX_FILES, MAX_FILE_BYTES, cleanFileName, detectFileType } from '../utils/attachments.js';
+import { sanitizeHtml, visibleText } from '../utils/richHtml.js';
+import { describeEmailError } from '../utils/emailErrors.js';
+import { MAX_SMS_CHARS } from '../utils/smsText.js';
 
 const router = Router();
 
@@ -36,15 +44,42 @@ const isParentAudience = (audience) => audience.startsWith('parents_');
 const createSchema = z
   .object({
     title: z.string().trim().min(1, 'Required').max(150),
-    body: z.string().trim().min(1, 'Required').max(5000),
+    body: z.string().trim().min(1, 'Write a message first.').max(60000),
+    // "html" = written in the visual editor, "text" = plain text
+    bodyFormat: z.enum(['text', 'html']).default('text'),
     audience: z.enum(AUDIENCES),
     level: z.enum(LEVELS).nullable().optional(),
     classId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().default(false),
     expiresAt: z.preprocess((value) => (value === '' ? null : value), z.string().date().nullable().optional()),
-    sendEmail: z.boolean().default(false),
+    sendEmail: z.boolean().default(false), // older pages: same as channels.email
+
+    // How it is sent. Staff get it in the app and (optionally) by email.
+    // Parents can get email and SMS.
+    channels: z.object({
+      email: z.boolean().default(false),
+      sms: z.boolean().default(false),
+    }).default({}),
+    smsText: z.string().trim().max(MAX_SMS_CHARS, `The SMS is too long (${MAX_SMS_CHARS} characters at most).`).default(''),
+
+    // true = save only; the page starts sending after the files are attached
+    deferSend: z.boolean().default(false),
   })
   .superRefine((value, context) => {
+    const forParents = value.audience.startsWith('parents_');
+
+    if (value.channels.sms && !forParents) {
+      context.addIssue({ code: 'custom', path: ['channels'], message: 'SMS is only for parents.' });
+    }
+
+    if (value.channels.sms && value.smsText === '') {
+      context.addIssue({ code: 'custom', path: ['smsText'], message: 'Write the SMS text.' });
+    }
+
+    if (value.bodyFormat === 'text' && value.body.length > 5000) {
+      context.addIssue({ code: 'custom', path: ['body'], message: 'The message is too long (5000 characters at most).' });
+    }
+
     if (value.audience === 'parents_level' && !value.level) {
       context.addIssue({ code: 'custom', path: ['level'], message: 'Choose a level' });
     }
@@ -55,35 +90,6 @@ const createSchema = z
   });
 
 
-// ---------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
-
-function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, (character) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]
-  ));
-}
-
-
-/**
- * Turn a Nigerian phone number into the international form WhatsApp needs.
- *   08031234567 -> 2348031234567     +234 803 123 4567 -> 2348031234567
- * Returns null when the number does not look valid.
- */
-function toWhatsAppNumber(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-
-  if (digits.startsWith('234') && digits.length === 13) return digits;
-  if (digits.startsWith('0') && digits.length === 11) return `234${digits.slice(1)}`;
-  if (digits.length === 10) return `234${digits}`;
-
-  return null;
-}
-
-
 /**
  * Which announcements this person may see.
  * Admins see everything. Teachers see staff and teacher notices, school-wide
@@ -91,14 +97,16 @@ function toWhatsAppNumber(phone) {
  * $1 is always the user's id.
  */
 function visibleTo(user) {
+  // Messages sent from the SMS page (kind = 'sms') are not announcements.
   if (user.role === 'admin') {
     // $1 is referenced so the user id parameter is always used by the query
-    return { conditions: ['$1::uuid is not null'], params: [user.id] };
+    return { conditions: ['$1::uuid is not null', `a.kind = 'announcement'`], params: [user.id] };
   }
 
   return {
     params: [user.id],
     conditions: [
+      `a.kind = 'announcement'`,
       '(a.expires_at is null or a.expires_at > now())',
       `(
         a.audience in ('staff', 'teachers', 'parents_all')
@@ -112,231 +120,6 @@ function visibleTo(user) {
       )`,
     ],
   };
-}
-
-
-/**
- * Parents who should receive an announcement, one entry per parent.
- * Brothers and sisters with the same guardian phone or email are merged.
- */
-async function findParents(announcement) {
-  const params = [];
-  const conditions = [`s.status = 'Active'`];
-
-  if (announcement.audience === 'parents_level') {
-    params.push(announcement.level);
-    conditions.push(`c.level = $${params.length}`);
-  }
-
-  if (announcement.audience === 'parents_class') {
-    params.push(announcement.classId);
-    conditions.push(`s.class_id = $${params.length}`);
-  }
-
-  const { rows } = await query(
-    `select s.id,
-            s.full_name as student,
-            s.guardian_name  as "guardianName",
-            s.guardian_phone as phone,
-            s.guardian_email as email
-       from students s
-       join classes c on c.id = s.class_id
-      where ${conditions.join(' and ')}
-      order by s.full_name`,
-    params
-  );
-
-  const parents = new Map();
-
-  for (const row of rows) {
-    const whatsapp = toWhatsAppNumber(row.phone);
-    const email = EMAIL_PATTERN.test(row.email || '') ? row.email.trim().toLowerCase() : '';
-    const key = whatsapp || email || row.id;
-
-    if (!parents.has(key)) {
-      parents.set(key, {
-        guardianName: row.guardianName,
-        phone: row.phone,
-        whatsapp,
-        email,
-        students: [],
-      });
-    }
-
-    const parent = parents.get(key);
-
-    parent.students.push(row.student);
-
-    if (!parent.email && email) {
-      parent.email = email;
-    }
-  }
-
-  return [...parents.values()];
-}
-
-
-/**
- * Create one pending email row per unique parent email address.
- * Addresses are grouped into blocks of at most config.email.blockSize (100),
- * so a problem with one block never stops the others.
- */
-async function queueEmails(announcementId, parents) {
-  const emails = new Map();
-
-  parents.forEach((parent) => {
-    if (parent.email) emails.set(parent.email, parent.guardianName);
-  });
-
-  const { rows: existing } = await query(
-    'select email from announcement_deliveries where announcement_id = $1',
-    [announcementId]
-  );
-
-  const known = new Set(existing.map((row) => row.email));
-  let position = known.size;
-
-  for (const [email, guardianName] of emails) {
-    if (known.has(email)) continue;
-
-    const batch = Math.floor(position / config.email.blockSize) + 1;
-
-    await query(
-      `insert into announcement_deliveries (announcement_id, email, guardian_name, batch)
-       values ($1, $2, $3, $4)
-       on conflict (announcement_id, email) do nothing`,
-      [announcementId, email, guardianName, batch]
-    );
-
-    position += 1;
-  }
-
-  return emails.size;
-}
-
-
-/**
- * The subject, plain text and HTML of an announcement email.
- */
-function buildMessage(announcement, school) {
-  return {
-    subject: `${school.school_name}: ${announcement.title}`,
-    text: `${announcement.title}\n\n${announcement.body}\n\n${school.school_name}`,
-    html: `
-      <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-        <h2 style="color:#0f6b5c">${escapeHtml(announcement.title)}</h2>
-        <p style="white-space:pre-wrap;line-height:1.5">${escapeHtml(announcement.body)}</p>
-        <hr style="border:none;border-top:1px solid #ddd">
-        <p style="color:#777;font-size:13px">${escapeHtml(school.school_name)}</p>
-      </div>`,
-  };
-}
-
-
-/**
- * Send the waiting and failed emails of one announcement, one block at a time
- * (or only one block when onlyBatch is given). Runs in the background after the
- * request has already been answered.
- *
- * A block is ONE email with up to 100 parents in bcc. If a block fails, the
- * others still go out; the job only stops early when the Gmail account itself is
- * the problem (wrong password, daily limit) or two blocks fail in a row.
- */
-const running = new Set();
-const PAUSE_BETWEEN_BLOCKS_MS = 4000;
-
-async function sendPendingEmails(announcementId, onlyBatch = null) {
-  if (running.has(announcementId)) {
-    return;
-  }
-
-  running.add(announcementId);
-
-  try {
-    const announcement = await queryOne(
-      'select title, body from announcements where id = $1',
-      [announcementId]
-    );
-
-    if (!announcement) return;
-
-    const school = await queryOne('select school_name from settings');
-    const message = buildMessage(announcement, school);
-
-    const { rows: blocks } = await query(
-      `select distinct batch
-         from announcement_deliveries
-        where announcement_id = $1
-          and status in ('pending', 'failed')
-          and ($2::int is null or batch = $2)
-        order by batch`,
-      [announcementId, onlyBatch]
-    );
-
-    let failedInARow = 0;
-
-    for (const { batch } of blocks) {
-      const { rows: deliveries } = await query(
-        `select id, email
-           from announcement_deliveries
-          where announcement_id = $1 and batch = $2 and status in ('pending', 'failed')
-          order by created_at`,
-        [announcementId, batch]
-      );
-
-      try {
-        const { rejected } = await sendBlock({
-          fromName: school.school_name,
-          ...message,
-          recipients: deliveries.map((delivery) => delivery.email),
-        });
-
-        const refused = new Set(rejected.map((address) => String(address).toLowerCase()));
-        const sentIds = deliveries.filter((d) => !refused.has(d.email)).map((d) => d.id);
-        const refusedIds = deliveries.filter((d) => refused.has(d.email)).map((d) => d.id);
-
-        if (sentIds.length > 0) {
-          await query(
-            `update announcement_deliveries set status = 'sent', error = '', sent_at = now() where id = any($1)`,
-            [sentIds]
-          );
-        }
-
-        if (refusedIds.length > 0) {
-          await query(
-            `update announcement_deliveries set status = 'failed', error = 'The mail server refused this address' where id = any($1)`,
-            [refusedIds]
-          );
-        }
-
-        failedInARow = 0;
-      } catch (error) {
-        await query(
-          `update announcement_deliveries set status = 'failed', error = $2 where id = any($1)`,
-          [deliveries.map((delivery) => delivery.id), String(error.message).slice(0, 300)]
-        );
-
-        failedInARow += 1;
-
-        const accountProblem = error.code === 'EAUTH' || /5\.4\.5|daily user sending|quota|rate limit/i.test(error.message);
-
-        if (accountProblem || failedInARow >= 2) {
-          break; // the rest stay "pending" and can be sent later
-        }
-      }
-
-      await sleep(PAUSE_BETWEEN_BLOCKS_MS); // gentle pace so Gmail does not block us
-    }
-  } finally {
-    running.delete(announcementId);
-  }
-}
-
-
-function startEmailJob(announcementId, onlyBatch = null) {
-  setImmediate(() => {
-    sendPendingEmails(announcementId, onlyBatch).catch((error) => console.error('Email job failed:', error));
-  });
 }
 
 
@@ -356,6 +139,7 @@ router.get('/', async (req, res) => {
     `select a.id,
             a.title,
             a.body,
+            a.body_format             as "bodyFormat",
             a.audience,
             a.level,
             a.class_id                as "classId",
@@ -365,6 +149,11 @@ router.get('/', async (req, res) => {
             a.created_by_name         as "createdByName",
             a.created_at              as "createdAt",
             a.email_requested         as "emailRequested",
+            a.sms_requested           as "smsRequested",
+            (select count(*)::int from announcement_deliveries d where d.announcement_id = a.id)                         as "emailTotal",
+            (select count(*)::int from announcement_deliveries d where d.announcement_id = a.id and d.status = 'sent')   as "emailSent",
+            (select count(*)::int from announcement_sms m where m.announcement_id = a.id)                                as "smsTotal",
+            (select count(*)::int from announcement_sms m where m.announcement_id = a.id and m.status = 'sent')          as "smsSent",
             (a.expires_at is not null and a.expires_at <= now()) as expired,
             not exists (select 1 from announcement_reads r
                          where r.announcement_id = a.id and r.user_id = $1) as unread
@@ -376,8 +165,21 @@ router.get('/', async (req, res) => {
     params
   );
 
+  // File names only (the files themselves are downloaded one at a time).
+  const files = rows.length === 0 ? [] : (await query(
+    `select id, announcement_id as "announcementId", filename, content_type as "contentType", size
+       from announcement_attachments
+      where announcement_id = any($1::uuid[])
+      order by created_at`,
+    [rows.map((row) => row.id)]
+  )).rows;
+
   res.json({
-    data: rows.map((row) => ({ ...row, audienceLabel: AUDIENCE_LABELS[row.audience] })),
+    data: rows.map((row) => ({
+      ...row,
+      audienceLabel: AUDIENCE_LABELS[row.audience],
+      attachments: files.filter((file) => file.announcementId === row.id),
+    })),
     total: count.total,
     page,
     limit,
@@ -422,7 +224,9 @@ router.post('/read', async (req, res) => {
 router.post('/', adminOnly, async (req, res) => {
   const input = createSchema.parse(req.body);
   const forParents = isParentAudience(input.audience);
-  const wantsEmail = input.sendEmail && forParents;
+
+  const wantsEmail = input.channels.email || input.sendEmail;
+  const wantsSms = forParents && input.channels.sms;
 
   if (input.audience === 'parents_class') {
     const classRow = await queryOne('select id from classes where id = $1', [input.classId]);
@@ -433,18 +237,40 @@ router.post('/', adminOnly, async (req, res) => {
   }
 
   if (wantsEmail && !isEmailConfigured()) {
-    throw httpError(409, 'Email is not set up on the server yet. Post without email, or add the email settings first.');
+    throw httpError(409, 'Email is not set up on the server yet. Send without email, or add the email settings first.');
+  }
+
+  if (wantsSms && !isSmsConfigured()) {
+    throw httpError(409, 'SMS is not set up on the server yet. Add TEXTFLOW_API_TOKEN to .env, or send without SMS.');
+  }
+
+  // A message from the visual editor is cleaned here no matter what the browser sent.
+  let body = input.body;
+
+  if (input.bodyFormat === 'html') {
+    body = sanitizeHtml(body);
+
+    const words = visibleText(body);
+
+    if (words === '') {
+      throw httpError(400, 'Write a message first.');
+    }
+
+    if (words.length > 5000) {
+      throw httpError(400, 'The message is too long (5000 characters at most).');
+    }
   }
 
   const created = await queryOne(
     `insert into announcements
-            (title, body, audience, level, class_id, pinned, expires_at,
-             created_by, created_by_name, email_requested)
-     values ($1, $2, $3, $4, $5, $6, ($7::date + 1)::timestamptz, $8, $9, $10)
+            (title, body, body_format, audience, level, class_id, pinned, expires_at,
+             created_by, created_by_name, email_requested, sms_requested, sms_text)
+     values ($1, $2, $3, $4, $5, $6, $7, ($8::date + 1)::timestamptz, $9, $10, $11, $12, $13)
      returning id, title, audience, level, class_id as "classId"`,
     [
       input.title,
-      input.body,
+      body,
+      input.bodyFormat,
       input.audience,
       input.audience === 'parents_level' ? input.level : null,
       input.audience === 'parents_class' ? input.classId : null,
@@ -453,10 +279,13 @@ router.post('/', adminOnly, async (req, res) => {
       req.user.id,
       req.user.name,
       wantsEmail,
+      wantsSms,
+      wantsSms ? input.smsText : '',
     ]
   );
 
-  let recipients = null;
+  // Who will get it
+  let recipients;
 
   if (forParents) {
     const parents = await findParents(created);
@@ -464,25 +293,43 @@ router.post('/', adminOnly, async (req, res) => {
     recipients = {
       parents: parents.length,
       emails: 0,
+      sms: 0,
       withoutEmail: parents.filter((parent) => !parent.email).length,
+      withoutPhone: parents.filter((parent) => !parent.sms).length,
     };
+  } else {
+    const staff = await findStaff(created);
 
+    recipients = { staff: staff.length, emails: 0, withoutEmail: staff.filter((person) => !person.email).length };
+  }
+
+  // Start sending now, unless the page will attach files first and then call /:id/send.
+  if (!input.deferSend) {
     if (wantsEmail) {
-      recipients.emails = await queueEmails(created.id, parents);
+      recipients.emails = await queueAnnouncementEmails(created);
       startEmailJob(created.id);
+    }
+
+    if (wantsSms) {
+      recipients.sms = await queueAnnouncementSms(created);
+      startSmsJob(created.id);
     }
   }
 
-  await logActivity(req.user, 'Announcement posted', `${created.title} (${AUDIENCE_LABELS[created.audience]})`);
+  const how = [wantsEmail && 'email', wantsSms && 'SMS'].filter(Boolean).join(', ');
+
+  await logActivity(req.user, 'Announcement posted', `${created.title} (${AUDIENCE_LABELS[created.audience]})${how ? `, by ${how}` : ''}`);
 
   res.status(201).json({ id: created.id, recipients });
 });
 
 
-// Parents for an announcement, with WhatsApp numbers and email status (admin only).
+// Who an announcement goes to, and how each channel is doing (admin only).
 router.get('/:id/recipients', adminOnly, async (req, res) => {
   const announcement = await queryOne(
-    `select id, title, body, audience, level, class_id as "classId", email_requested as "emailRequested"
+    `select id, title, body, body_format as "bodyFormat", audience, level, class_id as "classId",
+            email_requested as "emailRequested", sms_requested as "smsRequested",
+            sms_text as "smsText", email_note as "emailNote", sms_note as "smsNote"
        from announcements where id = $1`,
     [req.params.id]
   );
@@ -491,62 +338,124 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
     throw httpError(404, 'Announcement not found.');
   }
 
-  if (!isParentAudience(announcement.audience)) {
-    throw httpError(400, 'This announcement is for staff only, so it has no parent list.');
-  }
+  const forParents = isParentAudience(announcement.audience);
 
-  const parents = await findParents(announcement);
+  // Staff are shown in the same shape as parents.
+  const people = forParents
+    ? await findParents(announcement)
+    : (await findStaff(announcement)).map((person) => ({
+        guardianName: person.name, phone: '', sms: null, whatsapp: null, email: person.email, students: [person.role],
+      }));
 
   const { rows: deliveries } = await query(
     'select email, status, error from announcement_deliveries where announcement_id = $1',
     [announcement.id]
   );
 
+  const { rows: texts } = await query(
+    'select phone, status, error, cost::float as cost from announcement_sms where announcement_id = $1',
+    [announcement.id]
+  );
+
   const byEmail = new Map(deliveries.map((delivery) => [delivery.email, delivery]));
+  const byPhone = new Map(texts.map((text) => [text.phone, text]));
+  const count = (rows, status) => rows.filter((row) => row.status === status).length;
 
   const summary = {
-    parents: parents.length,
-    withEmail: parents.filter((parent) => parent.email).length,
-    withoutEmail: parents.filter((parent) => !parent.email).length,
-    withoutWhatsApp: parents.filter((parent) => !parent.whatsapp).length,
-    sent: deliveries.filter((delivery) => delivery.status === 'sent').length,
-    failed: deliveries.filter((delivery) => delivery.status === 'failed').length,
-    pending: deliveries.filter((delivery) => delivery.status === 'pending').length,
+    parents: people.length,
+    withEmail: people.filter((person) => person.email).length,
+    withoutEmail: people.filter((person) => !person.email).length,
+    withPhone: people.filter((person) => person.sms).length,
+    withoutPhone: people.filter((person) => !person.sms).length,
+    withoutWhatsApp: people.filter((person) => !person.whatsapp).length,
+    sent: count(deliveries, 'sent'),
+    failed: count(deliveries, 'failed'),
+    pending: count(deliveries, 'pending'),
+    sms: {
+      sent: count(texts, 'sent'),
+      failed: count(texts, 'failed'),
+      pending: count(texts, 'pending'),
+      cost: texts.reduce((sum, text) => sum + text.cost, 0),
+    },
   };
 
-  const { rows: blocks } = await query(
+  const blocksOf = async (table) => (await query(
     `select batch,
             count(*)::int                                        as total,
             count(*) filter (where status = 'sent')::int         as sent,
             count(*) filter (where status = 'failed')::int       as failed,
             count(*) filter (where status = 'pending')::int      as pending
-       from announcement_deliveries
+       from ${table}
       where announcement_id = $1
       group by batch
       order by batch`,
     [announcement.id]
-  );
+  )).rows;
 
   res.json({
     announcement,
+    kind: forParents ? 'parents' : 'staff',
     summary,
-    blocks,
+    blocks: await blocksOf('announcement_deliveries'),
+    smsBlocks: await blocksOf('announcement_sms'),
     blockSize: config.email.blockSize,
     emailConfigured: isEmailConfigured(),
-    parents: parents.map((parent) => {
-      const delivery = byEmail.get(parent.email);
+    smsConfigured: isSmsConfigured(),
+    parents: people.map((person) => {
+      const delivery = byEmail.get(person.email);
+      const text = person.sms ? byPhone.get(person.sms) : null;
 
       return {
-        ...parent,
-        emailStatus: !parent.email ? 'no email' : delivery ? delivery.status : 'not sent',
+        ...person,
+        emailStatus: !person.email ? 'no email' : delivery ? delivery.status : 'not sent',
         emailError: delivery?.error || '',
+        smsStatus: !forParents ? '' : !person.sms ? 'no number' : text ? text.status : 'not sent',
+        smsError: text?.error || '',
       };
     }),
   });
 });
 
 
-// Send the emails now, or retry the ones that failed (admin only).
+// Send ONE test email to the admin who is logged in. If it fails, say exactly why.
+router.post('/email-test', adminOnly, async (req, res) => {
+  if (!isEmailConfigured()) {
+    throw httpError(409, 'Email is not set up yet. Fill in the email settings in .env and restart the server.');
+  }
+
+  if (!req.user.email) {
+    throw httpError(400, 'Your account has no email address to send the test to.');
+  }
+
+  const school = await queryOne('select school_name, logo from settings');
+  const logo = logoForEmail(school);
+
+  const message = buildEmailMessage(
+    {
+      title: 'Test email',
+      body: '<p>This is a test email from your school system. If you can read this, email sending works.</p>',
+      bodyFormat: 'html',
+    },
+    school,
+    logo.options
+  );
+
+  try {
+    await sendBlock({
+      fromName: school.school_name,
+      ...message,
+      attachments: logo.attachments,
+      recipients: [req.user.email],
+    });
+  } catch (error) {
+    throw httpError(502, describeEmailError(error));
+  }
+
+  res.json({ ok: true, sentTo: req.user.email, provider: config.email.provider });
+});
+
+
+// Send the emails now, or retry the ones that failed (admin only). Works for parents and staff.
 router.post('/:id/email', adminOnly, async (req, res) => {
   const announcement = await queryOne(
     `select id, title, audience, level, class_id as "classId" from announcements where id = $1`,
@@ -557,24 +466,18 @@ router.post('/:id/email', adminOnly, async (req, res) => {
     throw httpError(404, 'Announcement not found.');
   }
 
-  if (!isParentAudience(announcement.audience)) {
-    throw httpError(400, 'Only parent announcements can be emailed.');
-  }
-
   if (!isEmailConfigured()) {
     throw httpError(409, 'Email is not set up on the server yet.');
   }
 
-  if (running.has(announcement.id)) {
+  if (isRunning('email', announcement.id)) {
     throw httpError(409, 'Emails for this announcement are already being sent. Wait a minute, then refresh.');
   }
 
   // Optional: send or retry just one block
   const { batch } = z.object({ batch: z.number().int().min(1).optional() }).parse(req.body || {});
 
-  const parents = await findParents(announcement);
-
-  await queueEmails(announcement.id, parents);
+  await queueAnnouncementEmails(announcement);
   await query('update announcements set email_requested = true where id = $1', [announcement.id]);
 
   const waiting = await queryOne(
@@ -586,11 +489,92 @@ router.post('/:id/email', adminOnly, async (req, res) => {
     [announcement.id, batch ?? null]
   );
 
-  startEmailJob(announcement.id, batch ?? null);
+  startEmailJob(announcement.id, { onlyBatch: batch ?? null });
 
   await logActivity(req.user, 'Announcement emailed', `${announcement.title}: ${waiting.total} email(s) queued`);
 
   res.json({ queued: waiting.total });
+});
+
+
+// Attach an image or PDF to an announcement (admin only).
+// The file is sent as the raw request body: POST /:id/attachments?name=report.pdf
+router.post(
+  '/:id/attachments',
+  adminOnly,
+  express.raw({ type: ALLOWED_TYPES, limit: MAX_FILE_BYTES + 1024 }),
+  async (req, res) => {
+    const announcement = await queryOne('select id from announcements where id = $1', [req.params.id]);
+
+    if (!announcement) {
+      throw httpError(404, 'Announcement not found.');
+    }
+
+    const file = Buffer.isBuffer(req.body) ? req.body : null;
+
+    if (!file || file.length === 0) {
+      throw httpError(400, 'Choose a PDF or an image (PNG, JPG, GIF or WEBP).');
+    }
+
+    const type = detectFileType(file);
+
+    if (!type) {
+      throw httpError(400, 'That file is not a valid PDF or image.');
+    }
+
+    const existing = await queryOne(
+      'select count(*)::int as total from announcement_attachments where announcement_id = $1',
+      [announcement.id]
+    );
+
+    if (existing.total >= MAX_FILES) {
+      throw httpError(409, `An announcement can have at most ${MAX_FILES} files.`);
+    }
+
+    const name = Array.isArray(req.query.name) ? req.query.name[0] : req.query.name;
+
+    const saved = await queryOne(
+      `insert into announcement_attachments (announcement_id, filename, content_type, size, data)
+       values ($1, $2, $3, $4, $5)
+       returning id, filename, content_type as "contentType", size`,
+      [announcement.id, cleanFileName(name, type), type, file.length, file]
+    );
+
+    res.status(201).json(saved);
+  }
+);
+
+
+// Download one attached file (anyone who is allowed to see the announcement).
+router.get('/:id/attachments/:fileId', async (req, res) => {
+  const { conditions, params } = visibleTo(req.user);
+
+  params.push(req.params.id);
+
+  const allowed = await queryOne(
+    `select 1 from announcements a where ${conditions.join(' and ')} and a.id = $${params.length}`,
+    params
+  );
+
+  if (!allowed) {
+    throw httpError(404, 'Announcement not found.');
+  }
+
+  const file = await queryOne(
+    `select filename, content_type as "contentType", data
+       from announcement_attachments
+      where id = $1 and announcement_id = $2`,
+    [req.params.fileId, req.params.id]
+  );
+
+  if (!file) {
+    throw httpError(404, 'File not found.');
+  }
+
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(file.data);
 });
 
 

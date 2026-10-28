@@ -238,6 +238,28 @@ function drawCard(doc, school, report, card) {
   }
 
 
+  // ---------- Next term and notes ----------
+  if (report.nextTermBegins) {
+    // Noon, so the day never shifts with the time zone.
+    const when = new Date(`${report.nextTermBegins}T12:00:00`).toLocaleDateString('en-GB', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    });
+
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#000000')
+      .text('Next term begins: ', left, y, { width: pageWidth, continued: true })
+      .font('Helvetica').text(when);
+
+    y = doc.y + 8;
+  }
+
+  if (report.pendingSubjects && report.pendingSubjects.length > 0) {
+    doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(GREY)
+      .text(`Results for ${report.pendingSubjects.join(', ')} are awaiting approval and are not shown.`, left, y, { width: pageWidth });
+
+    y = doc.y + 8;
+  }
+
+
   // ---------- Signatures ----------
   y += 24;
 

@@ -1,6 +1,7 @@
 import app from './app.js';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { startResumer } from './services/channelJobs.js';
 
 
 // Make sure the database is reachable before accepting requests.
@@ -15,6 +16,9 @@ try {
 
 const server = app.listen(config.port, () => {
   console.log(`SmartSchool API running on http://localhost:${config.port}`);
+
+  // Carry on with announcements that were waiting (daily email limit, busy provider).
+  startResumer();
 });
 
 

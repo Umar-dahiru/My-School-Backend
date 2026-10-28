@@ -10,6 +10,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
+import { loadReportExtras } from '../utils/reportExtras.js';
 
 const router = Router();
 
@@ -62,7 +63,7 @@ async function findClassStudents(classId, year, term = null) {
  *    position and the next position is skipped (1, 2, 2, 4).
  *  - A position is only shown when at least two students have scores.
  */
-async function buildClassReport(classId, year, term, { onlyApproved = false } = {}) {
+async function buildClassReport(classId, year, term, { onlyApproved = false, withExtras = false } = {}) {
   const classRow = await queryOne('select id, name, level from classes where id = $1', [classId]);
 
   if (!classRow) {
@@ -152,10 +153,27 @@ async function buildClassReport(classId, year, term, { onlyApproved = false } = 
     row.of = ranked.length;
   });
 
+  // Header settings, dates, fees, signature and attendance are only needed for printed cards.
+  let extras = null;
+
+  if (withExtras) {
+    extras = await loadReportExtras({
+      level: classRow.level,
+      year,
+      term,
+      studentIds: students.map((student) => student.id),
+    });
+
+    rows.forEach((row) => {
+      row.attendance = extras.attendance[row.student.id] || null;
+    });
+  }
+
   return {
     class: classRow,
     year,
     term,
+    extras,
     nextTermBegins: dates?.nextTermBegins || null,
     pendingSubjects,
     expectedSubjects,
@@ -277,7 +295,7 @@ router.get('/class/:classId/pdf', async (req, res) => {
   }
 
   const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved });
+  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved, withExtras: true });
 
   if (report.students.length === 0) {
     throw httpError(404, 'This class has no students for that session.');
@@ -313,7 +331,7 @@ router.get('/student/:id/pdf', async (req, res) => {
   }
 
   const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(classId, year, term, { onlyApproved });
+  const report = await buildClassReport(classId, year, term, { onlyApproved, withExtras: true });
   const card = report.students.find((row) => row.student.id === req.params.id);
 
   if (!card) {
@@ -365,7 +383,7 @@ router.get('/class/:classId/zip', async (req, res) => {
   }
 
   const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved });
+  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved, withExtras: true });
 
   if (report.students.length === 0) {
     throw httpError(404, 'This class has no students for that session.');
@@ -398,7 +416,7 @@ router.get('/school/zip', adminOnly, async (req, res) => {
   const skipped = [];
 
   for (const classRow of classes) {
-    const report = await buildClassReport(classRow.id, year, term, { onlyApproved });
+    const report = await buildClassReport(classRow.id, year, term, { onlyApproved, withExtras: true });
 
     if (report.students.length === 0) {
       continue;

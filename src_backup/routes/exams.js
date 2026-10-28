@@ -7,6 +7,8 @@ import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { SqlFilter } from '../utils/filters.js';
 import { streamExamPdf } from '../utils/examPdf.js';
+import { createZip } from '../utils/zipWriter.js';
+import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 
 const router = Router();
 
@@ -206,6 +208,61 @@ router.get('/', async (req, res) => {
   );
 
   res.json({ data: rows });
+});
+
+
+// All submitted papers of a term in one ZIP (admin only). Add ?answers=1 for the answer keys.
+router.get('/zip', adminOnly, async (req, res) => {
+  const { year, term } = z.object({ year: z.string().min(4), term: termSchema }).parse(req.query);
+
+  const filter = new SqlFilter();
+
+  filter.add('p.academic_year = ?', year);
+  filter.add('p.term = ?', term);
+  filter.add('p.status = ?', 'submitted');
+
+  const { rows: papers } = await query(
+    `${SELECT_PAPER} ${filter.where} order by p.class_id, p.subject_id`,
+    filter.params
+  );
+
+  if (papers.length === 0) {
+    throw httpError(404, 'There are no submitted exam papers for that term.');
+  }
+
+  const school = await queryOne(
+    `select school_name as "schoolName", short_name as "shortName", address, principal, logo from settings`
+  );
+
+  const entries = [];
+  const skipped = [];
+
+  for (const paper of papers) {
+    const questions = ordered(await loadQuestions(paper.id));
+
+    if (questions.length === 0) {
+      skipped.push(`${paper.className} - ${paper.subjectName} (no questions)`);
+      continue;
+    }
+
+    const pdf = await renderToBuffer((out) =>
+      streamExamPdf(out, { school, paper, questions, withAnswers: req.query.answers === '1' })
+    );
+
+    entries.push({ name: `${paper.className}/${paper.subjectName}.pdf`, data: pdf });
+  }
+
+  if (entries.length === 0) {
+    throw httpError(404, 'The submitted papers have no questions yet.');
+  }
+
+  if (skipped.length > 0) {
+    entries.push({ name: '_Not included.txt', data: Buffer.from(`These papers were left out:\n${skipped.join('\n')}\n`) });
+  }
+
+  await logActivity(req.user, 'Exam papers zipped', `${term} ${year}: ${entries.length} file(s)`);
+
+  sendZip(res, createZip(entries), `Exam papers ${term} ${year.replace('/', '-')}`);
 });
 
 

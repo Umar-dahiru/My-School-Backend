@@ -525,3 +525,55 @@ drop table if exists announcement_audio;
 alter table announcements
   drop column if exists voice_requested,
   drop column if exists voice_sent_at;
+
+
+-- =====================================================================
+-- Update 11: report card settings (header, term dates, fees, signatures)
+-- =====================================================================
+
+-- Header of every report card (always exactly one row)
+create table if not exists report_header (
+  id            int primary key default 1 check (id = 1),
+  report_title  text not null default 'STUDENT REPORT CARD',
+  motto         text not null default '',
+  phone         text not null default '',
+  email         text not null default '',
+  show_logo     boolean not null default true
+);
+
+insert into report_header (id) values (1) on conflict (id) do nothing;
+
+
+-- Dates and the notice for parents: one row per session and term
+create table if not exists report_periods (
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  term_begins       date,   -- first day of this term (attendance is counted from here)
+  school_closes     date,   -- last day of this term (attendance is counted up to here)
+  next_term_begins  date,   -- resumption date
+  notice            text not null default '',
+  updated_at        timestamptz not null default now(),
+  primary key (academic_year, term)
+);
+
+-- Next term's school fees. They differ by level, so there is one row per level.
+create table if not exists report_fees (
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  level          text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  amount         numeric(12, 2) check (amount >= 0),
+  note           text not null default '',
+  primary key (academic_year, term, level)
+);
+
+-- Principal's name and signature (PNG) for each level
+create table if not exists report_level_signatures (
+  level           text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  principal_name  text not null default '',
+  signature       text not null default ''
+);
+
+alter table report_header           enable row level security;
+alter table report_periods          enable row level security;
+alter table report_fees             enable row level security;
+alter table report_level_signatures enable row level security;

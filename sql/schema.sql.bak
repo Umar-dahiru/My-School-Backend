@@ -1,0 +1,527 @@
+-- =====================================================================
+-- SmartSchool database schema (Supabase / PostgreSQL 13+)
+-- Safe to run more than once.
+-- =====================================================================
+
+-- ---------- Users (admins and teachers) ----------
+create table if not exists users (
+  id              uuid primary key default gen_random_uuid(),
+  role            text not null check (role in ('admin', 'teacher')),
+  name            text not null,
+  email           text not null,
+  password_hash   text not null,
+  phone           text,
+  gender          text check (gender in ('Male', 'Female')),
+  qualification   text,
+  employment_date date,
+  status          text not null default 'active' check (status in ('active', 'disabled')),
+  created_at      timestamptz not null default now()
+);
+
+create unique index if not exists users_email_unique on users (lower(email));
+
+
+-- ---------- Classes ----------
+create table if not exists classes (
+  id                uuid primary key default gen_random_uuid(),
+  name              text not null unique,
+  level             text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_teacher_id  uuid references users (id) on delete set null,
+  status            text not null default 'active' check (status in ('active', 'inactive'))
+);
+
+
+-- ---------- Subjects ----------
+create table if not exists subjects (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null unique,
+  code         text not null unique,
+  description  text not null default '',
+  levels       text[] not null check (cardinality(levels) > 0),
+  status       text not null default 'active' check (status in ('active', 'inactive'))
+);
+
+
+-- ---------- Which subjects each class offers ----------
+create table if not exists class_subjects (
+  class_id    uuid not null references classes (id) on delete cascade,
+  subject_id  uuid not null references subjects (id) on delete cascade,
+  primary key (class_id, subject_id)
+);
+
+
+-- ---------- Students ----------
+create table if not exists students (
+  id              uuid primary key default gen_random_uuid(),
+  admission_no    text not null unique,
+  full_name       text not null,
+  gender          text not null check (gender in ('Male', 'Female')),
+  dob             date,
+  class_id        uuid not null references classes (id) on delete restrict,
+  guardian_name   text not null default '',
+  guardian_phone  text not null default '',
+  admission_date  date,
+  status          text not null default 'Active'
+                  check (status in ('Active', 'Inactive', 'Graduated', 'Withdrawn'))
+);
+
+create index if not exists students_class_idx on students (class_id);
+
+
+-- ---------- Teacher assignments (teacher + class + subject) ----------
+create table if not exists teacher_assignments (
+  id             uuid primary key default gen_random_uuid(),
+  teacher_id     uuid not null references users (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  status         text not null default 'active' check (status in ('active', 'inactive')),
+  unique (teacher_id, class_id, subject_id, academic_year)
+);
+
+
+-- ---------- Assessments (scores) ----------
+create table if not exists assessments (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete restrict,
+  subject_id     uuid not null references subjects (id) on delete restrict,
+  teacher_id     uuid references users (id) on delete set null,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  ca1            smallint not null check (ca1 between 0 and 20),
+  ca2            smallint not null check (ca2 between 0 and 20),
+  ca3            smallint not null check (ca3 between 0 and 20),
+  exam           smallint not null check (exam between 0 and 40),
+  total          smallint generated always as (ca1 + ca2 + ca3 + exam) stored,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  unique (student_id, subject_id, term, academic_year)
+);
+
+create index if not exists assessments_lookup_idx
+  on assessments (class_id, subject_id, academic_year, term);
+
+
+-- ---------- Activity log (append only) ----------
+create table if not exists activity_logs (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid references users (id) on delete set null,
+  user_name   text not null,
+  role        text not null,
+  action      text not null,
+  details     text not null default '',
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists activity_logs_time_idx on activity_logs (created_at desc);
+
+
+-- ---------- School settings (always exactly one row) ----------
+create table if not exists settings (
+  id             int primary key default 1 check (id = 1),
+  school_name    text not null,
+  address        text not null default '',
+  academic_year  text not null,
+  current_term   text not null default 'First Term',
+  principal      text not null default 'The Principal'
+);
+
+
+-- =====================================================================
+-- Security: Supabase exposes the "public" schema through its own web API.
+-- This backend does not use that API, so we switch on Row Level Security
+-- with no policies. The backend connects as the "postgres" role, which
+-- bypasses these rules, while anyone using the public Supabase API key
+-- is denied all access.
+-- =====================================================================
+alter table users               enable row level security;
+alter table classes             enable row level security;
+alter table subjects            enable row level security;
+alter table class_subjects      enable row level security;
+alter table students            enable row level security;
+alter table teacher_assignments enable row level security;
+alter table assessments         enable row level security;
+alter table activity_logs       enable row level security;
+alter table settings            enable row level security;
+
+
+-- =====================================================================
+-- Class history: remembers each student's class per session
+-- (used by promotion, graduation and old report cards)
+-- =====================================================================
+create table if not exists student_class_history (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  academic_year  text not null,
+  action         text not null check (action in ('Promoted', 'Graduated')),
+  to_class_id    uuid references classes (id) on delete set null,
+  changed_by     uuid references users (id) on delete set null,
+  created_at     timestamptz not null default now()
+);
+
+create index if not exists student_history_student_idx
+  on student_class_history (student_id);
+
+create index if not exists student_history_class_year_idx
+  on student_class_history (class_id, academic_year);
+
+alter table student_class_history enable row level security;
+
+
+
+-- =====================================================================
+-- Announcements (staff notices and parent notices)
+-- =====================================================================
+
+-- Parent email address, used for emailing announcements
+alter table students add column if not exists guardian_email text not null default '';
+
+create table if not exists announcements (
+  id               uuid primary key default gen_random_uuid(),
+  title            text not null,
+  body             text not null,
+  audience         text not null check (audience in
+                     ('staff', 'teachers', 'admins', 'parents_all', 'parents_level', 'parents_class')),
+  level            text check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_id         uuid references classes (id) on delete set null,
+  pinned           boolean not null default false,
+  expires_at       timestamptz,
+  created_by       uuid references users (id) on delete set null,
+  created_by_name  text not null,
+  email_requested  boolean not null default false,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists announcements_created_idx on announcements (created_at desc);
+
+-- Which staff member has read which announcement
+create table if not exists announcement_reads (
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  user_id          uuid not null references users (id) on delete cascade,
+  read_at          timestamptz not null default now(),
+  primary key (announcement_id, user_id)
+);
+
+-- One row per parent email address, so failed emails can be retried
+create table if not exists announcement_deliveries (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  email            text not null,
+  guardian_name    text not null default '',
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, email)
+);
+
+alter table announcements           enable row level security;
+alter table announcement_reads      enable row level security;
+alter table announcement_deliveries enable row level security;
+
+
+
+-- =====================================================================
+-- Update 4: one student name column, no student email, school branding
+-- =====================================================================
+
+-- Merge first / middle / last name into one "full_name" column and drop
+-- the student email column. Safe to run again.
+alter table students add column if not exists full_name text;
+
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema()
+                and table_name = 'students' and column_name = 'first_name') then
+    update students
+       set full_name = btrim(concat_ws(' ', first_name, nullif(middle_name, ''), last_name))
+     where full_name is null;
+
+    alter table students drop column first_name;
+    alter table students drop column middle_name;
+    alter table students drop column last_name;
+  end if;
+
+  if exists (select 1 from information_schema.columns
+              where table_schema = current_schema()
+                and table_name = 'students' and column_name = 'email') then
+    alter table students drop column email;
+  end if;
+end $$;
+
+alter table students alter column full_name set not null;
+
+
+-- School branding and admission number prefix
+alter table settings add column if not exists short_name text not null default 'Ibnu Abbas';
+alter table settings add column if not exists logo text not null default '';
+
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = current_schema()
+                    and table_name = 'settings' and column_name = 'admission_prefix') then
+    alter table settings add column admission_prefix text not null default '';
+    update settings set admission_prefix = academic_year || '/';
+  end if;
+end $$;
+
+update settings
+   set school_name = 'Ibnu Abbas Center for Arabic and Islamic Education Yola'
+ where school_name = 'SmartSchool Islamic Academy';
+
+
+
+-- =====================================================================
+-- Chunk 2: emails are sent in blocks; each delivery remembers its block
+-- =====================================================================
+alter table announcement_deliveries add column if not exists batch int not null default 1;
+
+
+-- =====================================================================
+-- Update 5: attendance and exam questions
+-- =====================================================================
+
+-- One row per student per day
+create table if not exists attendance (
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid not null references students (id) on delete cascade,
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  status           text not null check (status in ('present', 'absent', 'late', 'excused')),
+  marked_by        uuid references users (id) on delete set null,
+  updated_at       timestamptz not null default now(),
+  unique (student_id, attendance_date)
+);
+
+create index if not exists attendance_class_date_idx on attendance (class_id, attendance_date);
+
+
+-- Exam papers written by teachers (one per class, subject, session and term)
+create table if not exists exam_papers (
+  id                uuid primary key default gen_random_uuid(),
+  teacher_id        uuid references users (id) on delete set null,
+  teacher_name      text not null,
+  class_id          uuid not null references classes (id) on delete cascade,
+  subject_id        uuid not null references subjects (id) on delete cascade,
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  title             text not null,
+  duration_minutes  int check (duration_minutes between 5 and 600),
+  instructions      text not null default '',
+  status            text not null default 'draft' check (status in ('draft', 'submitted')),
+  submitted_at      timestamptz,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+
+create table if not exists exam_questions (
+  id         uuid primary key default gen_random_uuid(),
+  paper_id   uuid not null references exam_papers (id) on delete cascade,
+  position   int not null,
+  section    text not null check (section in ('objective', 'theory')),
+  body       text not null,
+  marks      smallint not null check (marks between 1 and 100),
+  option_a   text not null default '',
+  option_b   text not null default '',
+  option_c   text not null default '',
+  option_d   text not null default '',
+  answer     text not null default '' check (answer in ('', 'A', 'B', 'C', 'D')),
+  unique (paper_id, position)
+);
+
+alter table attendance     enable row level security;
+alter table exam_papers    enable row level security;
+alter table exam_questions enable row level security;
+-- =====================================================================
+-- Update 6: files (images and PDFs) attached to announcements
+-- =====================================================================
+create table if not exists announcement_attachments (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists announcement_attachments_announcement_idx
+  on announcement_attachments (announcement_id);
+
+alter table announcement_attachments enable row level security;
+-- =====================================================================
+-- Update 7: announcements written in the visual editor are stored as cleaned HTML
+-- =====================================================================
+alter table announcements
+  add column if not exists body_format text not null default 'text'
+  check (body_format in ('text', 'html'));
+-- =====================================================================
+-- Update 8: results workflow, result corrections, attendance permission,
+--           term dates and promotion rules
+-- =====================================================================
+
+-- School-wide rules (all have safe defaults)
+alter table settings
+  add column if not exists require_approval boolean not null default true,
+  add column if not exists next_term_begins date,
+  add column if not exists attendance_edit_days smallint not null default 3
+      check (attendance_edit_days between 0 and 60),
+  add column if not exists promotion_pass_mark smallint not null default 40
+      check (promotion_pass_mark between 0 and 100),
+  add column if not exists promotion_min_attendance smallint not null default 0
+      check (promotion_min_attendance between 0 and 100);
+
+
+-- One record per class, subject, session and term: where the scores are in the process
+create table if not exists assessment_sheets (
+  id             uuid primary key default gen_random_uuid(),
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  status         text not null default 'draft'
+                 check (status in ('draft', 'submitted', 'approved', 'returned')),
+  submitted_by   uuid references users (id) on delete set null,
+  submitted_at   timestamptz,
+  reviewed_by    uuid references users (id) on delete set null,
+  reviewed_at    timestamptz,
+  review_note    text not null default '',
+  updated_at     timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+
+-- Unfinished scores. Blank boxes are allowed here; the real table (assessments) only
+-- ever holds complete scores, so report cards are not affected by drafts.
+create table if not exists assessment_drafts (
+  sheet_id    uuid not null references assessment_sheets (id) on delete cascade,
+  student_id  uuid not null references students (id) on delete cascade,
+  ca1         smallint check (ca1 between 0 and 20),
+  ca2         smallint check (ca2 between 0 and 20),
+  ca3         smallint check (ca3 between 0 and 20),
+  exam        smallint check (exam between 0 and 40),
+  updated_by  uuid references users (id) on delete set null,
+  updated_at  timestamptz not null default now(),
+  primary key (sheet_id, student_id)
+);
+
+-- Every change to a score that was already saved (old and new values, who, why)
+create table if not exists result_corrections (
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid references students (id) on delete set null,
+  student_name     text not null,
+  admission_no     text not null default '',
+  class_id         uuid references classes (id) on delete set null,
+  class_name       text not null,
+  subject_id       uuid references subjects (id) on delete set null,
+  subject_name     text not null,
+  academic_year    text not null,
+  term             text not null,
+  old_ca1          smallint,
+  old_ca2          smallint,
+  old_ca3          smallint,
+  old_exam         smallint,
+  new_ca1          smallint not null,
+  new_ca2          smallint not null,
+  new_ca3          smallint not null,
+  new_exam         smallint not null,
+  reason           text not null default '',
+  changed_by       uuid references users (id) on delete set null,
+  changed_by_name  text not null,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists result_corrections_period_idx
+  on result_corrections (academic_year, term, created_at desc);
+
+-- Results that existed before this update are treated as already approved.
+insert into assessment_sheets (class_id, subject_id, academic_year, term, status, reviewed_at)
+select distinct class_id, subject_id, academic_year, term, 'approved', now()
+  from assessments
+ where not exists (select 1 from assessment_sheets);
+
+
+-- A teacher asks to change attendance of a locked (older) date
+create table if not exists attendance_edit_requests (
+  id               uuid primary key default gen_random_uuid(),
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  requested_by     uuid not null references users (id) on delete cascade,
+  reason           text not null,
+  status           text not null default 'pending'
+                   check (status in ('pending', 'approved', 'rejected')),
+  decided_by       uuid references users (id) on delete set null,
+  decided_at       timestamptz,
+  decision_note    text not null default '',
+  expires_at       timestamptz,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists attendance_requests_status_idx
+  on attendance_edit_requests (status, created_at desc);
+
+alter table assessment_sheets          enable row level security;
+alter table assessment_drafts          enable row level security;
+alter table result_corrections         enable row level security;
+alter table attendance_edit_requests   enable row level security;
+-- =====================================================================
+-- Update 9: announcement channels (email, SMS, voice) and delivery notes
+-- =====================================================================
+alter table announcements
+  add column if not exists sms_requested   boolean not null default false,
+  add column if not exists voice_requested boolean not null default false,
+  add column if not exists sms_text        text    not null default '',
+  add column if not exists voice_sent_at   timestamptz,
+  add column if not exists email_note      text    not null default '',
+  add column if not exists sms_note        text    not null default '';
+
+-- One row per parent mobile number that should get the SMS
+create table if not exists announcement_sms (
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  phone            text not null,
+  guardian_name    text not null default '',
+  batch            int  not null default 1,
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  provider_ref     text not null default '',
+  cost             numeric(10, 2) not null default 0,
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, phone)
+);
+
+create index if not exists announcement_sms_status_idx
+  on announcement_sms (announcement_id, status);
+
+-- The recording played to parents on a voice call (MP3 or WAV)
+create table if not exists announcement_audio (
+  announcement_id  uuid primary key references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+
+alter table announcement_sms   enable row level security;
+alter table announcement_audio enable row level security;
+-- =====================================================================
+-- Update 10: voice calls removed; messages sent from the SMS page are marked
+-- =====================================================================
+alter table announcements
+  add column if not exists kind text not null default 'announcement'
+      check (kind in ('announcement', 'sms'));
+
+create index if not exists announcements_kind_idx on announcements (kind, created_at desc);
+
+-- Voice calls were removed (safe to run when they never existed)
+drop table if exists announcement_audio;
+
+alter table announcements
+  drop column if exists voice_requested,
+  drop column if exists voice_sent_at;

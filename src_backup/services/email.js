@@ -1,12 +1,22 @@
 import { config } from '../config.js';
 
-
 let transporter = null;
 
 
-/**
- * True when the email settings in .env are filled in.
- */
+/** A problem reported by Brevo. `status` is the HTTP status, `detail` the raw answer. */
+export class BrevoError extends Error {
+  constructor(message, { status = 0, detail = '', network = false } = {}) {
+    super(message);
+    this.name = 'BrevoError';
+    this.provider = 'brevo';
+    this.status = status;
+    this.detail = detail;
+    this.network = network;
+  }
+}
+
+
+/** True when the email settings in .env are filled in. */
 export function isEmailConfigured() {
   const { provider, gmailUser, gmailAppPassword, brevoApiKey, from } = config.email;
 
@@ -18,10 +28,98 @@ export function isEmailConfigured() {
 }
 
 
-/**
- * Gmail sends through its SMTP server with an "app password"
- * (not your normal Gmail password).
- */
+/** What the compose window shows about email. */
+export function emailProviderInfo() {
+  return {
+    provider: config.email.provider,
+    configured: isEmailConfigured(),
+    from: config.email.provider === 'brevo' ? config.email.from : config.email.gmailUser,
+    dailyLimit: config.email.dailyLimit,
+    blockSize: config.email.blockSize,
+  };
+}
+
+
+// ---------------------------------------------------------------
+// Brevo (web API, free plan: 300 emails a day, no domain needed)
+// ---------------------------------------------------------------
+async function brevoRequest(payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+
+  try {
+    const response = await fetch(config.email.brevoUrl, {
+      method: 'POST',
+      headers: {
+        'api-key': config.email.brevoApiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const raw = await response.text();
+      let message = raw.slice(0, 200);
+
+      try { message = JSON.parse(raw).message || message; } catch { /* not JSON */ }
+
+      throw new BrevoError(message || `Brevo answered with error ${response.status}`, { status: response.status, detail: raw.slice(0, 400) });
+    }
+  } catch (error) {
+    if (error instanceof BrevoError) throw error;
+
+    throw new BrevoError(
+      error.name === 'AbortError' ? 'Brevo did not answer in time.' : `Cannot reach Brevo: ${error.message}`,
+      { network: true }
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+async function sendWithBrevo({ senderName, subject, text, html, recipients, attachments }) {
+  const files = attachments.filter((file) => !file.cid); // Brevo has no inline pictures
+  const failures = [];
+  let lastError = null;
+  let delivered = 0;
+
+  // One request holds at most 50 addresses (Brevo allows 99 when a file is attached).
+  for (let start = 0; start < recipients.length; start += 50) {
+    const group = recipients.slice(start, start + 50);
+
+    try {
+      await brevoRequest({
+        sender: { name: senderName, email: config.email.from },
+        to: [{ email: config.email.from }],
+        bcc: group.map((email) => ({ email })),
+        subject,
+        textContent: text,
+        htmlContent: html,
+        ...(files.length > 0 && {
+          attachment: files.map((file) => ({ name: file.filename, content: file.content.toString('base64') })),
+        }),
+      });
+
+      delivered += group.length;
+    } catch (error) {
+      lastError = error;
+      group.forEach((address) => failures.push({ address, error }));
+    }
+  }
+
+  // Nothing at all went out: let the caller decide what kind of problem this is.
+  if (delivered === 0 && lastError) throw lastError;
+
+  return { rejected: [], failures: failures.map(({ address, error }) => ({ address, error: error.message })), partialError: lastError };
+}
+
+
+// ---------------------------------------------------------------
+// Gmail (SMTP with an app password)
+// ---------------------------------------------------------------
 async function getGmailTransporter() {
   if (transporter) {
     return transporter;
@@ -39,13 +137,10 @@ async function getGmailTransporter() {
     host: 'smtp.gmail.com',
     port: 465,
     secure: true,
-    auth: {
-      user: config.email.gmailUser,
-      pass: config.email.gmailAppPassword,
-    },
+    auth: { user: config.email.gmailUser, pass: config.email.gmailAppPassword },
     connectionTimeout: 15000,
     greetingTimeout: 15000,
-    socketTimeout: 30000,
+    socketTimeout: 90000, // attachments make the upload slower
   });
 
   return transporter;
@@ -53,50 +148,19 @@ async function getGmailTransporter() {
 
 
 /**
- * Send ONE email to a whole block of parents (up to 100 addresses).
- * Parents are put in "bcc", so they cannot see each other's addresses.
- * Returns { rejected } with the addresses the mail server refused.
+ * Send ONE email to a whole block of people. They are put in "bcc", so nobody can see
+ * anyone else's address. Returns { rejected, failures } for addresses that did not go out.
  */
-export async function sendBlock({ fromName, subject, text, html, recipients }) {
+export async function sendBlock({ fromName, subject, text, html, recipients, attachments = [] }) {
   const senderName = String(fromName || 'School').replace(/["<>]/g, '');
 
-  // Optional alternative: Brevo's web API (works on hosts that block SMTP).
-  // Not tested yet. It sends to the school's own address with the parents in bcc.
   if (config.email.provider === 'brevo') {
-    const rejected = [];
-
-    for (let start = 0; start < recipients.length; start += 50) {
-      const group = recipients.slice(start, start + 50);
-
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': config.email.brevoApiKey,
-          'content-type': 'application/json',
-          accept: 'application/json',
-        },
-        body: JSON.stringify({
-          sender: { name: senderName, email: config.email.from },
-          to: [{ email: config.email.from }],
-          bcc: group.map((email) => ({ email })),
-          subject,
-          textContent: text,
-          htmlContent: html,
-        }),
-      });
-
-      if (!response.ok) {
-        const detail = await response.text();
-
-        throw new Error(`Brevo error ${response.status}: ${detail.slice(0, 200)}`);
-      }
-    }
-
-    return { rejected };
+    return sendWithBrevo({ senderName, subject, text, html, recipients, attachments });
   }
 
   const mailer = await getGmailTransporter();
 
+  // After any failure the connection settings are built again next time.
   const info = await mailer.sendMail({
     from: `"${senderName}" <${config.email.gmailUser}>`,
     to: config.email.gmailUser,
@@ -104,7 +168,16 @@ export async function sendBlock({ fromName, subject, text, html, recipients }) {
     subject,
     text,
     html,
+    attachments: attachments.map((file) => ({
+      filename: file.filename,
+      content: file.content,
+      contentType: file.contentType,
+      ...(file.cid && { cid: file.cid, contentDisposition: 'inline' }),
+    })),
+  }).catch((error) => {
+    transporter = null;
+    throw error;
   });
 
-  return { rejected: info.rejected || [] };
+  return { rejected: info.rejected || [], failures: [] };
 }

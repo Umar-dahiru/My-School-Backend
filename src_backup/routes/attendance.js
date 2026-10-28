@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
+import { adminOnly } from '../middleware/auth.js';
+import { isDateLocked } from '../utils/attendanceLock.js';
 
 const router = Router();
 
@@ -34,6 +36,65 @@ async function canTakeAttendance(user, classId) {
 
   return Boolean(row);
 }
+
+
+/**
+ * Is this date locked for this person?
+ *
+ * Administrators are never locked. A teacher can take or change attendance for today
+ * and the previous N days (N is in Settings). Older dates need a request that an
+ * administrator has approved, and the approval lasts for a limited time.
+ */
+async function lockState(user, classId, date) {
+  if (user.role === 'admin') {
+    return { locked: false, permission: false, editDays: null, request: null };
+  }
+
+  const settings = await queryOne('select attendance_edit_days as "days" from settings');
+  const editDays = settings?.days ?? 3;
+
+  if (!isDateLocked(date, todayInLagos(), editDays)) {
+    return { locked: false, permission: false, editDays, request: null };
+  }
+
+  const granted = await queryOne(
+    `select id, expires_at as "expiresAt"
+       from attendance_edit_requests
+      where class_id = $1 and attendance_date = $2 and requested_by = $3
+        and status = 'approved' and expires_at > now()
+      order by decided_at desc
+      limit 1`,
+    [classId, date, user.id]
+  );
+
+  if (granted) {
+    return { locked: false, permission: true, editDays, request: { id: granted.id, status: 'approved', expiresAt: granted.expiresAt } };
+  }
+
+  const latest = await queryOne(
+    `select id, status, reason, decision_note as "decisionNote", expires_at as "expiresAt"
+       from attendance_edit_requests
+      where class_id = $1 and attendance_date = $2 and requested_by = $3
+      order by created_at desc
+      limit 1`,
+    [classId, date, user.id]
+  );
+
+  return { locked: true, permission: false, editDays, request: latest || null };
+}
+
+
+const requestSchema = z.object({
+  classId: z.string().uuid(),
+  date: z.string().date(),
+  reason: z.string().trim().min(5, 'Explain why this date needs to be changed (at least 5 characters).').max(500),
+});
+
+const decisionSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  note: z.string().trim().max(300).default(''),
+  hours: z.number().int().min(1).max(168).default(24),
+});
 
 
 const sheetSchema = z.object({
@@ -98,7 +159,7 @@ router.get('/sheet', async (req, res) => {
     [classId, date]
   );
 
-  res.json({ data: rows });
+  res.json({ data: rows, ...(await lockState(req.user, classId, date)) });
 });
 
 
@@ -112,6 +173,10 @@ router.put('/bulk', async (req, res) => {
 
   if (!(await canTakeAttendance(req.user, input.classId))) {
     throw httpError(403, 'You cannot take attendance for this class.');
+  }
+
+  if ((await lockState(req.user, input.classId, input.date)).locked) {
+    throw httpError(403, 'This date is locked. Ask an administrator for permission to edit it (use "Request permission").');
   }
 
   const studentIds = input.records.map((record) => record.studentId);
@@ -215,6 +280,128 @@ router.get('/summary', async (req, res) => {
   });
 
   res.json({ days: days.total, data });
+});
+
+
+// ---------------------------------------------------------------
+// Permission to edit a locked date
+// ---------------------------------------------------------------
+
+// A teacher asks to change a locked date.
+router.post('/requests', async (req, res) => {
+  const input = requestSchema.parse(req.body);
+
+  if (input.date > todayInLagos()) {
+    throw httpError(400, 'You cannot take attendance for a future date.');
+  }
+
+  if (!(await canTakeAttendance(req.user, input.classId))) {
+    throw httpError(403, 'You cannot take attendance for this class.');
+  }
+
+  const lock = await lockState(req.user, input.classId, input.date);
+
+  if (!lock.locked) {
+    throw httpError(400, lock.permission
+      ? 'You already have permission to edit this date.'
+      : 'This date is not locked. You can edit it now.');
+  }
+
+  if (lock.request?.status === 'pending') {
+    throw httpError(409, 'You already asked for permission for this date. Please wait for the administrator.');
+  }
+
+  const classRow = await queryOne('select name from classes where id = $1', [input.classId]);
+
+  if (!classRow) {
+    throw httpError(404, 'Class not found.');
+  }
+
+  const request = await queryOne(
+    `insert into attendance_edit_requests (class_id, attendance_date, requested_by, reason)
+     values ($1, $2, $3, $4)
+     returning id, status`,
+    [input.classId, input.date, req.user.id, input.reason]
+  );
+
+  await logActivity(req.user, 'Attendance edit requested', `${classRow.name}, ${input.date}. Reason: ${input.reason}`);
+
+  res.status(201).json(request);
+});
+
+
+// Requests: administrators see everyone's, teachers see their own.
+router.get('/requests', async (req, res) => {
+  const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : null;
+
+  const { rows } = await query(
+    `select r.id,
+            r.class_id as "classId",
+            c.name as "className",
+            r.attendance_date::text as date,
+            u.name as "requestedByName",
+            r.reason,
+            r.status,
+            d.name as "decidedByName",
+            r.decision_note as "decisionNote",
+            r.expires_at as "expiresAt",
+            r.decided_at as "decidedAt",
+            r.created_at as "createdAt"
+       from attendance_edit_requests r
+       join classes c on c.id = r.class_id
+       join users u on u.id = r.requested_by
+       left join users d on d.id = r.decided_by
+      where ($1::boolean or r.requested_by = $2)
+        and ($3::text is null or r.status = $3)
+      order by (r.status = 'pending') desc, r.created_at desc
+      limit 100`,
+    [req.user.role === 'admin', req.user.id, status]
+  );
+
+  res.json({ data: rows });
+});
+
+
+// An administrator approves (for a limited time) or rejects a request.
+router.patch('/requests/:id', adminOnly, async (req, res) => {
+  const input = decisionSchema.parse(req.body);
+  const approving = input.decision === 'approve';
+
+  const request = await queryOne(
+    `select r.id, r.status, r.attendance_date::text as date, c.name as "className", u.name as "requestedByName"
+       from attendance_edit_requests r
+       join classes c on c.id = r.class_id
+       join users u on u.id = r.requested_by
+      where r.id = $1`,
+    [req.params.id]
+  );
+
+  if (!request) {
+    throw httpError(404, 'Request not found.');
+  }
+
+  if (request.status !== 'pending') {
+    throw httpError(409, `This request was already ${request.status}.`);
+  }
+
+  await query(
+    `update attendance_edit_requests
+        set status = $2,
+            decided_by = $3,
+            decided_at = now(),
+            decision_note = $4,
+            expires_at = case when $5::boolean then now() + make_interval(hours => $6::int) else null end
+      where id = $1`,
+    [request.id, approving ? 'approved' : 'rejected', req.user.id, input.note, approving, input.hours]
+  );
+
+  await logActivity(
+    req.user,
+    approving ? 'Attendance edit approved' : 'Attendance edit rejected',
+    `${request.className}, ${request.date}, requested by ${request.requestedByName}${approving ? ` (open for ${input.hours} hour(s))` : ''}`
+  );
+
+  res.json({ status: approving ? 'approved' : 'rejected' });
 });
 
 

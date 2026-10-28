@@ -5,6 +5,8 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
+import { saveOfficialScores } from '../utils/resultsStore.js';
+import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 
 const router = Router();
@@ -97,6 +99,9 @@ router.get('/', async (req, res) => {
     join classes c    on c.id = a.class_id
     join subjects sub on sub.id = a.subject_id
     left join users t on t.id = a.teacher_id
+    left join assessment_sheets sh
+           on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+          and sh.academic_year = a.academic_year and sh.term = a.term
     ${filter.where}
   `;
 
@@ -113,7 +118,8 @@ router.get('/', async (req, res) => {
             a.academic_year                    as "year",
             a.term,
             a.ca1, a.ca2, a.ca3, a.exam, a.total,
-            a.updated_at                       as "updatedAt"
+            a.updated_at                       as "updatedAt",
+            sh.status                          as "sheetStatus"
        ${fromClause}
       order by a.updated_at desc
       limit ${limit} offset ${offset}`,
@@ -134,26 +140,59 @@ router.get('/sheet', async (req, res) => {
     throw httpError(403, 'You can only open sheets for your assigned classes and subjects.');
   }
 
+  const sheet = await queryOne(
+    `select id, status, review_note as "reviewNote",
+            submitted_at as "submittedAt", reviewed_at as "reviewedAt"
+       from assessment_sheets
+      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
+    [classId, subjectId, year, term]
+  );
+
+  // A draft (when there is one) replaces the saved scores on screen.
   const { rows } = await query(
     `select s.id as "studentId",
             s.full_name as name,
             s.admission_no as "admissionNo",
-            a.ca1, a.ca2, a.ca3, a.exam, a.total
+            case when d.student_id is not null then d.ca1  else a.ca1  end as ca1,
+            case when d.student_id is not null then d.ca2  else a.ca2  end as ca2,
+            case when d.student_id is not null then d.ca3  else a.ca3  end as ca3,
+            case when d.student_id is not null then d.exam else a.exam end as exam,
+            (d.student_id is not null) as "isDraft"
        from students s
        left join assessments a
               on a.student_id = s.id
              and a.subject_id = $2
              and a.academic_year = $3
              and a.term = $4
+       left join assessment_drafts d
+              on d.student_id = s.id
+             and d.sheet_id = $5
       where s.class_id = $1
         and s.status = 'Active'
       order by s.full_name`,
-    [classId, subjectId, year, term]
+    [classId, subjectId, year, term, sheet?.id || null]
   );
 
-  const data = rows.map((row) => (row.total == null ? row : withGrade(row)));
+  const data = rows.map((row) => {
+    const complete = SCORE_FIELDS.every((field) => Number.isInteger(row[field]));
 
-  res.json({ data });
+    return complete
+      ? withGrade({ ...row, total: SCORE_FIELDS.reduce((sum, field) => sum + row[field], 0) })
+      : { ...row, total: null };
+  });
+
+  const status = sheet?.status || 'not_started';
+
+  res.json({
+    data,
+    sheet: {
+      status,
+      reviewNote: sheet?.reviewNote || '',
+      submittedAt: sheet?.submittedAt || null,
+      reviewedAt: sheet?.reviewedAt || null,
+      canEdit: isOpenForEntry(status),
+    },
+  });
 });
 
 
@@ -206,39 +245,27 @@ router.put('/bulk', async (req, res) => {
   }
 
   const result = await transaction(async (client) => {
-    let created = 0;
-    let updated = 0;
+    // Submitted and approved sheets are locked. (The score page now uses Save draft / Submit;
+    // this older route stays for compatibility and follows the same locks.)
+    const { rows: [sheet] } = await client.query(
+      `insert into assessment_sheets (class_id, subject_id, academic_year, term, status)
+       values ($1, $2, $3, $4, 'draft')
+       on conflict (class_id, subject_id, academic_year, term)
+       do update set updated_at = now()
+       returning status`,
+      [input.classId, input.subjectId, input.year, input.term]
+    );
 
-    for (const record of input.records) {
-      const saved = await client.query(
-        `insert into assessments (
-           student_id, class_id, subject_id, teacher_id,
-           academic_year, term, ca1, ca2, ca3, exam
-         )
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         on conflict (student_id, subject_id, term, academic_year)
-         do update set
-           ca1 = excluded.ca1,
-           ca2 = excluded.ca2,
-           ca3 = excluded.ca3,
-           exam = excluded.exam,
-           class_id = excluded.class_id,
-           teacher_id = excluded.teacher_id,
-           updated_at = now()
-         returning (xmax = 0) as inserted`,
-        [
-          record.studentId, input.classId, input.subjectId, teacherId,
-          input.year, input.term,
-          record.ca1, record.ca2, record.ca3, record.exam,
-        ]
-      );
-
-      if (saved.rows[0].inserted) {
-        created += 1;
-      } else {
-        updated += 1;
-      }
+    if (!isOpenForEntry(sheet.status)) {
+      throw httpError(409, 'These scores are submitted or approved and locked. Ask an administrator to return the sheet or record a correction.');
     }
+
+    const { created, updated } = await saveOfficialScores(client, {
+      ...input,
+      teacherId,
+      user: req.user,
+      reason: 'Changed through the older save route',
+    });
 
     const action = updated > 0 && created === 0 ? 'Assessment updated' : 'Assessment submitted';
 
