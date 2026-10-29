@@ -12,7 +12,7 @@ const LINE_WIDTH = 0.7;
 const MARGIN_SIDE = 40;
 const MARGIN_TOP = 32;
 const MARGIN_BOTTOM = 32;
-const FOOTER_SPACE = 22;
+const FOOTER_SPACE = 6;
 
 const ROW_HEIGHT = 16;
 
@@ -429,17 +429,6 @@ function drawCard(doc, school, report, card) {
 
   doc.font('Helvetica').fontSize(9).fillColor(GREY)
     .text('Principal', signatureX, y + 17, { width: signatureWidth, align: 'center', lineBreak: false });
-
-
-  // ---------- Footer ----------
-  const printedOn = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-
-  doc.font('Helvetica').fontSize(8).fillColor(GREY)
-    .text(`Generated on ${printedOn}`, left, doc.page.height - 26, {
-      width: pageWidth,
-      align: 'center',
-      lineBreak: false,
-    });
 }
 
 
