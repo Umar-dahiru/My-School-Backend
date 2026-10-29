@@ -41,7 +41,7 @@ const createSchema = z.object({
     .string()
     .trim()
     .min(1, 'Enter the admission number')
-    .regex(/^[A-Za-z0-9-]+$/, 'Use letters, numbers or dashes only (the prefix is added for you)'),
+    .regex(/^[A-Za-z0-9/-]+$/, 'Use letters, numbers, dashes or / only (the prefix is added for you)'),
   classId: z.string().uuid(),
 });
 
@@ -224,7 +224,10 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', adminOnly, async (req, res) => {
   const student = createSchema.parse(req.body);
-  const admissionNo = `${await loadPrefix()}${student.admissionNumber}`;
+  // A number typed with a slash (2026/2027/0001) is already complete; otherwise add the prefix.
+  const admissionNo = student.admissionNumber.includes('/')
+    ? student.admissionNumber
+    : `${await loadPrefix()}${student.admissionNumber}`;
 
   await assertAdmissionFree(admissionNo);
 
