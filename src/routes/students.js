@@ -32,6 +32,7 @@ const studentFields = {
   guardianEmail: z.union([z.string().trim().email(), z.literal('')]).default(''),
   admissionDate: optionalDate,
   status: z.enum(['Active', 'Inactive', 'Graduated', 'Withdrawn']).default('Active'),
+  electiveSubjectId: z.preprocess((value) => value === '' ? null : value, z.string().uuid().nullable().optional()),
 };
 
 // Adding a student: only the number part is typed.
@@ -57,6 +58,7 @@ const importRowSchema = z.object({
   ...studentFields,
   admissionNo: z.string().trim().min(1, 'Required'),
   className: z.string().trim().min(1, 'Required'),
+  electiveSubjectCode: z.string().trim().default(''),
 });
 
 
@@ -70,6 +72,8 @@ const SELECT_STUDENT = `
          s.gender,
          s.dob,
          s.class_id         as "classId",
+         s.elective_subject_id as "electiveSubjectId",
+         es.name             as "electiveSubjectName",
          c.name             as "className",
          c.level,
          s.guardian_name    as "guardianName",
@@ -79,14 +83,15 @@ const SELECT_STUDENT = `
          s.status
     from students s
     join classes c on c.id = s.class_id
+    left join subjects es on es.id = s.elective_subject_id
 `;
 
 const INSERT_STUDENT = `
   insert into students (
-    admission_no, full_name, gender, dob, class_id,
+    admission_no, full_name, gender, dob, class_id, elective_subject_id,
     guardian_name, guardian_phone, guardian_email, admission_date, status
   )
-  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `;
 
 function studentValues(student, admissionNo) {
@@ -96,6 +101,7 @@ function studentValues(student, admissionNo) {
     student.gender,
     emptyToNull(student.dob),
     student.classId,
+    student.electiveSubjectId || null,
     student.guardianName,
     student.guardianPhone,
     student.guardianEmail,
@@ -104,6 +110,24 @@ function studentValues(student, admissionNo) {
   ];
 }
 
+
+async function validateElective(classId, electiveSubjectId) {
+  const { rows: electives } = await query(
+    `select cs.subject_id as id
+       from class_subjects cs join subjects s on s.id = cs.subject_id
+      where cs.class_id = $1 and cs.subject_type = 'elective' and s.status = 'active'`,
+    [classId]
+  );
+  if (electives.length === 0) {
+    if (electiveSubjectId) throw httpError(400, 'This class has no elective subjects available.');
+    return null;
+  }
+  if (!electiveSubjectId) throw httpError(400, 'Select exactly one elective subject for this student.');
+  if (!electives.some((subject) => subject.id === electiveSubjectId)) {
+    throw httpError(400, 'The selected elective is not offered by this class.');
+  }
+  return electiveSubjectId;
+}
 
 async function loadPrefix() {
   const settings = await queryOne('select admission_prefix from settings');
@@ -230,6 +254,7 @@ router.post('/', adminOnly, async (req, res) => {
     : `${await loadPrefix()}${student.admissionNumber}`;
 
   await assertAdmissionFree(admissionNo);
+  await validateElective(student.classId, student.electiveSubjectId || null);
 
   const created = await queryOne(`${INSERT_STUDENT} returning id`, studentValues(student, admissionNo));
 
@@ -243,14 +268,15 @@ router.put('/:id', adminOnly, async (req, res) => {
   const student = updateSchema.parse(req.body);
 
   await assertAdmissionFree(student.admissionNo, req.params.id);
+  await validateElective(student.classId, student.electiveSubjectId || null);
 
   const updated = await queryOne(
     `update students
         set admission_no = $1,  full_name = $2,      gender = $3,
-            dob = $4,           class_id = $5,       guardian_name = $6,
-            guardian_phone = $7, guardian_email = $8, admission_date = $9,
-            status = $10
-      where id = $11
+            dob = $4,           class_id = $5,       elective_subject_id = $6,
+            guardian_name = $7, guardian_phone = $8, guardian_email = $9,
+            admission_date = $10, status = $11
+      where id = $12
       returning id`,
     [...studentValues(student, student.admissionNo), req.params.id]
   );
@@ -289,6 +315,9 @@ router.post('/import', adminOnly, async (req, res) => {
 
   const classRows = (await query('select id, name from classes')).rows;
   const classIdByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c.id]));
+  const { rows: offered } = await query(`select cs.class_id as "classId", s.id as "subjectId", s.code, cs.subject_type as type from class_subjects cs join subjects s on s.id = cs.subject_id where s.status = 'active'`);
+  const offeredByClass = new Map();
+  for (const subject of offered) { if (!offeredByClass.has(subject.classId)) offeredByClass.set(subject.classId, []); offeredByClass.get(subject.classId).push(subject); }
 
   const existing = (await query('select lower(admission_no) as admission_no from students')).rows;
   const usedNumbers = new Set(existing.map((row) => row.admission_no));
@@ -313,6 +342,19 @@ router.post('/import', adminOnly, async (req, res) => {
       if (!classId) {
         problems.push(`className: class "${parsed.data.className}" not found`);
       }
+      let electiveSubjectId = null;
+      if (classId) {
+        const classElectives = (offeredByClass.get(classId) || []).filter((subject) => subject.type === 'elective');
+        if (classElectives.length) {
+          const code = parsed.data.electiveSubjectCode.toLowerCase();
+          const match = classElectives.find((subject) => subject.code.toLowerCase() === code);
+          if (!code) problems.push('ElectiveSubjectCode: required because this class has elective subjects');
+          else if (!match) problems.push(`ElectiveSubjectCode: ${parsed.data.electiveSubjectCode} is not an elective offered by ${parsed.data.className}`);
+          else electiveSubjectId = match.subjectId;
+        } else if (parsed.data.electiveSubjectCode) {
+          problems.push('ElectiveSubjectCode: this class has no elective subjects');
+        }
+      }
 
       if (usedNumbers.has(admissionNo.toLowerCase())) {
         problems.push(`admissionNo: ${admissionNo} is already used`);
@@ -320,7 +362,7 @@ router.post('/import', adminOnly, async (req, res) => {
 
       if (problems.length === 0) {
         usedNumbers.add(admissionNo.toLowerCase());
-        accepted.push({ ...parsed.data, classId, admissionNo });
+        accepted.push({ ...parsed.data, classId, electiveSubjectId, admissionNo });
       }
     }
 

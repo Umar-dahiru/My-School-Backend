@@ -36,7 +36,8 @@ async function findClassStudents(classId, year, term = null) {
     `select s.id,
             s.admission_no as "admissionNo",
             s.full_name as name,
-            s.gender
+            s.gender,
+            s.elective_subject_id as "electiveSubjectId"
        from students s
       where s.id in (select student_id from assessments
                       where class_id = $1 and academic_year = $2
@@ -71,6 +72,28 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
   }
 
   const students = await findClassStudents(classId, year, term);
+  const studentIds = students.map((student) => student.id);
+  const { rows: enrollmentRows } = studentIds.length ? await query(
+    `select s.id as "studentId", cs.subject_id as "subjectId", sub.name as subject
+       from students s
+       join class_subjects cs on cs.class_id = $1
+       join subjects sub on sub.id = cs.subject_id
+      where s.id = any($2::uuid[])
+        and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)
+      union
+     select s.id as "studentId", a.subject_id as "subjectId", sub.name as subject
+       from students s join assessments a on a.student_id = s.id
+       join subjects sub on sub.id = a.subject_id
+      where s.id = any($2::uuid[]) and a.class_id = $1 and a.academic_year = $3
+        and ($4::text is null or a.term = $4)
+        and (s.class_id <> $1 or exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = a.subject_id and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)))`,
+    [classId, studentIds, year, term]
+  ) : { rows: [] };
+  const enrolledByStudent = new Map();
+  for (const row of enrollmentRows) {
+    if (!enrolledByStudent.has(row.studentId)) enrolledByStudent.set(row.studentId, new Map());
+    enrolledByStudent.get(row.studentId).set(row.subjectId, row.subject);
+  }
 
   const { rows: scores } = await query(
     `select a.student_id as "studentId",
@@ -108,29 +131,28 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
   const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings');
 
-  // Every subject that has at least one score in this class.
-  const subjectMap = new Map(scores.map((score) => [score.subjectId, score.subject]));
-
-  const expectedSubjects = [...subjectMap.entries()]
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // Union of subjects enrolled by at least one student in this class.
+  const subjectMap = new Map();
+  for (const enrolled of enrolledByStudent.values()) for (const [id, name] of enrolled) subjectMap.set(id, name);
+  const expectedSubjects = [...subjectMap.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 
   const rows = students.map((student) => {
+    const enrolled = enrolledByStudent.get(student.id) || new Map();
     const records = scores
-      .filter((score) => score.studentId === student.id)
+      .filter((score) => score.studentId === student.id && enrolled.has(score.subjectId))
       .map((score) => ({ ...score, ...gradeFor(score.total) }));
 
     const total = records.reduce((sum, record) => sum + record.total, 0);
     const average = records.length > 0 ? total / records.length : null;
 
-    const missing = expectedSubjects
-      .filter((subject) => !records.some((record) => record.subjectId === subject.id))
-      .map((subject) => subject.name);
+    const missing = [...enrolled.entries()]
+      .filter(([subjectId]) => !records.some((record) => record.subjectId === subjectId))
+      .map(([, subjectName]) => subjectName);
 
     return {
       student,
       records,
-      subjectsCount: records.length,
+      subjectsCount: enrolled.size,
       total,
       average: average == null ? null : Math.round(average * 100) / 100,
       ...(average == null ? {} : gradeFor(average)),

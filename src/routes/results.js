@@ -100,13 +100,14 @@ function lockedMessage(status) {
     : 'These scores are waiting for approval. Ask an administrator to return the sheet if you need to change them.';
 }
 
-async function activeStudents(classId, client = null) {
-  const sql = `select id, full_name as name, admission_no as "admissionNo"
-                 from students
-                where class_id = $1 and status = 'Active'
-                order by full_name`;
+async function activeStudents(classId, subjectId, client = null) {
+  const sql = `select s.id, s.full_name as name, s.admission_no as "admissionNo"
+                 from students s
+                where s.class_id = $1 and s.status = 'Active'
+                  and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $2 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))
+                order by s.full_name`;
 
-  return client ? (await client.query(sql, [classId])).rows : (await query(sql, [classId])).rows;
+  return client ? (await client.query(sql, [classId, subjectId])).rows : (await query(sql, [classId, subjectId])).rows;
 }
 
 // Creates the sheet if needed, and locks its row until the transaction ends.
@@ -142,7 +143,7 @@ router.put('/draft', async (req, res) => {
   await assertCanWork(req.user, input);
   assertNoDuplicates(input.records);
 
-  const students = await activeStudents(input.classId);
+  const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
   if (input.records.some((record) => !allowed.has(record.studentId))) {
@@ -216,7 +217,7 @@ router.post('/submit', async (req, res) => {
   await assertCanWork(req.user, input);
   assertNoDuplicates(input.records);
 
-  const students = await activeStudents(input.classId);
+  const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
   if (input.records.some((record) => !allowed.has(record.studentId))) {

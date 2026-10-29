@@ -97,7 +97,7 @@ router.get('/:id', async (req, res) => {
   );
 
   const { rows: subjects } = await query(
-    `select s.id, s.name, s.code
+    `select s.id, s.name, s.code, cs.subject_type as type
        from class_subjects cs
        join subjects s on s.id = cs.subject_id
       where cs.class_id = $1
@@ -148,28 +148,51 @@ router.put('/:id', adminOnly, async (req, res) => {
 
 // Choose which subjects a class offers.
 router.put('/:id/subjects', adminOnly, async (req, res) => {
-  const { subjectIds } = z.object({ subjectIds: z.array(z.string().uuid()) }).parse(req.body);
+  const input = z.object({
+    subjects: z.array(z.object({ subjectId: z.string().uuid(), type: z.enum(['general', 'elective']) })).optional(),
+    // Backwards-compatible payload used by older frontend builds.
+    subjectIds: z.array(z.string().uuid()).optional(),
+  }).parse(req.body);
+  const subjects = input.subjects || (input.subjectIds || []).map((subjectId) => ({ subjectId, type: 'general' }));
+  const ids = subjects.map((subject) => subject.subjectId);
+  if (new Set(ids).size !== ids.length) throw httpError(400, 'A subject can only be selected once.');
 
-  const classRow = await queryOne('select name from classes where id = $1', [req.params.id]);
+  const classRow = await queryOne('select name, level from classes where id = $1', [req.params.id]);
+  if (!classRow) throw httpError(404, 'Class not found.');
 
-  if (!classRow) {
-    throw httpError(404, 'Class not found.');
+  const electiveCount = subjects.filter((subject) => subject.type === 'elective').length;
+  if (subjects.length && electiveCount === subjects.length) {
+    throw httpError(400, 'A class must have at least one general subject.');
+  }
+  if (ids.length) {
+    const valid = await queryOne("select count(*)::int as total from subjects where id = any($1::uuid[]) and status = 'active' and $2 = any(levels)", [ids, classRow.level]);
+    if (valid.total !== ids.length) throw httpError(400, 'Some selected subjects are inactive or not available for this class level.');
   }
 
   await transaction(async (client) => {
     await client.query('delete from class_subjects where class_id = $1', [req.params.id]);
-
-    if (subjectIds.length > 0) {
-      await client.query(
-        'insert into class_subjects (class_id, subject_id) select $1, unnest($2::uuid[])',
-        [req.params.id, subjectIds]
-      );
+    for (const subject of subjects) {
+      await client.query('insert into class_subjects (class_id, subject_id, subject_type) values ($1, $2, $3)', [req.params.id, subject.subjectId, subject.type]);
     }
   });
 
-  await logActivity(req.user, 'Class subjects updated', `${classRow.name}: ${subjectIds.length} subject(s)`);
-
+  await logActivity(req.user, 'Class subjects updated', `${classRow.name}: ${subjects.length} subject(s), ${electiveCount} elective(s)`);
   res.json({ ok: true });
+});
+
+// Subjects offered by a class, grouped by type. Used during student registration.
+router.get('/:id/subjects', async (req, res) => {
+  const classRow = await queryOne('select id, level from classes where id = $1', [req.params.id]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+  if (!(await canViewClass(req.user, req.params.id))) throw httpError(403, 'This is not one of your classes.');
+  const { rows } = await query(
+    `select s.id, s.name, s.code, cs.subject_type as type
+       from class_subjects cs join subjects s on s.id = cs.subject_id
+      where cs.class_id = $1 and s.status = 'active'
+      order by case cs.subject_type when 'general' then 0 else 1 end, s.name`,
+    [req.params.id]
+  );
+  res.json({ data: rows, general: rows.filter((subject) => subject.type === 'general'), electives: rows.filter((subject) => subject.type === 'elective') });
 });
 
 

@@ -46,6 +46,7 @@ create table if not exists subjects (
 create table if not exists class_subjects (
   class_id    uuid not null references classes (id) on delete cascade,
   subject_id  uuid not null references subjects (id) on delete cascade,
+  subject_type text not null default 'general' check (subject_type in ('general', 'elective')),
   primary key (class_id, subject_id)
 );
 
@@ -58,6 +59,7 @@ create table if not exists students (
   gender          text not null check (gender in ('Male', 'Female')),
   dob             date,
   class_id        uuid not null references classes (id) on delete restrict,
+  elective_subject_id uuid references subjects (id) on delete set null,
   guardian_name   text not null default '',
   guardian_phone  text not null default '',
   admission_date  date,
@@ -608,3 +610,13 @@ alter table assessment_drafts
   add constraint assessment_drafts_ca2_check  check (ca2 between 0 and 10) not valid,
   add constraint assessment_drafts_ca3_check  check (ca3 between 0 and 10) not valid,
   add constraint assessment_drafts_exam_check check (exam between 0 and 70) not valid;
+
+
+-- General/elective subject enrolment feature (safe to rerun).
+alter table class_subjects add column if not exists subject_type text not null default 'general';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'class_subjects_subject_type_check') then
+    alter table class_subjects add constraint class_subjects_subject_type_check check (subject_type in ('general', 'elective'));
+  end if;
+end $$;
+alter table students add column if not exists elective_subject_id uuid references subjects (id) on delete set null;

@@ -169,6 +169,7 @@ router.get('/sheet', async (req, res) => {
              and d.sheet_id = $5
       where s.class_id = $1
         and s.status = 'Active'
+        and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $2 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))
       order by s.full_name`,
     [classId, subjectId, year, term, sheet?.id || null]
   );
@@ -215,8 +216,10 @@ router.put('/bulk', async (req, res) => {
   }
 
   const inClass = await queryOne(
-    'select count(*)::int as total from students where class_id = $1 and id = any($2)',
-    [input.classId, studentIds]
+    `select count(*)::int as total from students s
+      where s.class_id = $1 and s.id = any($2)
+        and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $3 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))`,
+    [input.classId, studentIds, input.subjectId]
   );
 
   if (inClass.total !== studentIds.length) {
