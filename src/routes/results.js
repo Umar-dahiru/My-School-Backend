@@ -8,7 +8,7 @@ import { canTeach } from '../utils/access.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { loadSheetStatuses } from '../utils/insights.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
-import { LEGACY_GRADING_CONFIG, loadGradingConfigForClass } from '../utils/gradingConfig.js';
+import { LEGACY_GRADING_CONFIG, loadGradingConfigForClass, scoreValidationMessage } from '../utils/gradingConfig.js';
 import {
   SCORE_FIELDS,
   STATUS_LABELS,
@@ -101,24 +101,9 @@ function lockedMessage(status) {
     : 'These scores are waiting for approval. Ask an administrator to return the sheet if you need to change them.';
 }
 
-function assertScoresWithinSnapshot(records, snapshot, { allowNull = false } = {}) {
-  const config = snapshot || LEGACY_GRADING_CONFIG;
-  const maxima = {
-    ca1: config.caCount >= 1 ? config.caMarks[0] : 0,
-    ca2: config.caCount >= 2 ? config.caMarks[1] : 0,
-    ca3: config.caCount >= 3 ? config.caMarks[2] : 0,
-    exam: config.examMarks,
-  };
-
-  for (const record of records) {
-    for (const [field, maximum] of Object.entries(maxima)) {
-      const value = record[field] ?? null;
-      if (value === null && allowNull) continue;
-      if (!Number.isInteger(value) || value < 0 || value > maximum) {
-        throw httpError(400, `${field.toUpperCase()} maximum is ${maximum} for this assessment sheet.`);
-      }
-    }
-  }
+function assertScoresWithinSnapshot(records, snapshot, options = {}) {
+  const message = scoreValidationMessage(records, snapshot || LEGACY_GRADING_CONFIG, options);
+  if (message) throw httpError(400, message);
 }
 
 async function activeStudents(classId, subjectId, client = null) {
