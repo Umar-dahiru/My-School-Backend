@@ -24,6 +24,12 @@ test('all four education levels accept independent 100-mark configurations', () 
     });
     const maxima = scoreMaxima(config);
     assert.equal(Object.values(maxima).reduce((sum, value) => sum + value, 0), 100);
+    assert.equal(scoreValidationMessage([{ ca1: maxima.ca1, ca2: maxima.ca2, ca3: maxima.ca3, exam: maxima.exam }], config), null);
+
+    const activeField = Object.entries(maxima).find(([, maximum]) => maximum > 0);
+    const invalidRecord = { ca1: maxima.ca1, ca2: maxima.ca2, ca3: maxima.ca3, exam: maxima.exam };
+    invalidRecord[activeField[0]] += 1;
+    assert.match(scoreValidationMessage([invalidRecord], config), new RegExp(activeField[0].toUpperCase()));
   }
 });
 
