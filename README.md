@@ -75,3 +75,16 @@ Errors look like `{ "error": "message", "details": [...] }` with status 400, 401
 - **Connection failed**: run `npm run db:check`; use the Session pooler string; remove the brackets around the password.
 - **Browser says network/CORS error**: add the frontend address to `CORS_ORIGIN` and restart the server.
 - **Too many login attempts**: the login route allows 20 tries per 15 minutes per address.
+
+
+## General and elective subjects
+
+Class subject setup now stores a type for each offered subject: `general` or `elective`. Every active student in a class is eligible for its general subjects; a student is eligible for an elective only when `students.elective_subject_id` matches that subject. When a class offers electives, student creation/editing requires exactly one elective selection. Score sheets and result submission validate this eligibility on the server, and report calculations use only subjects enrolled by that student.
+
+For an existing database, apply `sql/migrations/20261029_general_elective_subjects.sql` (or run the project's schema migration). Do not run the demo seed script against production data. Existing class subjects default to `general`; review class subject types and assign electives to existing students before entering elective scores. Student Excel imports now accept `ElectiveSubjectCode`, which must match the code of an elective offered by that student's class.
+
+## Per-level report card layout settings (2026-10-30)
+
+Administrators can now choose which report-card sections appear for Nursery, Primary, JSS and SSS independently. Open **Reports → Report card settings → Report card sections by education level**, select the sections for a level, and save that level's layout. The settings affect generated report-card PDFs for both class and individual students. Existing installations default to showing every section.
+
+Apply the updated database schema with `npm run migrate` from the backend directory before using this feature. This command runs `sql/schema.sql`; it does not seed or reset school data. Do not run `npm run seed` or `npm run db:setup` against a production database.

@@ -620,3 +620,12 @@ do $$ begin
   end if;
 end $$;
 alter table students add column if not exists elective_subject_id uuid references subjects (id) on delete set null;
+
+
+-- Per-level report card section visibility.
+create table if not exists report_level_layouts (
+  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  sections jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table report_level_layouts enable row level security;

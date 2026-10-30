@@ -65,7 +65,12 @@ async function findClassStudents(classId, year, term = null) {
  *  - A position is only shown when at least two students have scores.
  */
 async function buildClassReport(classId, year, term, { onlyApproved = false, withExtras = false } = {}) {
-  const classRow = await queryOne('select id, name, level from classes where id = $1', [classId]);
+  const classRow = await queryOne(
+    `select c.id, c.name, c.level, u.name as "classTeacherName"
+       from classes c left join users u on u.id = c.class_teacher_id
+      where c.id = $1`,
+    [classId]
+  );
 
   if (!classRow) {
     throw httpError(404, 'Class not found.');
@@ -158,6 +163,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       ...(average == null ? {} : gradeFor(average)),
       missing,
       teacherComment: commentFor(average),
+      classTeacherName: classRow.classTeacherName || '',
       principalComment: commentFor(average),
     };
   });

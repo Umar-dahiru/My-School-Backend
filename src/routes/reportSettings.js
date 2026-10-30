@@ -16,6 +16,12 @@ router.use(adminOnly);
 const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
+const LAYOUT_SECTIONS = [
+  'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
+  'gradeKey', 'parentInfo', 'classTeacherComment', 'assistantClassTeacherComment', 'principalComment', 'principalSignature',
+];
+const DEFAULT_LAYOUT = Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, true]));
+
 const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
 
 // undefined = keep, "" or null = clear
@@ -104,9 +110,13 @@ router.get('/', async (req, res) => {
   const { rows: signatureRows } = await query(
     'select level, principal_name as "principalName", signature from report_level_signatures'
   );
+  const { rows: layoutRows } = await query(
+    'select level, sections from report_level_layouts'
+  );
 
   const fees = {};
   const levels = {};
+  const layouts = {};
 
   LEVELS.forEach((level) => {
     const fee = feeRows.find((row) => row.level === level);
@@ -114,6 +124,8 @@ router.get('/', async (req, res) => {
 
     fees[level] = { amount: fee?.amount ?? null, note: fee?.note || '' };
     levels[level] = { principalName: sign?.principalName || '', signature: sign?.signature || '' };
+    const savedLayout = layoutRows.find((row) => row.level === level)?.sections || {};
+    layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout };
   });
 
   res.json({
@@ -121,6 +133,7 @@ router.get('/', async (req, res) => {
     period: { year, term, ...period },
     fees,
     levels,
+    layouts,
     gradeKey: gradeKey(),
   });
 });
@@ -253,6 +266,27 @@ router.put('/signature/:level', async (req, res) => {
   );
 
   res.json({ level, ...row });
+});
+
+
+// Which report-card sections appear for each education level.
+const layoutSchema = z.object(Object.fromEntries(
+  LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])
+)).strict();
+
+router.put('/layout/:level', async (req, res) => {
+  const level = levelSchema.parse(req.params.level);
+  const input = layoutSchema.parse(req.body);
+  const sections = { ...DEFAULT_LAYOUT, ...input };
+
+  await query(
+    `insert into report_level_layouts (level, sections) values ($1, $2::jsonb)
+     on conflict (level) do update set sections = excluded.sections, updated_at = now()`,
+    [level, JSON.stringify(sections)]
+  );
+
+  await logActivity(req.user, 'Report card layout updated', level);
+  res.json({ level, sections });
 });
 
 

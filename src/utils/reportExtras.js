@@ -74,6 +74,17 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     image: signatureRow?.image || '',
   };
 
+  const layoutRow = await queryOne(
+    'select sections from report_level_layouts where level = $1',
+    [levelKey]
+  );
+  const layout = {
+    header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
+    attendanceSummary: true, gradeKey: true, parentInfo: true,
+    classTeacherComment: true, principalComment: true, principalSignature: true,
+    ...(layoutRow?.sections || {}),
+  };
+
 
   // Attendance: counted from the first day of the term to the closing day
   // (or to today while the term is still running).
@@ -107,5 +118,5 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     });
   }
 
-  return { header, period, fee, signature, attendance };
+  return { header, period, fee, signature, attendance, layout };
 }
