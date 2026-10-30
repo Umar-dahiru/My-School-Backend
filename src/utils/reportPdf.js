@@ -117,6 +117,11 @@ function drawCard(doc, school, report, card) {
     const scale = width / cols.reduce((s, c) => s + c[1], 0);
     const widths = cols.map(c => c[1] * scale);
     const rowH = 20;
+    const records = card.records || [];
+    const sameSnapshot = records.length < 2 || records.every((record) =>
+      JSON.stringify(record.gradingSnapshot || null) === JSON.stringify(records[0].gradingSnapshot || null)
+    );
+    const commonMax = records[0]?.maxMarks || MAX_MARKS;
     const drawHead = () => {
       let xx = left;
       cols.forEach(([label,,align], i) => {
@@ -127,7 +132,14 @@ function drawCard(doc, school, report, card) {
       setY(y() + 25);
     };
     const drawMaximumRow = () => {
-      const maximums = ['Maximum marks', '', 100, 10, 10, 10, 70, 100, '', ''];
+      const maximums = [
+        'Maximum marks', '', 100,
+        sameSnapshot ? commonMax.ca1 : 'Varies',
+        sameSnapshot ? commonMax.ca2 : 'Varies',
+        sameSnapshot ? commonMax.ca3 : 'Varies',
+        sameSnapshot ? commonMax.exam : 'Varies',
+        100, '', '',
+      ];
       let xx = left;
       maximums.forEach((value, i) => {
         doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
@@ -139,11 +151,17 @@ function drawCard(doc, school, report, card) {
     };
     ensure(doc, state, 61);
     panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead(); drawMaximumRow();
-    const records = card.records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
       if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
-      const values = [index + 1, r.subject, 100, r.ca1, r.ca2, r.ca3, r.exam, r.total, r.grade, r.remark];
+      const scoreCell = (field) => sameSnapshot
+        ? r[field]
+        : `${r[field] ?? '-'} / ${r.maxMarks?.[field] ?? 0}`;
+      const values = [
+        index + 1, r.subject, 100,
+        scoreCell('ca1'), scoreCell('ca2'), scoreCell('ca3'),
+        scoreCell('exam'), r.total, r.grade, r.remark,
+      ];
       let xx = left;
       values.forEach((v, i) => {
         if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
@@ -171,7 +189,27 @@ function drawCard(doc, school, report, card) {
       ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
     ] });
   }
-  if (layout.gradeKey) panels.push({ title: 'Key to Grades', rows: gradeKey().map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]) });
+  if (layout.gradeKey) {
+    const groups = new Map();
+    (card.records || []).forEach((record) => {
+      const snapshot = record.gradingSnapshot || null;
+      const key = JSON.stringify(snapshot);
+      if (!groups.has(key)) groups.set(key, { snapshot, subjects: [] });
+      groups.get(key).subjects.push(record.subject);
+    });
+
+    if (groups.size <= 1) {
+      const snapshot = groups.values().next().value?.snapshot || null;
+      panels.push({ title: 'Key to Grades', rows: gradeKey(snapshot).map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]) });
+    } else {
+      const rows = [];
+      for (const group of groups.values()) {
+        const label = [...new Set(group.subjects)].join(', ');
+        gradeKey(group.snapshot).forEach((g) => rows.push([`${label}: ${g.range}`, `${g.grade} — ${g.remark}`]));
+      }
+      panels.push({ title: 'Grade keys by subject sheet', rows });
+    }
+  }
   if (panels.length) {
     const gap = 6; const panelW = (width - gap * (panels.length - 1)) / panels.length;
     const maxRows = Math.max(...panels.map(p => p.rows.length)); const headH = 20; const rowH = Math.max(13, Math.min(18, 83 / maxRows));
