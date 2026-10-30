@@ -30,6 +30,29 @@ ALTER TABLE grading_level_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assessment_sheets
   ADD COLUMN IF NOT EXISTS grading_snapshot jsonb;
 
+-- Ensure every pre-existing official result has a sheet wrapper. Existing
+-- sheet rows are left untouched; only missing keys are created as approved.
+INSERT INTO assessment_sheets
+  (class_id, subject_id, academic_year, term, status, reviewed_at, grading_snapshot)
+SELECT DISTINCT
+       a.class_id, a.subject_id, a.academic_year, a.term, 'approved', now(),
+       '{
+         "version": 1,
+         "caCount": 3,
+         "caMarks": [10, 10, 10],
+         "examMarks": 70,
+         "grades": [
+           {"min": 80, "grade": "A", "remark": "Excellent"},
+           {"min": 70, "grade": "B", "remark": "Very Good"},
+           {"min": 60, "grade": "C", "remark": "Good"},
+           {"min": 50, "grade": "D", "remark": "Credit"},
+           {"min": 40, "grade": "E", "remark": "Pass"},
+           {"min": 0, "grade": "F", "remark": "Fail"}
+         ]
+       }'::jsonb
+  FROM assessments a
+ON CONFLICT (class_id, subject_id, academic_year, term) DO NOTHING;
+
 -- Historical sheets keep the scoring rules that the live workflow used before
 -- configurable grading was connected. This only adds metadata; it does not
 -- update assessments, drafts, totals, approval state, or correction history.
