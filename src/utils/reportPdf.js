@@ -177,9 +177,10 @@ function drawCard(doc, school, report, card) {
   // Summary panels adapt to the selected sections; no blank columns are left behind.
   const panels = [];
   if (layout.subjectSummary) panels.push({ title: 'Subject Performance Summary', rows: [
-    ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => Number(r.total) >= 40).length],
-    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < 40).length], ['Overall total', `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
+    ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter((r) => Number(r.total) >= (r.gradingSnapshot?.grades?.find((g) => g.grade === 'E')?.min ?? 40)).length],
+    ['Subjects failed', (card.records || []).filter((r) => Number(r.total) < (r.gradingSnapshot?.grades?.find((g) => g.grade === 'E')?.min ?? 40)).length], ['Overall total', `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
     ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
+    ...(card.gradeScaleVaries ? [['Grade scale', 'Subject-specific saved rules']] : []),
     ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : 'Not available'],
   ] });
   if (layout.attendanceSummary) {
