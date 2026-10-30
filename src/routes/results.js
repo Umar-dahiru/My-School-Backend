@@ -220,7 +220,7 @@ router.put('/draft', async (req, res) => {
 
 
 // ---------------------------------------------------------------
-// Submit a finished sheet. Every active student needs all four scores.
+// Submit a finished sheet. Every active student needs values for all score columns; unused CA columns are zero.
 // ---------------------------------------------------------------
 router.post('/submit', async (req, res) => {
   const input = submitSchema.parse(req.body);
@@ -240,7 +240,7 @@ router.post('/submit', async (req, res) => {
   if (missing.length > 0) {
     throw httpError(
       400,
-      `Scores are missing for: ${describeNames(missing)}. Every student needs all four scores (enter 0 for a student who was absent), or save a draft and finish later.`
+      `Scores are missing for: ${describeNames(missing)}. Every student needs all enabled score components (unused CA columns must be 0; enter 0 for an absent student), or save a draft and finish later.`
     );
   }
 
