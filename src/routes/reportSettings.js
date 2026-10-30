@@ -113,6 +113,9 @@ router.get('/', async (req, res) => {
   const { rows: layoutRows } = await query(
     'select level, sections from report_level_layouts'
   );
+  const { rows: gradingRows } = await query(
+    'select level, config from grading_level_settings'
+  );
 
   const fees = {};
   const levels = {};
@@ -134,7 +137,10 @@ router.get('/', async (req, res) => {
     fees,
     levels,
     layouts,
-    gradeKey: gradeKey(),
+    gradeKeys: Object.fromEntries(LEVELS.map((level) => [
+      level,
+      gradeKey(gradingRows.find((row) => row.level === level)?.config || null),
+    ])),
   });
 });
 
