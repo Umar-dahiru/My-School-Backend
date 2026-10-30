@@ -1,21 +1,32 @@
 export const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
+const DEFAULT_GRADES = [
+  { min: 80, grade: 'A', remark: 'Excellent' },
+  { min: 70, grade: 'B', remark: 'Very Good' },
+  { min: 60, grade: 'C', remark: 'Good' },
+  { min: 50, grade: 'D', remark: 'Credit' },
+  { min: 40, grade: 'E', remark: 'Pass' },
+  { min: 0, grade: 'F', remark: 'Fail' },
+];
+
+// Retained as the historical fallback for records created before level-specific
+// grading was introduced. New sheets use defaultGradingConfigForLevel().
 export const DEFAULT_GRADING_CONFIG = Object.freeze({
-  version: 1,
-  caCount: 3,
-  caMarks: [10, 10, 10],
-  examMarks: 70,
-  grades: [
-    { min: 80, grade: 'A', remark: 'Excellent' },
-    { min: 70, grade: 'B', remark: 'Very Good' },
-    { min: 60, grade: 'C', remark: 'Good' },
-    { min: 50, grade: 'D', remark: 'Credit' },
-    { min: 40, grade: 'E', remark: 'Pass' },
-    { min: 0, grade: 'F', remark: 'Fail' },
-  ],
+  version: 1, caCount: 3, caMarks: [10, 10, 10], examMarks: 70, grades: DEFAULT_GRADES,
 });
 
+export const DEFAULT_LEVEL_GRADING_CONFIGS = Object.freeze({
+  Nursery: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 15], examMarks: 55, grades: DEFAULT_GRADES }),
+  Primary: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 15], examMarks: 55, grades: DEFAULT_GRADES }),
+  JSS: Object.freeze({ version: 1, caCount: 3, caMarks: [10, 10, 10], examMarks: 70, grades: DEFAULT_GRADES }),
+  SSS: Object.freeze({ version: 1, caCount: 3, caMarks: [10, 10, 10], examMarks: 70, grades: DEFAULT_GRADES }),
+});
+
+export function defaultGradingConfigForLevel(level) {
+  return structuredClone(DEFAULT_LEVEL_GRADING_CONFIGS[level] || DEFAULT_GRADING_CONFIG);
+}
+
 export function defaultLevelConfigs() {
-  return Object.fromEntries(LEVELS.map((level) => [level, structuredClone(DEFAULT_GRADING_CONFIG)]));
+  return Object.fromEntries(LEVELS.map((level) => [level, defaultGradingConfigForLevel(level)]));
 }
 
 export function validateLevelConfig(input) {
@@ -59,7 +70,7 @@ export async function loadGradingConfigForClass(client, classId) {
     [classRow.level]
   );
 
-  const config = validateLevelConfig(saved?.config || DEFAULT_GRADING_CONFIG);
+  const config = validateLevelConfig(saved?.config || defaultGradingConfigForLevel(classRow.level));
   return { level: classRow.level, config: structuredClone(config) };
 }
 
