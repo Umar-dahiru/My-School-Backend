@@ -14,8 +14,8 @@ const router = Router();
 
 
 // ---------------------------------------------------------------
-// Validation: CA scores 0-10, exam 0-70, whole numbers only.
-// The total is calculated by the database, never sent by the client.
+// Request validation allows the broad database range; the sheet's immutable
+// grading snapshot applies the actual component maxima before any score is saved.
 // ---------------------------------------------------------------
 const termSchema = z.enum(['First Term', 'Second Term', 'Third Term']);
 
