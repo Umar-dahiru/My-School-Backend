@@ -20,7 +20,7 @@ const jwtSecret = required('JWT_SECRET');
 
 
 // A very common mistake: leaving the [ ] brackets around the password.
-if (/[\[\]]/.test(databaseUrl)) {
+if (/[\\[\\]]/.test(databaseUrl)) {
   throw new Error(
     'DATABASE_URL still contains square brackets. ' +
     'Replace [YOUR-PASSWORD] with your real password and remove the brackets.'
@@ -32,9 +32,9 @@ if (jwtSecret.length < 16) {
 }
 
 
-// SSL is required by Supabase. Turn it on automatically for hosted databases.
+// SSL is required by hosted PostgreSQL providers such as Neon.
 const sslSetting = process.env.DATABASE_SSL ?? process.env.PGSSL;
-const isHostedDatabase = /supabase\.(co|com)|neon\.tech|render\.com/.test(databaseUrl);
+const isHostedDatabase = /supabase\\.(co|com)|neon\\.tech|render\\.com/.test(databaseUrl);
 const useSsl = sslSetting ? sslSetting === 'true' : isHostedDatabase;
 
 
@@ -52,12 +52,11 @@ export const config = {
     .split(',')
     .map((origin) => origin.trim()),
 
-  defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
 
   // The public address of this API (for example https://my-school.onrender.com). Optional.
   // It lets the school logo appear in emails sent through Brevo.
-  publicUrl: (process.env.PUBLIC_API_URL || '').replace(/\/+$/, ''),
+  publicUrl: (process.env.PUBLIC_API_URL || '').replace(/\\/+$/, ''),
 
   // Email for announcements.
   //   "brevo"  free, 300 emails a day, works over the web (recommended)
@@ -75,7 +74,7 @@ export const config = {
       provider,
       from: process.env.EMAIL_FROM || process.env.GMAIL_USER || '',
       gmailUser: process.env.GMAIL_USER || '',
-      gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
+      gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\\s+/g, ''),
       brevoApiKey: process.env.BREVO_API_KEY || '',
       brevoUrl: process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email',
       blockSize: Math.min(providerMax, Math.max(1, Number(process.env.EMAIL_BLOCK_SIZE) || providerMax)),
@@ -89,7 +88,7 @@ export const config = {
   sms: {
     token: process.env.TEXTFLOW_API_TOKEN || '',
     senderId: (process.env.TEXTFLOW_SENDER_ID || 'Textflow').slice(0, 11),
-    baseUrl: (process.env.TEXTFLOW_BASE_URL || 'https://textflow.ng/api/v1').replace(/\/+$/, ''),
+    baseUrl: (process.env.TEXTFLOW_BASE_URL || 'https://textflow.ng/api/v1').replace(/\\/+$/, ''),
     blockSize: Math.min(200, Math.max(1, Number(process.env.SMS_BLOCK_SIZE) || 100)),
     pricePerPage: Number(process.env.SMS_PRICE_PER_PAGE) || 7,
   },
