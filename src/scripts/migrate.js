@@ -42,7 +42,7 @@ try {
     `);
 
     const files = readdirSync(migrationsPath)
-      .filter((name) => /^\\d+_[a-z0-9_]+\\.sql$/i.test(name))
+      .filter((name) => /^\d+_[a-z0-9_]+\.sql$/i.test(name))
       .sort();
 
     for (const name of files) {
