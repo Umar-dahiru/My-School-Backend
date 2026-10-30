@@ -157,9 +157,11 @@ function drawCard(doc, school, report, card) {
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
       if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
-      const scoreCell = (field) => sameSnapshot
-        ? r[field]
-        : `${r[field] ?? '-'} / ${r.maxMarks?.[field] ?? 0}`;
+      const scoreCell = (field) => {
+        if (sameSnapshot) return r[field];
+        const maximum = r.maxMarks?.[field] ?? 0;
+        return maximum === 0 ? '—' : `${r[field] ?? '-'} / ${maximum}`;
+      };
       const values = [
         index + 1, r.subject, 100,
         ...caFields.map((field) => scoreCell(field)),
