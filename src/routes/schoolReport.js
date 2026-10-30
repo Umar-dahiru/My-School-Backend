@@ -60,17 +60,20 @@ router.get('/pdf', adminOnly, async (req, res) => {
 
   // Grade distribution uses the grading scale in utils/grading.js
   const { rows: totals } = await query(
-    `select total, count(*)::int as count
-       from assessments
-      where academic_year = $1 and term = $2
-      group by total`,
+    `select a.total, sh.grading_snapshot as "gradingSnapshot", count(*)::int as count
+       from assessments a
+       left join assessment_sheets sh
+         on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+        and sh.academic_year = a.academic_year and sh.term = a.term
+      where a.academic_year = $1 and a.term = $2
+      group by a.total, sh.grading_snapshot`,
     [year, term]
   );
 
   const counts = Object.fromEntries(['A', 'B', 'C', 'D', 'E', 'F'].map((grade) => [grade, 0]));
 
   totals.forEach((row) => {
-    const { grade } = gradeFor(row.total);
+    const { grade } = gradeFor(row.total, row.gradingSnapshot || null);
 
     counts[grade] = (counts[grade] || 0) + row.count;
   });
