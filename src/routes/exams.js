@@ -281,7 +281,7 @@ router.post('/', async (req, res) => {
 
   checkQuestions(input.questions);
 
-  if (!(await canTeach(req.user, input.classId, input.subjectId))) {
+  if (!(await canTeach(req.user, input.classId, input.subjectId, input.year))) {
     throw httpError(403, 'You can only write papers for your assigned classes and subjects.');
   }
 
