@@ -11,6 +11,7 @@ import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 import { loadReportExtras } from '../utils/reportExtras.js';
+import { LEGACY_GRADING_CONFIG } from '../utils/gradingConfig.js';
 
 const router = Router();
 
@@ -104,9 +105,13 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     `select a.student_id as "studentId",
             a.subject_id as "subjectId",
             sub.name     as subject,
-            a.ca1, a.ca2, a.ca3, a.exam, a.total
+            a.ca1, a.ca2, a.ca3, a.exam, a.total,
+            sh.grading_snapshot as "gradingSnapshot"
        from assessments a
        join subjects sub on sub.id = a.subject_id
+       left join assessment_sheets sh
+              on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+             and sh.academic_year = a.academic_year and sh.term = a.term
       where a.student_id = any($1)
         and a.academic_year = $2
         and a.term = $3
@@ -145,7 +150,22 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     const enrolled = enrolledByStudent.get(student.id) || new Map();
     const records = scores
       .filter((score) => score.studentId === student.id && enrolled.has(score.subjectId))
-      .map((score) => ({ ...score, ...gradeFor(score.total) }));
+      .map((score) => {
+        const gradingSnapshot = score.gradingSnapshot || LEGACY_GRADING_CONFIG;
+        const maxMarks = {
+          ca1: gradingSnapshot.caCount >= 1 ? gradingSnapshot.caMarks[0] : 0,
+          ca2: gradingSnapshot.caCount >= 2 ? gradingSnapshot.caMarks[1] : 0,
+          ca3: gradingSnapshot.caCount >= 3 ? gradingSnapshot.caMarks[2] : 0,
+          exam: gradingSnapshot.examMarks,
+          total: 100,
+        };
+        return {
+          ...score,
+          gradingSnapshot,
+          maxMarks,
+          ...gradeFor(score.total, gradingSnapshot),
+        };
+      });
 
     const total = records.reduce((sum, record) => sum + record.total, 0);
     const average = records.length > 0 ? total / records.length : null;
