@@ -110,18 +110,23 @@ function drawCard(doc, school, report, card) {
 
   // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
   if (layout.subjectResults) {
-    const cols = [
-      ['No.', 24, 'center'], ['Subject', 111, 'left'], ['Max Score', 38, 'center'], ['CA1', 32, 'center'], ['CA2', 32, 'center'],
-      ['CA3', 32, 'center'], ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 82, 'left'],
-    ];
-    const scale = width / cols.reduce((s, c) => s + c[1], 0);
-    const widths = cols.map(c => c[1] * scale);
     const rowH = 20;
     const records = card.records || [];
     const sameSnapshot = records.length < 2 || records.every((record) =>
       JSON.stringify(record.gradingSnapshot || null) === JSON.stringify(records[0].gradingSnapshot || null)
     );
     const commonMax = records[0]?.maxMarks || MAX_MARKS;
+    const maxCaCount = records.length
+      ? Math.max(...records.map((record) => record.gradingSnapshot?.caCount ?? 3))
+      : 3;
+    const caFields = ['ca1', 'ca2', 'ca3'].slice(0, maxCaCount);
+    const cols = [
+      ['No.', 24, 'center'], ['Subject', 111, 'left'], ['Max Score', 38, 'center'],
+      ...caFields.map((field) => [field.toUpperCase(), 32, 'center']),
+      ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 82, 'left'],
+    ];
+    const scale = width / cols.reduce((s, c) => s + c[1], 0);
+    const widths = cols.map(c => c[1] * scale);
     const drawHead = () => {
       let xx = left;
       cols.forEach(([label,,align], i) => {
@@ -134,9 +139,7 @@ function drawCard(doc, school, report, card) {
     const drawMaximumRow = () => {
       const maximums = [
         'Maximum marks', '', 100,
-        sameSnapshot ? commonMax.ca1 : 'Varies',
-        sameSnapshot ? commonMax.ca2 : 'Varies',
-        sameSnapshot ? commonMax.ca3 : 'Varies',
+        ...caFields.map((field) => sameSnapshot ? commonMax[field] : 'Varies'),
         sameSnapshot ? commonMax.exam : 'Varies',
         100, '', '',
       ];
@@ -159,7 +162,7 @@ function drawCard(doc, school, report, card) {
         : `${r[field] ?? '-'} / ${r.maxMarks?.[field] ?? 0}`;
       const values = [
         index + 1, r.subject, 100,
-        scoreCell('ca1'), scoreCell('ca2'), scoreCell('ca3'),
+        ...caFields.map((field) => scoreCell(field)),
         scoreCell('exam'), r.total, r.grade, r.remark,
       ];
       let xx = left;
