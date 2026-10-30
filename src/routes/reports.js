@@ -169,6 +169,9 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
     const total = records.reduce((sum, record) => sum + record.total, 0);
     const average = records.length > 0 ? total / records.length : null;
+    const gradingSnapshots = new Set(records.map((record) => JSON.stringify(record.gradingSnapshot)));
+    const overallGradingSnapshot = records[0]?.gradingSnapshot || LEGACY_GRADING_CONFIG;
+    const gradeScaleVaries = gradingSnapshots.size > 1;
 
     const missing = [...enrolled.entries()]
       .filter(([subjectId]) => !records.some((record) => record.subjectId === subjectId))
@@ -180,7 +183,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       subjectsCount: enrolled.size,
       total,
       average: average == null ? null : Math.round(average * 100) / 100,
-      ...(average == null ? {} : gradeFor(average)),
+      ...(average == null ? {} : gradeFor(average, overallGradingSnapshot)),
+      gradeScaleVaries,
       missing,
       teacherComment: commentFor(average),
       classTeacherName: classRow.classTeacherName || '',
