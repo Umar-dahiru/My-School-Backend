@@ -136,7 +136,7 @@ router.get('/', async (req, res) => {
 router.get('/sheet', async (req, res) => {
   const { classId, subjectId, year, term } = sheetSchema.parse(req.query);
 
-  if (!(await canTeach(req.user, classId, subjectId))) {
+  if (!(await canTeach(req.user, classId, subjectId, year))) {
     throw httpError(403, 'You can only open sheets for your assigned classes and subjects.');
   }
 
@@ -205,7 +205,7 @@ router.get('/sheet', async (req, res) => {
 router.put('/bulk', async (req, res) => {
   const input = bulkSchema.parse(req.body);
 
-  if (!(await canTeach(req.user, input.classId, input.subjectId))) {
+  if (!(await canTeach(req.user, input.classId, input.subjectId, input.year))) {
     throw httpError(403, 'You can only record scores for your assigned classes and subjects.');
   }
 
