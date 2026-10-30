@@ -18,11 +18,15 @@ try {
            to_regclass('public.students') as students,
            to_regclass('public.assessments') as assessments
   `);
-  const hasCoreSchema = Object.values(existing.rows[0]).some(Boolean);
+  const coreTables = Object.values(existing.rows[0]);
+  const hasCoreSchema = coreTables.some(Boolean);
+  const hasCompleteCoreSchema = coreTables.every(Boolean);
 
   if (!hasCoreSchema) {
     await pool.query(readFileSync(schemaPath, 'utf8'));
     console.log('Base database schema created.');
+  } else if (!hasCompleteCoreSchema) {
+    throw new Error('A partial core schema was detected. No schema changes were made; inspect the database before migrating.');
   } else {
     console.log('Existing database detected. Skipped legacy schema.sql to protect existing records.');
   }
