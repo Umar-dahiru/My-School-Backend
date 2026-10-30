@@ -1,16 +1,63 @@
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { pool } from '../db.js';
 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const schemaPath = path.join(here, '../../sql/schema.sql');
+const root = path.resolve(here, '../..');
+const schemaPath = path.join(root, 'sql/schema.sql');
+const migrationsPath = path.join(root, 'sql/migrations');
 
 
 try {
+  // Keep the existing idempotent base-schema setup.
   await pool.query(readFileSync(schemaPath, 'utf8'));
   console.log('Database tables are ready.');
+
+  const client = await pool.connect();
+
+  try {
+    await client.query(`
+      create table if not exists schema_migrations (
+        name text primary key,
+        applied_at timestamptz not null default now()
+      )
+    `);
+
+    const files = readdirSync(migrationsPath)
+      .filter((name) => /^\\d+_[a-z0-9_]+\\.sql$/i.test(name))
+      .sort();
+
+    for (const name of files) {
+      const { rows } = await client.query(
+        'select 1 from schema_migrations where name = $1',
+        [name]
+      );
+
+      if (rows.length) {
+        console.log(`Skipping already applied migration: ${name}`);
+        continue;
+      }
+
+      await client.query('begin');
+
+      try {
+        await client.query(readFileSync(path.join(migrationsPath, name), 'utf8'));
+        await client.query(
+          'insert into schema_migrations (name) values ($1)',
+          [name]
+        );
+        await client.query('commit');
+        console.log(`Applied migration: ${name}`);
+      } catch (error) {
+        await client.query('rollback');
+        throw new Error(`Migration ${name} failed: ${error.message}`);
+      }
+    }
+  } finally {
+    client.release();
+  }
 } catch (error) {
   console.error('Migration failed:', error.message);
   console.error('Run "npm run db:check" to test your connection.');
