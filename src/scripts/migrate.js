@@ -15,8 +15,12 @@ try {
   // only for a genuinely empty database; never replay it over a live school DB.
   const existing = await pool.query(`
     select to_regclass('public.users') as users,
+           to_regclass('public.settings') as settings,
            to_regclass('public.students') as students,
+           to_regclass('public.classes') as classes,
+           to_regclass('public.subjects') as subjects,
            to_regclass('public.assessments') as assessments,
+           to_regclass('public.assessment_drafts') as assessment_drafts,
            to_regclass('public.assessment_sheets') as assessment_sheets
   `);
   const coreTables = Object.values(existing.rows[0]);
