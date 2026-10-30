@@ -50,6 +50,8 @@ UPDATE assessment_sheets
    }'::jsonb
  WHERE grading_snapshot IS NULL;
 
+ALTER TABLE assessment_sheets ALTER COLUMN grading_snapshot SET NOT NULL;
+
 -- The application validates each component against the snapshot for its sheet.
 -- Broaden database component bounds so a legitimate custom distribution is not
 -- rejected by the former fixed 10/70 limits. NOT VALID preserves legacy rows
