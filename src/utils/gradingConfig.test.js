@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_GRADING_CONFIG,
+  LEVELS,
+  scoreMaxima,
+  scoreValidationMessage,
+  validateLevelConfig,
+} from './gradingConfig.js';
+
+const configurations = {
+  Nursery: { caCount: 0, caMarks: [0, 0, 0], examMarks: 100 },
+  Primary: { caCount: 2, caMarks: [20, 20, 0], examMarks: 60 },
+  JSS: { caCount: 3, caMarks: [10, 10, 10], examMarks: 70 },
+  SSS: { caCount: 1, caMarks: [30, 0, 0], examMarks: 70 },
+};
+
+test('all four education levels accept independent 100-mark configurations', () => {
+  assert.deepEqual(Object.keys(configurations), LEVELS);
+  for (const level of LEVELS) {
+    const config = validateLevelConfig({
+      ...structuredClone(DEFAULT_GRADING_CONFIG),
+      ...configurations[level],
+    });
+    const maxima = scoreMaxima(config);
+    assert.equal(Object.values(maxima).reduce((sum, value) => sum + value, 0), 100);
+  }
+});
+
+test('disabled CA columns have a maximum of zero', () => {
+  const config = validateLevelConfig({
+    ...structuredClone(DEFAULT_GRADING_CONFIG),
+    ...configurations.Nursery,
+  });
+  assert.deepEqual(scoreMaxima(config), { ca1: 0, ca2: 0, ca3: 0, exam: 100 });
+  assert.equal(scoreValidationMessage([{ ca1: 0, ca2: 0, ca3: 0, exam: 100 }], config), null);
+  assert.match(
+    scoreValidationMessage([{ ca1: 1, ca2: 0, ca3: 0, exam: 99 }], config),
+    /CA1 maximum is 0/
+  );
+});
+
+test('custom score limits are enforced independently for each component', () => {
+  const config = validateLevelConfig({
+    ...structuredClone(DEFAULT_GRADING_CONFIG),
+    ...configurations.Primary,
+  });
+  assert.equal(scoreValidationMessage([{ ca1: 20, ca2: 20, ca3: 0, exam: 60 }], config), null);
+  assert.match(
+    scoreValidationMessage([{ ca1: 21, ca2: 20, ca3: 0, exam: 59 }], config),
+    /CA1 maximum is 20/
+  );
+  assert.match(
+    scoreValidationMessage([{ ca1: 20, ca2: 20, ca3: 0, exam: 61 }], config),
+    /EXAM maximum is 60/
+  );
+});
+
+test('drafts may leave score fields blank while enabled scores still obey limits', () => {
+  const config = validateLevelConfig({
+    ...structuredClone(DEFAULT_GRADING_CONFIG),
+    ...configurations.JSS,
+  });
+  assert.equal(
+    scoreValidationMessage([{ ca1: 8, ca2: null, ca3: undefined, exam: null }], config, { allowNull: true }),
+    null
+  );
+  assert.match(
+    scoreValidationMessage([{ ca1: 11, ca2: null, ca3: null, exam: null }], config, { allowNull: true }),
+    /CA1 maximum is 10/
+  );
+});
+
+test('grading configurations must total exactly 100', () => {
+  assert.throws(() => validateLevelConfig({
+    ...structuredClone(DEFAULT_GRADING_CONFIG),
+    caCount: 2,
+    caMarks: [20, 20, 0],
+    examMarks: 70,
+  }), /must add up to 100/);
+});
