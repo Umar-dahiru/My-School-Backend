@@ -325,9 +325,24 @@ export async function seedDatabase(client) {
 
   // The demo scores count as approved, so report cards show them.
   await client.query(
-    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, reviewed_at)
-     select distinct class_id, subject_id, academic_year, term, 'approved', now()
-       from assessments`
+    `insert into assessment_sheets
+       (class_id, subject_id, academic_year, term, status, reviewed_at, grading_snapshot)
+     select distinct class_id, subject_id, academic_year, term, 'approved', now(), $1::jsonb
+       from assessments`,
+    [JSON.stringify({
+      version: 1,
+      caCount: 3,
+      caMarks: [10, 10, 10],
+      examMarks: 70,
+      grades: [
+        { min: 80, grade: 'A', remark: 'Excellent' },
+        { min: 70, grade: 'B', remark: 'Very Good' },
+        { min: 60, grade: 'C', remark: 'Good' },
+        { min: 50, grade: 'D', remark: 'Credit' },
+        { min: 40, grade: 'E', remark: 'Pass' },
+        { min: 0, grade: 'F', remark: 'Fail' },
+      ],
+    })]
   );
 
   await client.query(
