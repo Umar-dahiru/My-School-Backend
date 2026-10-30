@@ -17,20 +17,23 @@ async function loadGradeDistribution(teacherId = null) {
   const params = teacherId ? [teacherId] : [];
 
   const { rows } = await query(
-    `select a.total, count(*)::int as count
+    `select a.total, sh.grading_snapshot as "gradingSnapshot", count(*)::int as count
        from assessments a
        join settings s
          on s.academic_year = a.academic_year
         and s.current_term = a.term
+       left join assessment_sheets sh
+         on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+        and sh.academic_year = a.academic_year and sh.term = a.term
       ${teacherId ? 'where a.teacher_id = $1' : ''}
-      group by a.total`,
+      group by a.total, sh.grading_snapshot`,
     params
   );
 
   const counts = Object.fromEntries(GRADE_ORDER.map((grade) => [grade, 0]));
 
   rows.forEach((row) => {
-    const { grade } = gradeFor(row.total);
+    const { grade } = gradeFor(row.total, row.gradingSnapshot || null);
 
     counts[grade] = (counts[grade] || 0) + row.count;
   });
