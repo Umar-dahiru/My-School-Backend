@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_GRADING_CONFIG,
   DEFAULT_LEVEL_GRADING_CONFIGS,
+  defaultGradingConfigForLevel,
   LEVELS,
   scoreMaxima,
   scoreValidationMessage,
@@ -25,10 +26,7 @@ test('the four school levels use the school-approved 100-mark grading structures
     );
   }
   for (const level of LEVELS) {
-    const config = validateLevelConfig({
-      ...structuredClone(DEFAULT_GRADING_CONFIG),
-      ...configurations[level],
-    });
+    const config = validateLevelConfig(defaultGradingConfigForLevel(level));
     const maxima = scoreMaxima(config);
     assert.equal(Object.values(maxima).reduce((sum, value) => sum + value, 0), 100);
     assert.equal(scoreValidationMessage([{ ca1: maxima.ca1, ca2: maxima.ca2, ca3: maxima.ca3, exam: maxima.exam }], config), null);
@@ -43,7 +41,9 @@ test('the four school levels use the school-approved 100-mark grading structures
 test('disabled CA columns have a maximum of zero', () => {
   const config = validateLevelConfig({
     ...structuredClone(DEFAULT_GRADING_CONFIG),
-    ...configurations.Nursery,
+    caCount: 0,
+    caMarks: [0, 0, 0],
+    examMarks: 100,
   });
   assert.deepEqual(scoreMaxima(config), { ca1: 0, ca2: 0, ca3: 0, exam: 100 });
   assert.equal(scoreValidationMessage([{ ca1: 0, ca2: 0, ca3: 0, exam: 100 }], config), null);
@@ -58,14 +58,14 @@ test('Primary score limits are enforced independently for each component', () =>
     ...structuredClone(DEFAULT_GRADING_CONFIG),
     ...configurations.Primary,
   });
-  assert.equal(scoreValidationMessage([{ ca1: 20, ca2: 20, ca3: 0, exam: 60 }], config), null);
+  assert.equal(scoreValidationMessage([{ ca1: 15, ca2: 15, ca3: 15, exam: 55 }], config), null);
   assert.match(
-    scoreValidationMessage([{ ca1: 21, ca2: 20, ca3: 0, exam: 59 }], config),
-    /CA1 maximum is 20/
+    scoreValidationMessage([{ ca1: 16, ca2: 15, ca3: 15, exam: 54 }], config),
+    /CA1 maximum is 15/
   );
   assert.match(
-    scoreValidationMessage([{ ca1: 20, ca2: 20, ca3: 0, exam: 61 }], config),
-    /EXAM maximum is 60/
+    scoreValidationMessage([{ ca1: 15, ca2: 15, ca3: 15, exam: 56 }], config),
+    /EXAM maximum is 55/
   );
 });
 
