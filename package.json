@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "test": "node --test",
     "db:check": "node src/scripts/check.js",
     "migrate": "node src/scripts/migrate.js",
     "seed": "node src/scripts/seed.js",
