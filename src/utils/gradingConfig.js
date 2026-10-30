@@ -41,3 +41,42 @@ export function validateLevelConfig(input) {
   }
   return { version: 1, caCount: input.caCount, caMarks: input.caMarks, examMarks: input.examMarks, grades };
 }
+
+
+// Resolve the class level and its current configuration inside the caller's
+// transaction. The returned object is copied so later settings edits cannot
+// mutate an in-flight assessment sheet.
+export async function loadGradingConfigForClass(client, classId) {
+  const { rows: [classRow] } = await client.query(
+    'select level from classes where id = $1',
+    [classId]
+  );
+
+  if (!classRow) throw new Error('Class not found.');
+
+  const { rows: [saved] } = await client.query(
+    'select config from grading_level_settings where level = $1',
+    [classRow.level]
+  );
+
+  const config = validateLevelConfig(saved?.config || DEFAULT_GRADING_CONFIG);
+  return { level: classRow.level, config: structuredClone(config) };
+}
+
+// Existing records predate configurable grading. Their migration snapshot
+// intentionally remains the former live workflow: three CA columns at 10
+// marks each and an examination at 70 marks.
+export const LEGACY_GRADING_CONFIG = Object.freeze({
+  version: 1,
+  caCount: 3,
+  caMarks: [10, 10, 10],
+  examMarks: 70,
+  grades: [
+    { min: 80, grade: 'A', remark: 'Excellent' },
+    { min: 70, grade: 'B', remark: 'Very Good' },
+    { min: 60, grade: 'C', remark: 'Good' },
+    { min: 50, grade: 'D', remark: 'Credit' },
+    { min: 40, grade: 'E', remark: 'Pass' },
+    { min: 0, grade: 'F', remark: 'Fail' },
+  ],
+});
