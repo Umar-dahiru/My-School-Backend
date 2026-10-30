@@ -5,7 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
-import { DEFAULT_GRADING_CONFIG, LEGACY_GRADING_CONFIG, loadGradingConfigForClass, validateLevelConfig } from '../utils/gradingConfig.js';
+import { DEFAULT_GRADING_CONFIG, LEGACY_GRADING_CONFIG, loadGradingConfigForClass, scoreValidationMessage, validateLevelConfig } from '../utils/gradingConfig.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
 import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
@@ -59,20 +59,8 @@ function withGrade(row) {
 }
 
 function assertScoresWithinConfig(records, config) {
-  const maxima = {
-    ca1: config.caCount >= 1 ? config.caMarks[0] : 0,
-    ca2: config.caCount >= 2 ? config.caMarks[1] : 0,
-    ca3: config.caCount >= 3 ? config.caMarks[2] : 0,
-    exam: config.examMarks,
-  };
-  for (const record of records) {
-    for (const [field, maximum] of Object.entries(maxima)) {
-      const value = record[field];
-      if (!Number.isInteger(value) || value < 0 || value > maximum) {
-        throw httpError(400, `${field.toUpperCase()} maximum is ${maximum} for this assessment sheet.`);
-      }
-    }
-  }
+  const message = scoreValidationMessage(records, config || LEGACY_GRADING_CONFIG);
+  if (message) throw httpError(400, message);
 }
 
 
