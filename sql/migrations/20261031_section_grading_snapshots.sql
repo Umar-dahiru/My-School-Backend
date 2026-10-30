@@ -8,21 +8,24 @@ CREATE TABLE IF NOT EXISTS grading_level_settings (
 );
 
 INSERT INTO grading_level_settings (level, config)
-SELECT level, '{
-  "version": 1,
-  "caCount": 3,
-  "caMarks": [10, 10, 10],
-  "examMarks": 70,
-  "grades": [
-    {"min": 80, "grade": "A", "remark": "Excellent"},
-    {"min": 70, "grade": "B", "remark": "Very Good"},
-    {"min": 60, "grade": "C", "remark": "Good"},
-    {"min": 50, "grade": "D", "remark": "Credit"},
-    {"min": 40, "grade": "E", "remark": "Pass"},
-    {"min": 0, "grade": "F", "remark": "Fail"}
-  ]
-}'::jsonb
-FROM unnest(ARRAY['Nursery', 'Primary', 'JSS', 'SSS']::text[]) AS level
+SELECT level,
+       jsonb_build_object(
+         'version', 1,
+         'caCount', 3,
+         'caMarks', CASE WHEN level IN ('Nursery', 'Primary')
+                         THEN '[15, 15, 15]'::jsonb
+                         ELSE '[10, 10, 10]'::jsonb END,
+         'examMarks', CASE WHEN level IN ('Nursery', 'Primary') THEN 55 ELSE 70 END,
+         'grades', '[
+           {"min": 80, "grade": "A", "remark": "Excellent"},
+           {"min": 70, "grade": "B", "remark": "Very Good"},
+           {"min": 60, "grade": "C", "remark": "Good"},
+           {"min": 50, "grade": "D", "remark": "Credit"},
+           {"min": 40, "grade": "E", "remark": "Pass"},
+           {"min": 0, "grade": "F", "remark": "Fail"}
+         ]'::jsonb
+       )
+  FROM unnest(ARRAY['Nursery', 'Primary', 'JSS', 'SSS']::text[]) AS level
 ON CONFLICT (level) DO NOTHING;
 
 ALTER TABLE grading_level_settings ENABLE ROW LEVEL SECURITY;
