@@ -8,6 +8,7 @@ import { canTeach } from '../utils/access.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { loadSheetStatuses } from '../utils/insights.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
+import { LEGACY_GRADING_CONFIG, loadGradingConfigForClass } from '../utils/gradingConfig.js';
 import {
   SCORE_FIELDS,
   STATUS_LABELS,
@@ -41,19 +42,19 @@ const keyShape = {
 
 const fullRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(10),
-  ca2: scoreSchema(10),
-  ca3: scoreSchema(10),
-  exam: scoreSchema(70),
+  ca1: scoreSchema(100),
+  ca2: scoreSchema(100),
+  ca3: scoreSchema(100),
+  exam: scoreSchema(100),
 });
 
 // Drafts may have empty boxes.
 const draftRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(10).nullable().optional(),
-  ca2: scoreSchema(10).nullable().optional(),
-  ca3: scoreSchema(10).nullable().optional(),
-  exam: scoreSchema(70).nullable().optional(),
+  ca1: scoreSchema(100).nullable().optional(),
+  ca2: scoreSchema(100).nullable().optional(),
+  ca3: scoreSchema(100).nullable().optional(),
+  exam: scoreSchema(100).nullable().optional(),
 });
 
 const draftSchema = z.object({ ...keyShape, records: z.array(draftRecord).min(1).max(500) });
@@ -76,7 +77,7 @@ const correctSchema = z.object({
 // Helpers
 // ---------------------------------------------------------------
 const SHEET_BY_KEY = `
-  select id, status, review_note as "reviewNote"
+  select id, status, review_note as "reviewNote", grading_snapshot as "gradingSnapshot"
     from assessment_sheets
    where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`;
 
@@ -100,6 +101,26 @@ function lockedMessage(status) {
     : 'These scores are waiting for approval. Ask an administrator to return the sheet if you need to change them.';
 }
 
+function assertScoresWithinSnapshot(records, snapshot, { allowNull = false } = {}) {
+  const config = snapshot || LEGACY_GRADING_CONFIG;
+  const maxima = {
+    ca1: config.caCount >= 1 ? config.caMarks[0] : 0,
+    ca2: config.caCount >= 2 ? config.caMarks[1] : 0,
+    ca3: config.caCount >= 3 ? config.caMarks[2] : 0,
+    exam: config.examMarks,
+  };
+
+  for (const record of records) {
+    for (const [field, maximum] of Object.entries(maxima)) {
+      const value = record[field] ?? null;
+      if (value === null && allowNull) continue;
+      if (!Number.isInteger(value) || value < 0 || value > maximum) {
+        throw httpError(400, `${field.toUpperCase()} maximum is ${maximum} for this assessment sheet.`);
+      }
+    }
+  }
+}
+
 async function activeStudents(classId, subjectId, client = null) {
   const sql = `select s.id, s.full_name as name, s.admission_no as "admissionNo"
                  from students s
@@ -112,16 +133,19 @@ async function activeStudents(classId, subjectId, client = null) {
 
 // Creates the sheet if needed, and locks its row until the transaction ends.
 async function openSheet(client, input) {
+  const { config } = await loadGradingConfigForClass(client, input.classId);
   const { rows } = await client.query(
-    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status)
-     values ($1, $2, $3, $4, 'draft')
+    `insert into assessment_sheets
+       (class_id, subject_id, academic_year, term, status, grading_snapshot)
+     values ($1, $2, $3, $4, 'draft', $5::jsonb)
      on conflict (class_id, subject_id, academic_year, term)
      do update set updated_at = now()
-     returning id, status, review_note as "reviewNote"`,
-    keyParams(input)
+     returning id, status, review_note as "reviewNote",
+               grading_snapshot as "gradingSnapshot"`,
+    [...keyParams(input), JSON.stringify(config)]
   );
 
-  return rows[0];
+  return { ...rows[0], gradingSnapshot: rows[0].gradingSnapshot || LEGACY_GRADING_CONFIG };
 }
 
 async function describeSheet(input) {
@@ -165,6 +189,8 @@ router.put('/draft', async (req, res) => {
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, lockedMessage(sheet.status));
     }
+
+    assertScoresWithinSnapshot(input.records, sheet.gradingSnapshot, { allowNull: true });
 
     if (filled.length > 0) {
       await client.query(
@@ -256,6 +282,8 @@ router.post('/submit', async (req, res) => {
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, lockedMessage(sheet.status));
     }
+
+    assertScoresWithinSnapshot(input.records, sheet.gradingSnapshot);
 
     const reason = sheet.status === 'returned'
       ? `Resubmitted after it was returned${sheet.reviewNote ? `: ${sheet.reviewNote}` : ''}`
@@ -354,6 +382,8 @@ router.post('/correct', adminOnly, async (req, res) => {
   if (!sheet || isOpenForEntry(sheet.status)) {
     throw httpError(409, 'This sheet is still open. Correct it with normal score entry, then submit it.');
   }
+
+  assertScoresWithinSnapshot(input.records, sheet.gradingSnapshot);
 
   const { rows: allowedRows } = await query(
     `select id from students
