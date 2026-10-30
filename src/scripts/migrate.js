@@ -11,9 +11,21 @@ const migrationsPath = path.join(root, 'sql/migrations');
 
 
 try {
-  // Keep the existing idempotent base-schema setup.
-  await pool.query(readFileSync(schemaPath, 'utf8'));
-  console.log('Database tables are ready.');
+  // The legacy schema.sql contains historical ALTER/DROP statements. Run it
+  // only for a genuinely empty database; never replay it over a live school DB.
+  const existing = await pool.query(`
+    select to_regclass('public.users') as users,
+           to_regclass('public.students') as students,
+           to_regclass('public.assessments') as assessments
+  `);
+  const hasCoreSchema = Object.values(existing.rows[0]).some(Boolean);
+
+  if (!hasCoreSchema) {
+    await pool.query(readFileSync(schemaPath, 'utf8'));
+    console.log('Base database schema created.');
+  } else {
+    console.log('Existing database detected. Skipped legacy schema.sql to protect existing records.');
+  }
 
   const client = await pool.connect();
 
@@ -41,13 +53,9 @@ try {
       }
 
       await client.query('begin');
-
       try {
         await client.query(readFileSync(path.join(migrationsPath, name), 'utf8'));
-        await client.query(
-          'insert into schema_migrations (name) values ($1)',
-          [name]
-        );
+        await client.query('insert into schema_migrations (name) values ($1)', [name]);
         await client.query('commit');
         console.log(`Applied migration: ${name}`);
       } catch (error) {
@@ -60,7 +68,7 @@ try {
   }
 } catch (error) {
   console.error('Migration failed:', error.message);
-  console.error('Run "npm run db:check" to test your connection.');
+  console.error('No seed command was run.');
   process.exitCode = 1;
 } finally {
   await pool.end();
