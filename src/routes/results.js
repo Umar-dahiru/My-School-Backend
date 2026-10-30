@@ -83,7 +83,7 @@ const SHEET_BY_KEY = `
 const keyParams = (input) => [input.classId, input.subjectId, input.year, input.term];
 
 async function assertCanWork(user, input) {
-  if (!(await canTeach(user, input.classId, input.subjectId))) {
+  if (!(await canTeach(user, input.classId, input.subjectId, input.year))) {
     throw httpError(403, 'You can only work on the classes and subjects assigned to you.');
   }
 }
