@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_GRADING_CONFIG,
+  DEFAULT_LEVEL_GRADING_CONFIGS,
   LEVELS,
   scoreMaxima,
   scoreValidationMessage,
@@ -9,14 +10,20 @@ import {
 } from './gradingConfig.js';
 
 const configurations = {
-  Nursery: { caCount: 0, caMarks: [0, 0, 0], examMarks: 100 },
-  Primary: { caCount: 2, caMarks: [20, 20, 0], examMarks: 60 },
+  Nursery: { caCount: 3, caMarks: [15, 15, 15], examMarks: 55 },
+  Primary: { caCount: 3, caMarks: [15, 15, 15], examMarks: 55 },
   JSS: { caCount: 3, caMarks: [10, 10, 10], examMarks: 70 },
-  SSS: { caCount: 1, caMarks: [30, 0, 0], examMarks: 70 },
+  SSS: { caCount: 3, caMarks: [10, 10, 10], examMarks: 70 },
 };
 
-test('all four education levels accept independent 100-mark configurations', () => {
+test('the four school levels use the school-approved 100-mark grading structures', () => {
   assert.deepEqual(Object.keys(configurations), LEVELS);
+  for (const level of LEVELS) {
+    assert.deepEqual(
+      { caCount: DEFAULT_LEVEL_GRADING_CONFIGS[level].caCount, caMarks: DEFAULT_LEVEL_GRADING_CONFIGS[level].caMarks, examMarks: DEFAULT_LEVEL_GRADING_CONFIGS[level].examMarks },
+      configurations[level]
+    );
+  }
   for (const level of LEVELS) {
     const config = validateLevelConfig({
       ...structuredClone(DEFAULT_GRADING_CONFIG),
@@ -46,7 +53,7 @@ test('disabled CA columns have a maximum of zero', () => {
   );
 });
 
-test('custom score limits are enforced independently for each component', () => {
+test('Primary score limits are enforced independently for each component', () => {
   const config = validateLevelConfig({
     ...structuredClone(DEFAULT_GRADING_CONFIG),
     ...configurations.Primary,
