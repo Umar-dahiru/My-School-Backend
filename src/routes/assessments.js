@@ -5,6 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
+import { DEFAULT_GRADING_CONFIG, LEGACY_GRADING_CONFIG, loadGradingConfigForClass, validateLevelConfig } from '../utils/gradingConfig.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
 import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
@@ -35,10 +36,10 @@ const bulkSchema = z.object({
     .array(
       z.object({
         studentId: z.string().uuid(),
-        ca1: scoreSchema(10),
-        ca2: scoreSchema(10),
-        ca3: scoreSchema(10),
-        exam: scoreSchema(70),
+        ca1: scoreSchema(100),
+        ca2: scoreSchema(100),
+        ca3: scoreSchema(100),
+        exam: scoreSchema(100),
       })
     )
     .min(1)
@@ -54,7 +55,24 @@ const sheetSchema = z.object({
 
 
 function withGrade(row) {
-  return { ...row, ...gradeFor(row.total) };
+  return { ...row, ...gradeFor(row.total, row.gradingSnapshot || null) };
+}
+
+function assertScoresWithinConfig(records, config) {
+  const maxima = {
+    ca1: config.caCount >= 1 ? config.caMarks[0] : 0,
+    ca2: config.caCount >= 2 ? config.caMarks[1] : 0,
+    ca3: config.caCount >= 3 ? config.caMarks[2] : 0,
+    exam: config.examMarks,
+  };
+  for (const record of records) {
+    for (const [field, maximum] of Object.entries(maxima)) {
+      const value = record[field];
+      if (!Number.isInteger(value) || value < 0 || value > maximum) {
+        throw httpError(400, `${field.toUpperCase()} maximum is ${maximum} for this assessment sheet.`);
+      }
+    }
+  }
 }
 
 
@@ -119,7 +137,8 @@ router.get('/', async (req, res) => {
             a.term,
             a.ca1, a.ca2, a.ca3, a.exam, a.total,
             a.updated_at                       as "updatedAt",
-            sh.status                          as "sheetStatus"
+            sh.status                          as "sheetStatus",
+            sh.grading_snapshot                as "gradingSnapshot"
        ${fromClause}
       order by a.updated_at desc
       limit ${limit} offset ${offset}`,
@@ -142,11 +161,19 @@ router.get('/sheet', async (req, res) => {
 
   const sheet = await queryOne(
     `select id, status, review_note as "reviewNote",
+            grading_snapshot as "gradingSnapshot",
             submitted_at as "submittedAt", reviewed_at as "reviewedAt"
        from assessment_sheets
       where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
     [classId, subjectId, year, term]
   );
+
+  const classInfo = await queryOne('select level from classes where id = $1', [classId]);
+  const savedConfig = classInfo
+    ? await queryOne('select config from grading_level_settings where level = $1', [classInfo.level])
+    : null;
+  const gradingConfig = sheet?.gradingSnapshot
+    || (savedConfig?.config ? validateLevelConfig(savedConfig.config) : DEFAULT_GRADING_CONFIG);
 
   // A draft (when there is one) replaces the saved scores on screen.
   const { rows } = await query(
@@ -178,7 +205,7 @@ router.get('/sheet', async (req, res) => {
     const complete = SCORE_FIELDS.every((field) => Number.isInteger(row[field]));
 
     return complete
-      ? withGrade({ ...row, total: SCORE_FIELDS.reduce((sum, field) => sum + row[field], 0) })
+      ? { ...withGrade({ ...row, total: SCORE_FIELDS.reduce((sum, field) => sum + row[field], 0), gradingSnapshot: gradingConfig }), gradingSnapshot: gradingConfig }
       : { ...row, total: null };
   });
 
@@ -192,6 +219,7 @@ router.get('/sheet', async (req, res) => {
       submittedAt: sheet?.submittedAt || null,
       reviewedAt: sheet?.reviewedAt || null,
       canEdit: isOpenForEntry(status),
+      gradingConfig,
     },
   });
 });
@@ -250,18 +278,22 @@ router.put('/bulk', async (req, res) => {
   const result = await transaction(async (client) => {
     // Submitted and approved sheets are locked. (The score page now uses Save draft / Submit;
     // this older route stays for compatibility and follows the same locks.)
+    const { config } = await loadGradingConfigForClass(client, input.classId);
     const { rows: [sheet] } = await client.query(
-      `insert into assessment_sheets (class_id, subject_id, academic_year, term, status)
-       values ($1, $2, $3, $4, 'draft')
+      `insert into assessment_sheets
+         (class_id, subject_id, academic_year, term, status, grading_snapshot)
+       values ($1, $2, $3, $4, 'draft', $5::jsonb)
        on conflict (class_id, subject_id, academic_year, term)
        do update set updated_at = now()
-       returning status`,
-      [input.classId, input.subjectId, input.year, input.term]
+       returning status, grading_snapshot as "gradingSnapshot"`,
+      [input.classId, input.subjectId, input.year, input.term, JSON.stringify(config)]
     );
 
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, 'These scores are submitted or approved and locked. Ask an administrator to return the sheet or record a correction.');
     }
+
+    assertScoresWithinConfig(input.records, sheet.gradingSnapshot || LEGACY_GRADING_CONFIG);
 
     const { created, updated } = await saveOfficialScores(client, {
       ...input,
