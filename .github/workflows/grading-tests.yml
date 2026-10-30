@@ -1,0 +1,33 @@
+name: Backend grading tests
+
+on:
+  push:
+    branches: [main, feature/section-grading-integration]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check changed backend JavaScript syntax
+        run: |
+          node --check src/routes/assessments.js
+          node --check src/routes/dashboard.js
+          node --check src/routes/reportSettings.js
+          node --check src/routes/reports.js
+          node --check src/routes/results.js
+          node --check src/routes/schoolReport.js
+          node --check src/scripts/migrate.js
+          node --check src/scripts/seed.js
+          node --check src/utils/grading.js
+          node --check src/utils/gradingConfig.js
+          node --check src/utils/gradingConfig.test.js
+          node --check src/utils/reportPdf.js
