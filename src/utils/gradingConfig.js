@@ -80,3 +80,27 @@ export const LEGACY_GRADING_CONFIG = Object.freeze({
     { min: 0, grade: 'F', remark: 'Fail' },
   ],
 });
+
+
+export function scoreMaxima(config) {
+  return {
+    ca1: config.caCount >= 1 ? config.caMarks[0] : 0,
+    ca2: config.caCount >= 2 ? config.caMarks[1] : 0,
+    ca3: config.caCount >= 3 ? config.caMarks[2] : 0,
+    exam: config.examMarks,
+  };
+}
+
+export function scoreValidationMessage(records, config, { allowNull = false } = {}) {
+  const maxima = scoreMaxima(config);
+  for (const record of records) {
+    for (const [field, maximum] of Object.entries(maxima)) {
+      const value = record[field] ?? null;
+      if (value === null && allowNull) continue;
+      if (!Number.isInteger(value) || value < 0 || value > maximum) {
+        return `${field.toUpperCase()} maximum is ${maximum} for this assessment sheet.`;
+      }
+    }
+  }
+  return null;
+}
