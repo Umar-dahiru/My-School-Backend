@@ -16,7 +16,8 @@ try {
   const existing = await pool.query(`
     select to_regclass('public.users') as users,
            to_regclass('public.students') as students,
-           to_regclass('public.assessments') as assessments
+           to_regclass('public.assessments') as assessments,
+           to_regclass('public.assessment_sheets') as assessment_sheets
   `);
   const coreTables = Object.values(existing.rows[0]);
   const hasCoreSchema = coreTables.some(Boolean);
