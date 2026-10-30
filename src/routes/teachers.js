@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { query, queryOne } from '../db.js';
-import { config } from '../config.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -115,7 +114,7 @@ router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
 
   const teacher = teacherSchema.parse(profile);
-  const plainPassword = passwordSchema.default(config.defaultTeacherPassword).parse(password || undefined);
+  const plainPassword = passwordSchema.parse(password);
   const passwordHash = await bcrypt.hash(plainPassword, 10);
 
   const created = await queryOne(
