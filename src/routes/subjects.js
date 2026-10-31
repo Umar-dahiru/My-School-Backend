@@ -92,26 +92,42 @@ router.put('/:id', adminOnly, async (req, res) => {
 
 
 router.delete('/:id', adminOnly, async (req, res) => {
-  const scores = await queryOne(
-    'select count(*)::int as total from assessments where subject_id = $1',
-    [req.params.id]
-  );
-
-  if (scores.total > 0) {
-    throw httpError(
-      409,
-      `This subject has ${scores.total} assessment record(s) and cannot be deleted. Mark it inactive instead.`
+  const removed = await transaction(async (client) => {
+    const result = await client.query(
+      'select id, name from subjects where id = $1 for update',
+      [req.params.id]
     );
-  }
+    const subject = result.rows[0];
 
-  const removed = await queryOne('delete from subjects where id = $1 returning name', [req.params.id]);
+    if (!subject) {
+      throw httpError(404, 'Subject not found.');
+    }
 
-  if (!removed) {
-    throw httpError(404, 'Subject not found.');
-  }
+    const linked = await client.query(
+      `select
+         exists(select 1 from assessments where subject_id = $1) as has_assessments,
+         exists(select 1 from assessment_sheets where subject_id = $1) as has_sheets,
+         exists(select 1 from class_subjects where subject_id = $1) as has_class_links,
+         exists(select 1 from teacher_assignments where subject_id = $1) as has_assignments,
+         exists(select 1 from students where elective_subject_id = $1) as has_elective_students,
+         exists(select 1 from exam_papers where subject_id = $1) as has_exam_papers,
+         exists(select 1 from attendance_requests where subject_id = $1) as has_attendance_requests,
+         exists(select 1 from result_corrections where subject_id = $1) as has_corrections`,
+      [subject.id]
+    );
+
+    if (Object.values(linked.rows[0]).some(Boolean)) {
+      throw httpError(
+        409,
+        'This subject is linked to classes, students, teachers, exams or academic records. Mark it inactive instead of deleting it.'
+      );
+    }
+
+    await client.query('delete from subjects where id = $1', [subject.id]);
+    return subject;
+  });
 
   await logActivity(req.user, 'Subject deleted', removed.name);
-
   res.json({ ok: true });
 });
 
