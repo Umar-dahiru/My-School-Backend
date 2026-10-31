@@ -147,9 +147,10 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
         where a.student_id = any($1)
           and a.academic_year = $2
           and a.term = $3
+          and a.class_id = $5
           and not ${approvedSql('a', '$4')}
         order by sub.name`,
-      [students.map((student) => student.id), year, term, true]
+      [students.map((student) => student.id), year, term, true, classId]
     );
 
     pendingSubjects = rows.map((row) => row.name);
@@ -184,7 +185,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       subjectsCount: enrolled.size,
       total,
       average: average == null ? null : Math.round(average * 100) / 100,
-      ...(average == null ? {} : gradeFor(average)),
+      ...(average == null ? {} : gradeForConfig(average, records[0]?.gradingConfig || fallbackGradingConfig)),
       missing,
       // Comments remain blank until an authorised staff member enters an actual comment.
       teacherComment: '',
