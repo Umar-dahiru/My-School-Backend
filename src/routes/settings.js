@@ -53,7 +53,7 @@ const settingsSchema = z.object({
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
 
   // undefined = keep, "" or null = clear the date
-  nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
+  nextTermBegins: z.union([z.iso.date({ error: 'Use a valid date' }), z.literal(''), z.null()]).optional(),
 });
 
 
