@@ -84,6 +84,13 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 
 | OPS-004 | Medium | Database migrations | `npm run migrate` executes only `sql/schema.sql`; it does not discover or apply files under `sql/migrations/`. There is no migration-version table, so incremental SQL files can be missed unless manually applied. | `src/scripts/migrate.js`, `sql/migrations/*`, `package.json` | Open |
 
+## Spreadsheet parser security
+
+
+| SEC-003 | High | Spreadsheet import | Frontend loads SheetJS `xlsx` 0.18.5 from cdnjs on student, attendance and assessment pages, and all three parse user-selected workbooks. This version is affected by prototype-pollution CVE-2023-30533 and ReDoS CVE-2024-22363. The official SheetJS CDN currently documents 0.20.3 as the current browser build. | `pages/students.html`, `pages/attendance.html`, `pages/assessments.html`, `js/students.js`, `js/attendance.js`, `js/assessments.js` | Fix by using official 0.20.3 build; validate import flows |
+
+References: [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9), [SheetJS official browser installation](https://docs.sheetjs.com/docs/getting-started/installation/standalone/).
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
