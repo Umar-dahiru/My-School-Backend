@@ -173,12 +173,13 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
         ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
       }));
 
-    const total = records.reduce((sum, record) => sum + record.total, 0);
-    const average = records.length > 0 ? total / records.length : null;
-
+    const recordedTotal = records.reduce((sum, record) => sum + record.total, 0);
     const missing = [...enrolled.entries()]
       .filter(([subjectId]) => !records.some((record) => record.subjectId === subjectId))
       .map(([, subjectName]) => subjectName);
+    const complete = enrolled.size > 0 && missing.length === 0 && records.length === enrolled.size;
+    const total = complete ? recordedTotal : null;
+    const average = complete ? recordedTotal / enrolled.size : null;
 
     return {
       student,
