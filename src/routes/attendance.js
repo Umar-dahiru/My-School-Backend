@@ -86,7 +86,7 @@ async function lockState(user, classId, date) {
 
 const requestSchema = z.object({
   classId: z.string().uuid(),
-  date: z.string().date(),
+  date: z.iso.date(),
   reason: z.string().trim().min(5, 'Explain why this date needs to be changed (at least 5 characters).').max(500),
 });
 
@@ -99,12 +99,12 @@ const decisionSchema = z.object({
 
 const sheetSchema = z.object({
   classId: z.string().uuid(),
-  date: z.string().date(),
+  date: z.iso.date(),
 });
 
 const bulkSchema = z.object({
   classId: z.string().uuid(),
-  date: z.string().date(),
+  date: z.iso.date(),
   records: z
     .array(z.object({ studentId: z.string().uuid(), status: z.enum(STATUSES) }))
     .min(1, 'Mark at least one student')
@@ -113,8 +113,8 @@ const bulkSchema = z.object({
 
 const summarySchema = z.object({
   classId: z.string().uuid(),
-  from: z.string().date(),
-  to: z.string().date(),
+  from: z.iso.date(),
+  to: z.iso.date(),
 });
 
 
