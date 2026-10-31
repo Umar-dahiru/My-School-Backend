@@ -21,7 +21,7 @@ export const DEFAULT_HEADER = {
  * header settings, term dates, next term's fees for this level, the principal's
  * signature for this level, and each student's attendance for the term.
  */
-export async function loadReportExtras({ level, year, term, studentIds }) {
+export async function loadReportExtras({ level, year, term, classId, studentIds }) {
   const levelKey = canonicalLevel(level);
 
   const header = (await queryOne(
