@@ -104,15 +104,23 @@ function drawCard(doc, school, report, card) {
     const positionText = card.position
       ? `${ordinal(card.position)} of ${card.of}`
       : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
+    const recommendationLabels = {
+      promote: 'Recommend promotion',
+      review: 'Needs review',
+      repeat: 'Recommend repeat',
+      no_data: 'Insufficient results',
+    };
     const fields = [
       ['Student Name', student.name], ['Admission No.', student.admissionNo], ['Gender', student.gender],
       ['Date of Birth', student.dateOfBirth || '-'], ['Age', student.age == null ? '-' : `${student.age} years`],
       ['Class / Section', report.class?.name], ['Education Level', report.class?.level],
       ['Parent / Guardian', student.parentName || '-'], ['Class Teacher', card.classTeacherName || report.class?.classTeacherName || '-'],
       ['Class Position', positionText],
+      ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
+      ['Admin Decision', card.promotionDecision || 'Not recorded'],
     ];
-    const cols = 5; const cw = width / cols; const rh = 29;
-    ensure(doc, state, rh * 2 + 7);
+    const cols = 4; const cw = width / cols; const rh = 25;
+    ensure(doc, state, rh * 3 + 7);
     fields.forEach(([label, value], i) => {
       const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
       if ((row + col) % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, yy, cw, rh).fill().restore(); }
@@ -120,7 +128,7 @@ function drawCard(doc, school, report, card) {
       txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 8.6, bold: true, color: DARK, pad: 5 });
       if (col > 0) doc.moveTo(xx, yy + 3).lineTo(xx, yy + rh - 3).lineWidth(.4).strokeColor(LINE).stroke();
     });
-    setY(y() + rh * 2 + 8);
+    setY(y() + rh * 3 + 8);
   }
 
   // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
