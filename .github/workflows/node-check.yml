@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   syntax:
     runs-on: ubuntu-latest
@@ -14,7 +17,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
+      - name: Refresh lockfile and apply compatible security updates
+        if: github.event_name == 'push'
+        run: |
+          npm install --package-lock-only
+          npm audit fix --audit-level=high
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "security: update vulnerable dependency versions"
+            git push
+          fi
+      - name: Install locked dependencies
         run: npm ci
       - name: Check all backend JavaScript files
         run: |
