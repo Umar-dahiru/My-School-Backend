@@ -5,6 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
+import { getLevelGradingConfig, gradeForConfig, validateScoreRecord } from '../utils/gradingConfig.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
 import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
@@ -18,12 +19,12 @@ const router = Router();
 // ---------------------------------------------------------------
 const termSchema = z.enum(['First Term', 'Second Term', 'Third Term']);
 
-function scoreSchema(max) {
+function scoreSchema() {
   return z
     .number({ invalid_type_error: 'Must be a number' })
     .int('Whole numbers only')
     .min(0)
-    .max(max, `Maximum is ${max}`);
+    .max(100, 'Maximum is 100');
 }
 
 const bulkSchema = z.object({
@@ -35,10 +36,10 @@ const bulkSchema = z.object({
     .array(
       z.object({
         studentId: z.string().uuid(),
-        ca1: scoreSchema(10),
-        ca2: scoreSchema(10),
-        ca3: scoreSchema(10),
-        exam: scoreSchema(70),
+        ca1: scoreSchema(),
+        ca2: scoreSchema(),
+        ca3: scoreSchema(),
+        exam: scoreSchema(),
       })
     )
     .min(1)
@@ -53,8 +54,8 @@ const sheetSchema = z.object({
 });
 
 
-function withGrade(row) {
-  return { ...row, ...gradeFor(row.total) };
+function withGrade(row, config = null) {
+  return { ...row, ...(config ? gradeForConfig(row.total, config) : gradeFor(row.total)) };
 }
 
 
@@ -141,12 +142,15 @@ router.get('/sheet', async (req, res) => {
   }
 
   const sheet = await queryOne(
-    `select id, status, review_note as "reviewNote",
+    `select id, status, review_note as "reviewNote", grading_config as "gradingConfig",
             submitted_at as "submittedAt", reviewed_at as "reviewedAt"
        from assessment_sheets
       where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
     [classId, subjectId, year, term]
   );
+
+  const classRow = await queryOne('select level from classes where id = $1', [classId]);
+  const gradingConfig = sheet?.gradingConfig || await getLevelGradingConfig(classRow?.level);
 
   // A draft (when there is one) replaces the saved scores on screen.
   const { rows } = await query(
@@ -178,7 +182,7 @@ router.get('/sheet', async (req, res) => {
     const complete = SCORE_FIELDS.every((field) => Number.isInteger(row[field]));
 
     return complete
-      ? withGrade({ ...row, total: SCORE_FIELDS.reduce((sum, field) => sum + row[field], 0) })
+      ? withGrade({ ...row, total: SCORE_FIELDS.reduce((sum, field) => sum + row[field], 0) }, gradingConfig)
       : { ...row, total: null };
   });
 
@@ -192,6 +196,7 @@ router.get('/sheet', async (req, res) => {
       submittedAt: sheet?.submittedAt || null,
       reviewedAt: sheet?.reviewedAt || null,
       canEdit: isOpenForEntry(status),
+      gradingConfig,
     },
   });
 });
