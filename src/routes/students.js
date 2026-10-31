@@ -291,18 +291,34 @@ router.put('/:id', adminOnly, async (req, res) => {
 });
 
 
-// Deleting a student also deletes their assessments (ON DELETE CASCADE).
+// Keep academic history intact: students with linked records must be withdrawn/inactivated, not hard-deleted.
 router.delete('/:id', adminOnly, async (req, res) => {
-  const removed = await queryOne(
-    'delete from students where id = $1 returning full_name',
-    [req.params.id]
-  );
+  const student = await queryOne('select id, full_name from students where id = $1', [req.params.id]);
 
-  if (!removed) {
+  if (!student) {
     throw httpError(404, 'Student not found.');
   }
 
-  await logActivity(req.user, 'Student deleted', removed.full_name);
+  const history = await queryOne(
+    `select
+       exists(select 1 from assessments where student_id = $1) as has_assessments,
+       exists(select 1 from assessment_drafts where student_id = $1) as has_drafts,
+       exists(select 1 from attendance where student_id = $1) as has_attendance,
+       exists(select 1 from student_class_history where student_id = $1) as has_class_history,
+       exists(select 1 from result_corrections where student_id = $1) as has_corrections,
+       exists(select 1 from student_report_evaluations where student_id = $1) as has_report_evaluations`,
+    [student.id]
+  );
+
+  if (Object.values(history).some(Boolean)) {
+    throw httpError(
+      409,
+      'This student has academic or attendance history and cannot be permanently deleted. Change the student status to Withdrawn or Inactive instead.'
+    );
+  }
+
+  await query('delete from students where id = $1', [student.id]);
+  await logActivity(req.user, 'Student deleted', student.full_name);
 
   res.json({ ok: true });
 });
