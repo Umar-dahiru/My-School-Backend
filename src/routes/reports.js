@@ -221,6 +221,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       level: classRow.level,
       year,
       term,
+      classId: classRow.id,
       studentIds: students.map((student) => student.id),
     });
 
