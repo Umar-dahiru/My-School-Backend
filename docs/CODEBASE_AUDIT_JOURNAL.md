@@ -79,6 +79,11 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 
 | AUTH-004 | High | Academic-year access control | Teacher assignment rows store `academic_year`, but `canTeach`, `canViewClass`, `canTakeAttendance`, class/student lists and `/assignments/mine` filter only by `status='active'`. A teacher's old active assignment can continue granting access to current class data in later sessions. | `src/utils/access.js`, `src/routes/classes.js`, `src/routes/students.js`, `src/routes/assignments.js`, `src/routes/attendance.js`, assessment/report routes | Needs year-scoped access policy |
 
+## Database migration management
+
+
+| OPS-004 | Medium | Database migrations | `npm run migrate` executes only `sql/schema.sql`; it does not discover or apply files under `sql/migrations/`. There is no migration-version table, so incremental SQL files can be missed unless manually applied. | `src/scripts/migrate.js`, `sql/migrations/*`, `package.json` | Open |
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
