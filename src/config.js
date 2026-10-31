@@ -53,7 +53,7 @@ export const config = {
     .map((origin) => origin.trim()),
 
   defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
-  allowDemoReset: ! (process.env.NODE_ENV === 'production') && process.env.ALLOW_DEMO_RESET === 'true',
+  allowDemoReset: process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEMO_RESET === 'true',
 
   // The public address of this API (for example https://my-school.onrender.com). Optional.
   // It lets the school logo appear in emails sent through Brevo.
