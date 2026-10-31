@@ -15,7 +15,7 @@ router.use(adminOnly);
 
 const optionalDate = z.preprocess(
   (value) => (value === '' ? null : value),
-  z.string().date().nullable().optional()
+  z.iso.date().nullable().optional()
 );
 
 const teacherSchema = z.object({
