@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import { gradeKey } from './grading.js';
+import { gradeKeyForConfig } from './gradingConfig.js';
 
 // Clean, borderless A4 report card. Section visibility is controlled per level
 // by report_level_layouts and passed in through report.extras.layout.
@@ -14,7 +14,7 @@ const WHITE = '#ffffff';
 const PAGE = { top: 24, bottom: 24, left: 24, right: 24 };
 const GAP = 8;
 const FALLBACK_HEADER = { title: 'STUDENT REPORT CARD', motto: '', phone: '', email: '', showLogo: true };
-const MAX_MARKS = { ca1: 10, ca2: 10, ca3: 10, exam: 70, total: 100 };
+
 
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd']; const v = n % 100;
@@ -60,6 +60,15 @@ function drawCard(doc, school, report, card) {
   const period = extras.period || {};
   const fee = extras.fee || {};
   const signature = extras.signature || { name: school.principal || 'The Principal', image: '' };
+  const gradingConfig = report.gradingConfig || {
+    caCount: 3, caMarks: [10, 10, 10], examMarks: 70,
+    grades: [
+      { min: 80, grade: 'A', remark: 'Excellent' }, { min: 70, grade: 'B', remark: 'Very Good' },
+      { min: 60, grade: 'C', remark: 'Good' }, { min: 50, grade: 'D', remark: 'Credit' },
+      { min: 40, grade: 'E', remark: 'Pass' }, { min: 0, grade: 'F', remark: 'Fail' },
+    ],
+  };
+  const passMark = gradingConfig.grades.find((grade) => grade.grade === 'E')?.min ?? 40;
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, parentInfo: true,
@@ -92,11 +101,17 @@ function drawCard(doc, school, report, card) {
   // Student particulars in a lightly shaded, open grid.
   if (layout.studentInfo) {
     const student = card.student || {};
+    const positionText = card.position
+      ? `${ordinal(card.position)} of ${card.of}`
+      : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
     const fields = [
-      ['Student Name', student.name], ['Class', report.class?.name], ['Gender', student.gender], ['Admission No.', student.admissionNo],
-      ['Date of Birth', student.dateOfBirth || student.dob || '-'], ['Age', student.age || '-'], ['Position', card.position ? `${ordinal(card.position)} of ${card.of}` : 'Not available'], ['Term', report.term],
+      ['Student Name', student.name], ['Admission No.', student.admissionNo], ['Gender', student.gender],
+      ['Date of Birth', student.dateOfBirth || '-'], ['Age', student.age == null ? '-' : `${student.age} years`],
+      ['Class / Section', report.class?.name], ['Education Level', report.class?.level],
+      ['Parent / Guardian', student.parentName || '-'], ['Class Teacher', card.classTeacherName || report.class?.classTeacherName || '-'],
+      ['Class Position', positionText],
     ];
-    const cols = 4; const cw = width / cols; const rh = 27;
+    const cols = 5; const cw = width / cols; const rh = 29;
     ensure(doc, state, rh * 2 + 7);
     fields.forEach(([label, value], i) => {
       const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
@@ -127,7 +142,13 @@ function drawCard(doc, school, report, card) {
       setY(y() + 25);
     };
     const drawMaximumRow = () => {
-      const maximums = ['Maximum marks', '', 100, 10, 10, 10, 70, 100, '', ''];
+      const maximums = [
+        'Maximum marks', '', 100,
+        gradingConfig.caCount >= 1 ? gradingConfig.caMarks[0] : '—',
+        gradingConfig.caCount >= 2 ? gradingConfig.caMarks[1] : '—',
+        gradingConfig.caCount >= 3 ? gradingConfig.caMarks[2] : '—',
+        gradingConfig.examMarks, 100, '', '',
+      ];
       let xx = left;
       maximums.forEach((value, i) => {
         doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
@@ -143,7 +164,13 @@ function drawCard(doc, school, report, card) {
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
       if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
-      const values = [index + 1, r.subject, 100, r.ca1, r.ca2, r.ca3, r.exam, r.total, r.grade, r.remark];
+      const values = [
+        index + 1, r.subject, 100,
+        gradingConfig.caCount >= 1 ? r.ca1 : '—',
+        gradingConfig.caCount >= 2 ? r.ca2 : '—',
+        gradingConfig.caCount >= 3 ? r.ca3 : '—',
+        r.exam, r.total, r.grade, r.remark,
+      ];
       let xx = left;
       values.forEach((v, i) => {
         if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
@@ -159,19 +186,22 @@ function drawCard(doc, school, report, card) {
   // Summary panels adapt to the selected sections; no blank columns are left behind.
   const panels = [];
   if (layout.subjectSummary) panels.push({ title: 'Subject Performance Summary', rows: [
-    ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => Number(r.total) >= 40).length],
-    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < 40).length], ['Overall total', `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
+    ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => Number(r.total) >= passMark).length],
+    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < passMark).length], ['Overall total', `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
     ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
-    ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : 'Not available'],
+    ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked'],
   ] });
   if (layout.attendanceSummary) {
     const a = card.attendance;
     panels.push({ title: 'Attendance Summary', rows: [
-      ['Days school opened', a ? a.opened : '-'], ['Days present', a ? a.present : '-'], ['Days absent', a ? a.absent : '-'],
-      ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
+      ['Days school opened', a ? a.opened : '-'], ['Days present', a ? a.present : '-'], ['Days late', a ? a.late : '-'],
+      ['Days absent', a ? a.absent : '-'], ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
     ] });
   }
-  if (layout.gradeKey) panels.push({ title: 'Key to Grades', rows: gradeKey().map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]) });
+  if (layout.gradeKey) panels.push({
+    title: 'Key to Grades',
+    rows: gradeKeyForConfig(gradingConfig).map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]),
+  });
   if (panels.length) {
     const gap = 6; const panelW = (width - gap * (panels.length - 1)) / panels.length;
     const maxRows = Math.max(...panels.map(p => p.rows.length)); const headH = 20; const rowH = Math.max(13, Math.min(18, 83 / maxRows));
