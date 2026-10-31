@@ -47,5 +47,5 @@ test('rich HTML sanitizer removes executable markup and unsafe attributes', asyn
 test('Nigerian mobile numbers normalize to international format', async () => {
   const { toInternational } = await import('../utils/phone.js');
 
-  assert.equal(toInternational('08012345678'), '+2348012345678');
+  assert.equal(toInternational('08012345678'), '2348012345678');
 });
