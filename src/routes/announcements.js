@@ -51,7 +51,7 @@ const createSchema = z
     level: z.enum(LEVELS).nullable().optional(),
     classId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().default(false),
-    expiresAt: z.preprocess((value) => (value === '' ? null : value), z.string().date().nullable().optional()),
+    expiresAt: z.preprocess((value) => (value === '' ? null : value), z.iso.date().nullable().optional()),
     sendEmail: z.boolean().default(false), // older pages: same as channels.email
 
     // How it is sent. Staff get it in the app and (optionally) by email.
