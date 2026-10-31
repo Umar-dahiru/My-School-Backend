@@ -210,6 +210,28 @@ function drawCard(doc, school, report, card) {
     title: 'Key to Grades',
     rows: gradeKeyForConfig(gradingConfig).map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]),
   });
+  const ratingText = (value) => ({ 5: 'Excellent', 4: 'Very Good', 3: 'Good', 2: 'Fair', 1: 'Needs Improvement' })[Number(value)] || '-';
+  const evaluationPanels = [];
+  if (layout.affectiveAssessment) evaluationPanels.push({ title: 'Affective Development', rows: [
+    ['Punctuality', card.affective?.punctuality], ['Neatness', card.affective?.neatness], ['Honesty', card.affective?.honesty],
+    ['Cooperation', card.affective?.cooperation], ['Attentiveness', card.affective?.attentiveness], ['Obedience', card.affective?.obedience],
+  ].map(([label, value]) => [label, ratingText(value)]) });
+  if (layout.psychomotorAssessment) evaluationPanels.push({ title: 'Psychomotor Skills', rows: [
+    ['Handwriting', card.psychomotor?.handwriting], ['Drawing', card.psychomotor?.drawing], ['Sports', card.psychomotor?.sports],
+    ['Practical skills', card.psychomotor?.practicalSkills], ['Creativity', card.psychomotor?.creativity], ['Coordination', card.psychomotor?.coordination],
+  ].map(([label, value]) => [label, ratingText(value)]) });
+  if (evaluationPanels.length) {
+    const gap = 8; const panelW = (width - gap * (evaluationPanels.length - 1)) / evaluationPanels.length;
+    const headH = 20; const rowH = 15; const count = Math.max(...evaluationPanels.map((panel) => panel.rows.length));
+    ensure(doc, state, headH + count * rowH + 8);
+    evaluationPanels.forEach((panel, index) => {
+      const x = left + index * (panelW + gap);
+      panelTitle(doc, panel.title, x, y(), panelW, headH);
+      panel.rows.forEach(([label, value], rowIndex) => softRow(doc, x, y() + headH + rowIndex * rowH, panelW, rowH, label, value, panelW * .55, { size: 7.5 }));
+    });
+    setY(y() + headH + count * rowH + 8);
+  }
+
   if (panels.length) {
     const gap = 6; const panelW = (width - gap * (panels.length - 1)) / panels.length;
     const maxRows = Math.max(...panels.map(p => p.rows.length)); const headH = 20; const rowH = Math.max(13, Math.min(18, 83 / maxRows));
