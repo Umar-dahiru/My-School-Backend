@@ -197,24 +197,43 @@ router.get('/:id/subjects', async (req, res) => {
 
 
 router.delete('/:id', adminOnly, async (req, res) => {
-  const students = await queryOne(
-    'select count(*)::int as total from students where class_id = $1',
-    [req.params.id]
-  );
+  const removed = await transaction(async (client) => {
+    const result = await client.query(
+      'select id, name from classes where id = $1 for update',
+      [req.params.id]
+    );
+    const schoolClass = result.rows[0];
 
-  if (students.total > 0) {
-    throw httpError(409, `This class has ${students.total} student(s). Move or delete them first.`);
-  }
+    if (!schoolClass) {
+      throw httpError(404, 'Class not found.');
+    }
 
-  // Teacher assignments and class subjects are removed automatically.
-  const removed = await queryOne('delete from classes where id = $1 returning name', [req.params.id]);
+    const linked = await client.query(
+      `select
+         exists(select 1 from students where class_id = $1) as has_students,
+         exists(select 1 from assessments where class_id = $1) as has_assessments,
+         exists(select 1 from assessment_sheets where class_id = $1) as has_sheets,
+         exists(select 1 from attendance where class_id = $1) as has_attendance,
+         exists(select 1 from student_class_history where class_id = $1) as has_history,
+         exists(select 1 from attendance_requests where class_id = $1) as has_attendance_requests,
+         exists(select 1 from exam_papers where class_id = $1) as has_exam_papers,
+         exists(select 1 from student_report_evaluations where class_id = $1) as has_report_evaluations,
+         exists(select 1 from result_corrections where class_id = $1) as has_corrections`,
+      [schoolClass.id]
+    );
 
-  if (!removed) {
-    throw httpError(404, 'Class not found.');
-  }
+    if (Object.values(linked.rows[0]).some(Boolean)) {
+      throw httpError(
+        409,
+        'This class has academic or attendance history and cannot be permanently deleted. Mark the class inactive instead.'
+      );
+    }
+
+    await client.query('delete from classes where id = $1', [schoolClass.id]);
+    return schoolClass;
+  });
 
   await logActivity(req.user, 'Class deleted', removed.name);
-
   res.json({ ok: true });
 });
 
