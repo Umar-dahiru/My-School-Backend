@@ -80,7 +80,8 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
   );
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
-    attendanceSummary: true, gradeKey: true, parentInfo: true,
+    attendanceSummary: true, gradeKey: true, affectiveAssessment: true,
+    psychomotorAssessment: true, parentInfo: true,
     classTeacherComment: true, principalComment: true, principalSignature: true,
     ...(layoutRow?.sections || {}),
   };
