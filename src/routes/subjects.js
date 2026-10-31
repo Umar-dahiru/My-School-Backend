@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -111,7 +111,6 @@ router.delete('/:id', adminOnly, async (req, res) => {
          exists(select 1 from teacher_assignments where subject_id = $1) as has_assignments,
          exists(select 1 from students where elective_subject_id = $1) as has_elective_students,
          exists(select 1 from exam_papers where subject_id = $1) as has_exam_papers,
-         exists(select 1 from attendance_requests where subject_id = $1) as has_attendance_requests,
          exists(select 1 from result_corrections where subject_id = $1) as has_corrections`,
       [subject.id]
     );
