@@ -20,7 +20,7 @@ const router = Router();
 // ---------------------------------------------------------------
 const optionalDate = z.preprocess(
   (value) => (value === '' ? null : value),
-  z.string().date().nullable().optional()
+  z.iso.date().nullable().optional()
 );
 
 const studentFields = {
@@ -310,7 +310,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
 
 // Bulk import. The browser reads the Excel file and sends the rows as JSON.
 router.post('/import', adminOnly, async (req, res) => {
-  const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
+  const rows = z.array(z.record(z.string(), z.any())).min(1).max(2000).parse(req.body.rows);
   const prefix = await loadPrefix();
 
   const classRows = (await query('select id, name from classes')).rows;
