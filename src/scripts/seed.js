@@ -341,6 +341,10 @@ export async function seedDatabase(client) {
 
 
 export function resetDemoData() {
+  if (config.isProduction) {
+    throw new Error('Demo seeding is disabled in production. Use the one-time admin initialization command instead.');
+  }
+
   return transaction(seedDatabase);
 }
 
