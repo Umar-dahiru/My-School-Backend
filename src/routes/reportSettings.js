@@ -18,7 +18,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'parentInfo', 'classTeacherComment', 'assistantClassTeacherComment', 'principalComment', 'principalSignature',
+  'gradeKey', 'affectiveAssessment', 'psychomotorAssessment', 'parentInfo', 'classTeacherComment', 'assistantClassTeacherComment', 'principalComment', 'principalSignature',
 ];
 const DEFAULT_LAYOUT = Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, true]));
 
