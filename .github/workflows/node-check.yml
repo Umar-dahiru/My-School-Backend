@@ -1,0 +1,19 @@
+name: Backend JavaScript syntax checks
+
+on:
+  push:
+    branches: [feature/report-card-workflows]
+  pull_request:
+    branches: [feature/report-card-refinement]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check all backend JavaScript files
+        run: |
+          find src -name '*.js' -print0 | xargs -0 -n1 node --check
