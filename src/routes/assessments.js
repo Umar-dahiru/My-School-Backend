@@ -120,14 +120,15 @@ router.get('/', async (req, res) => {
             a.term,
             a.ca1, a.ca2, a.ca3, a.exam, a.total,
             a.updated_at                       as "updatedAt",
-            sh.status                          as "sheetStatus"
+            sh.status                          as "sheetStatus",
+            sh.grading_config                  as "gradingConfig"
        ${fromClause}
       order by a.updated_at desc
       limit ${limit} offset ${offset}`,
     filter.params
   );
 
-  res.json({ data: rows.map(withGrade), total: count.total, page, limit });
+  res.json({ data: rows.map((row) => withGrade(row, row.gradingConfig)), total: count.total, page, limit });
 });
 
 
