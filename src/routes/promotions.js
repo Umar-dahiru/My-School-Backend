@@ -85,7 +85,7 @@ function suggestNextClassName(name) {
 // ---------------------------------------------------------------
 const studentIdsSchema = z
   .array(z.string().uuid())
-  .min(1, 'Select at least one student')
+  .min(0)
   .max(500);
 
 const promoteSchema = z.object({
@@ -106,7 +106,7 @@ const graduateSchema = z.object({
         toClassId: z.string().uuid().nullable(),
       })
     )
-    .min(1, 'Select at least one student')
+    .min(0)
     .max(500),
   academicYear: z.string().min(4).optional(),
 });
