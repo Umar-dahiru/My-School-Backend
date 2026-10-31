@@ -34,5 +34,7 @@ jobs:
       - name: Check all backend JavaScript files
         run: |
           find src -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run backend smoke and utility tests
+        run: npm test
       - name: Check dependency advisories
         run: npm audit --audit-level=high
