@@ -91,6 +91,18 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 
 References: [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9), [SheetJS official browser installation](https://docs.sheetjs.com/docs/getting-started/installation/standalone/).
 
+
+## Backend PR #4 reconciliation
+
+The report-card workflow changes from the conflicted `feature/report-card-workflows` branch have been reconciled onto `audit/full-codebase-review` from current `main`, rather than merging the divergent commit history. File comparison confirmed:
+- `sql/schema.sql` on the feature branch contained the full current `main` schema plus the new migration changes.
+- `src/routes/assessments.js`, `src/routes/results.js`, and `src/utils/gradingConfig.js` were identical to current `main`; they were not overwritten.
+- The only changes copied into existing files were the report-evaluation route registration, zero-selection promotion validation, evaluation layout keys, evaluation data in class reports, evaluation layout defaults, and PDF rating panels.
+- The new `src/routes/reportEvaluations.js` and backend workflow were added.
+- The original PR #4 remains open and unmerged. This audit branch is the clean reconciliation path; it has not been merged to `main`.
+
+The copied schema contains an older 0–10/70 score-constraint migration block followed later by the new 0–100 block. The final constraints are correct, but the earlier redundant block should be removed before release to avoid dropping/recreating the same constraints twice on every schema run.
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
