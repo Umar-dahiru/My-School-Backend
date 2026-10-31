@@ -11,6 +11,7 @@ import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 import { loadReportExtras } from '../utils/reportExtras.js';
+import { recommend, sessionDates } from '../utils/promotionRule.js';
 
 const router = Router();
 
@@ -226,6 +227,69 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     rows.forEach((row) => {
       row.attendance = extras.attendance[row.student.id] || null;
       row.student.age = ageAt(row.student.dateOfBirth, ageReference);
+    });
+
+    // Promotion is a session-level recommendation, so it is only finalised on Third Term cards.
+    const promotionRules = await queryOne(
+      `select require_approval as "requireApproval",
+              promotion_pass_mark as "passMark",
+              promotion_min_attendance as "minAttendance"
+         from settings`
+    );
+    const session = sessionDates(year);
+    const studentIds = students.map((student) => student.id);
+    const { rows: sessionAverages } = studentIds.length ? await query(
+      `select a.student_id as "studentId",
+              round(avg(a.total)::numeric, 1)::float as average
+         from assessments a
+        where a.student_id = any($1)
+          and a.academic_year = $2
+          and ${approvedSql('a', '$3')}
+        group by a.student_id`,
+      [studentIds, year, Boolean(promotionRules?.requireApproval)]
+    ) : { rows: [] };
+    const { rows: sessionAttendance } = session && studentIds.length ? await query(
+      `select student_id as "studentId",
+              count(*) filter (where status in ('present', 'late'))::int as attended,
+              count(*) filter (where status in ('present', 'late', 'absent'))::int as counted
+         from attendance
+        where student_id = any($1)
+          and attendance_date between $2::date and $3::date
+        group by student_id`,
+      [studentIds, session.from, session.to]
+    ) : { rows: [] };
+    const { rows: decisions } = studentIds.length ? await query(
+      `select distinct on (student_id) student_id as "studentId", action
+         from student_class_history
+        where student_id = any($1) and academic_year = $2
+        order by student_id, created_at desc`,
+      [studentIds, year]
+    ) : { rows: [] };
+    const averageByStudent = new Map(sessionAverages.map((item) => [item.studentId, item.average]));
+    const attendanceByStudent = new Map(sessionAttendance.map((item) => [
+      item.studentId,
+      item.counted > 0 ? Math.round((item.attended / item.counted) * 100) : null,
+    ]));
+    const decisionByStudent = new Map(decisions.map((item) => [item.studentId, item.action]));
+
+    rows.forEach((row) => {
+      if (term !== 'Third Term') {
+        row.promotionRecommendation = 'Available after Third Term';
+        row.promotionDecision = 'Not final';
+        return;
+      }
+      const recommendation = recommend({
+        average: averageByStudent.get(row.student.id) ?? null,
+        attendanceRate: attendanceByStudent.get(row.student.id) ?? null,
+        passMark: promotionRules?.passMark ?? 40,
+        minAttendance: promotionRules?.minAttendance ?? 0,
+      });
+      row.promotionRecommendation = recommendation.recommendation;
+      row.promotionReasons = recommendation.reasons;
+      const decision = decisionByStudent.get(row.student.id);
+      row.promotionDecision = decision === 'Promoted' ? 'Promoted'
+        : decision === 'Graduated' ? 'Graduated'
+        : 'Pending admin confirmation';
     });
   }
 
