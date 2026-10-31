@@ -225,9 +225,25 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     });
 
     const ageReference = extras.period.schoolCloses || new Date().toISOString().slice(0, 10);
+    const evaluationStudentIds = students.map((student) => student.id);
+    const { rows: evaluationRows } = evaluationStudentIds.length ? await query(
+      `select student_id as "studentId", affective, psychomotor,
+              teacher_comment as "teacherComment", principal_comment as "principalComment"
+         from student_report_evaluations
+        where student_id = any($1) and class_id = $2 and academic_year = $3 and term = $4`,
+      [evaluationStudentIds, classId, year, term]
+    ) : { rows: [] };
+    const evaluationByStudent = new Map(evaluationRows.map((item) => [item.studentId, item]));
     rows.forEach((row) => {
       row.attendance = extras.attendance[row.student.id] || null;
       row.student.age = ageAt(row.student.dateOfBirth, ageReference);
+      const evaluation = evaluationByStudent.get(row.student.id);
+      if (evaluation) {
+        row.affective = evaluation.affective || {};
+        row.psychomotor = evaluation.psychomotor || {};
+        row.teacherComment = evaluation.teacherComment || '';
+        row.principalComment = evaluation.principalComment || '';
+      }
     });
 
     // Promotion is a session-level recommendation, so it is only finalised on Third Term cards.
