@@ -4,7 +4,7 @@ import { query, queryOne } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
-import { gradeFor, commentFor } from '../utils/grading.js';
+import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
 import { streamReportPdf } from '../utils/reportPdf.js';
 import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
@@ -31,12 +31,26 @@ const periodSchema = z.object({
  *   - were moved out of that class (class history) in that session, or
  *   - are in that class right now and the session is the current one.
  */
+function ageAt(dateOfBirth, referenceDate) {
+  if (!dateOfBirth) return null;
+  const dob = new Date(`${dateOfBirth}T12:00:00`);
+  const ref = new Date(`${referenceDate}T12:00:00`);
+  if (Number.isNaN(dob.getTime()) || Number.isNaN(ref.getTime()) || dob > ref) return null;
+  let age = ref.getFullYear() - dob.getFullYear();
+  const beforeBirthday = ref.getMonth() < dob.getMonth() ||
+    (ref.getMonth() === dob.getMonth() && ref.getDate() < dob.getDate());
+  if (beforeBirthday) age -= 1;
+  return age;
+}
+
 async function findClassStudents(classId, year, term = null) {
   const { rows } = await query(
     `select s.id,
             s.admission_no as "admissionNo",
             s.full_name as name,
             s.gender,
+            s.dob::text as "dateOfBirth",
+            s.guardian_name as "parentName",
             s.elective_subject_id as "electiveSubjectId"
        from students s
       where s.id in (select student_id from assessments
@@ -60,9 +74,9 @@ async function findClassStudents(classId, year, term = null) {
  * Rules:
  *  - The average uses only subjects that have a recorded score.
  *    A missing score is never counted as zero.
- *  - Positions use standard competition ranking: tied students share a
- *    position and the next position is skipped (1, 2, 2, 4).
- *  - A position is only shown when at least two students have scores.
+ *  - Only students with every required subject result are ranked.
+ *  - Positions use dense ranking: tied students share a position and the
+ *    next distinct result receives the next consecutive position (1, 1, 2).
  */
 async function buildClassReport(classId, year, term, { onlyApproved = false, withExtras = false } = {}) {
   const classRow = await queryOne(
@@ -104,16 +118,23 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     `select a.student_id as "studentId",
             a.subject_id as "subjectId",
             sub.name     as subject,
-            a.ca1, a.ca2, a.ca3, a.exam, a.total
+            a.ca1, a.ca2, a.ca3, a.exam, a.total,
+            sh.grading_config as "gradingConfig"
        from assessments a
        join subjects sub on sub.id = a.subject_id
+       left join assessment_sheets sh
+              on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+             and sh.academic_year = a.academic_year and sh.term = a.term
       where a.student_id = any($1)
         and a.academic_year = $2
         and a.term = $3
+        and a.class_id = $5
         and ${approvedSql('a', '$4')}
       order by sub.name`,
-    [students.map((student) => student.id), year, term, onlyApproved]
+    [students.map((student) => student.id), year, term, onlyApproved, classId]
   );
+
+  const fallbackGradingConfig = await getLevelGradingConfig(classRow.level);
 
   // Subjects whose scores exist but are not approved yet (left out of printed report cards).
   let pendingSubjects = [];
@@ -145,7 +166,10 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     const enrolled = enrolledByStudent.get(student.id) || new Map();
     const records = scores
       .filter((score) => score.studentId === student.id && enrolled.has(score.subjectId))
-      .map((score) => ({ ...score, ...gradeFor(score.total) }));
+      .map((score) => ({
+        ...score,
+        ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
+      }));
 
     const total = records.reduce((sum, record) => sum + record.total, 0);
     const average = records.length > 0 ? total / records.length : null;
@@ -162,23 +186,28 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       average: average == null ? null : Math.round(average * 100) / 100,
       ...(average == null ? {} : gradeFor(average)),
       missing,
-      teacherComment: commentFor(average),
+      // Comments remain blank until an authorised staff member enters an actual comment.
+      teacherComment: '',
       classTeacherName: classRow.classTeacherName || '',
-      principalComment: commentFor(average),
+      principalComment: '',
     };
   });
 
-  // Positions
-  const ranked = rows.filter((row) => row.average != null);
+  // Dense ranking: only complete result sets are eligible.
+  const ranked = rows.filter((row) =>
+    row.subjectsCount > 0 &&
+    row.missing.length === 0 &&
+    row.records.length === row.subjectsCount &&
+    row.average != null
+  );
+  const distinctHigherAverages = (average) =>
+    [...new Set(ranked.filter((other) => other.average > average).map((other) => other.average))].length;
 
   rows.forEach((row) => {
-    const canRank = row.average != null && ranked.length > 1;
-
-    row.position = canRank
-      ? 1 + ranked.filter((other) => other.average > row.average).length
-      : null;
-
+    const complete = row.subjectsCount > 0 && row.missing.length === 0 && row.records.length === row.subjectsCount;
+    row.position = complete && ranked.length > 1 ? 1 + distinctHigherAverages(row.average) : null;
     row.of = ranked.length;
+    row.rankingStatus = complete ? (ranked.length > 1 ? 'Ranked' : 'Not enough students') : 'Pending';
   });
 
   // Header settings, dates, fees, signature and attendance are only needed for printed cards.
@@ -192,13 +221,18 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       studentIds: students.map((student) => student.id),
     });
 
+    const ageReference = extras.period.schoolCloses || new Date().toISOString().slice(0, 10);
     rows.forEach((row) => {
       row.attendance = extras.attendance[row.student.id] || null;
+      row.student.age = ageAt(row.student.dateOfBirth, ageReference);
     });
   }
 
+  const reportGradingConfig = scores.find((score) => score.gradingConfig)?.gradingConfig || fallbackGradingConfig;
+
   return {
     class: classRow,
+    gradingConfig: reportGradingConfig,
     year,
     term,
     extras,
