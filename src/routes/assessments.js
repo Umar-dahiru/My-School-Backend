@@ -5,7 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
-import { DEFAULT_GRADING_CONFIG, defaultGradingConfigForLevel, LEGACY_GRADING_CONFIG, loadGradingConfigForClass, scoreValidationMessage, validateLevelConfig } from '../utils/gradingConfig.js';
+import { defaultGradingConfigForLevel, LEGACY_GRADING_CONFIG, loadGradingConfigForClass, scoreValidationMessage, validateLevelConfig } from '../utils/gradingConfig.js';
 import { saveOfficialScores } from '../utils/resultsStore.js';
 import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
@@ -161,7 +161,7 @@ router.get('/sheet', async (req, res) => {
     ? await queryOne('select config from grading_level_settings where level = $1', [classInfo.level])
     : null;
   const gradingConfig = sheet?.gradingSnapshot
-    || (savedConfig?.config ? validateLevelConfig(savedConfig.config) : DEFAULT_GRADING_CONFIG);
+    || (savedConfig?.config ? validateLevelConfig(savedConfig.config) : defaultGradingConfigForLevel(classInfo?.level));
 
   // A draft (when there is one) replaces the saved scores on screen.
   const { rows } = await query(
