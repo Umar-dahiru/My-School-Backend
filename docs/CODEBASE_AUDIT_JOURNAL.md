@@ -18,7 +18,7 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 
 | ID | Severity | Area | Finding | Affected files | Status |
 |---|---|---|---|---|---|
-| SEC-001 | Critical | Backend secrets | `.env.live` and `.env.save` are tracked in the backend repository. Their contents were deliberately not opened or copied. Treat any real credentials in them as exposed; rotate them. | `.env.live`, `.env.save`, `.gitignore` | Open |
+| SEC-001 | Critical | Backend secrets | `.env.live` and `.env.save` were tracked in `main`; both have now been removed from the audit branch and `.gitignore` now excludes `.env.*` except `.env.example`. Their contents were deliberately not opened or copied. Rotate any real credentials because deletion does not erase Git history. | `.env.live`, `.env.save`, `.gitignore` | **Patched on audit branch; credential rotation required** |
 | SEC-002 | High | Teacher accounts | Teacher creation accepts an omitted initial password and falls back to the shared `teacher123` value. | `src/config.js`, `src/routes/teachers.js`, `js/teachers.js` | Open |
 | DATA-001 | Critical | Assessment persistence | Application grading validation supports configured component maxima, but the current schema still constrains CA fields to 0–20 and Exam to 0–40. PostgreSQL can reject values the API accepts. | `sql/schema.sql`, `src/routes/assessments.js`, `src/routes/results.js`, `src/utils/gradingConfig.js` | Open |
 | DATA-002 | Critical | Promotion history | The current promotion code inserts `Repeated` history rows, but the schema check constraint only allows `Promoted` and `Graduated`. Transactions recording repeaters can fail. | `src/routes/promotions.js`, `sql/schema.sql` | Open |
@@ -87,7 +87,7 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 ## Spreadsheet parser security
 
 
-| SEC-003 | High | Spreadsheet import | Frontend loads SheetJS `xlsx` 0.18.5 from cdnjs on student, attendance and assessment pages, and all three parse user-selected workbooks. This version is affected by prototype-pollution CVE-2023-30533 and ReDoS CVE-2024-22363. The official SheetJS CDN currently documents 0.20.3 as the current browser build. | `pages/students.html`, `pages/attendance.html`, `pages/assessments.html`, `js/students.js`, `js/attendance.js`, `js/assessments.js` | Fix by using official 0.20.3 build; validate import flows |
+| SEC-003 | High | Spreadsheet import | Frontend previously loaded SheetJS `xlsx` 0.18.5, affected by prototype-pollution CVE-2023-30533 and ReDoS CVE-2024-22363. The three import pages now reference the official 0.20.3 browser build on the audit branch. | `pages/students.html`, `pages/attendance.html`, `pages/assessments.html` | **Patched on audit branch; browser import testing pending** |
 
 References: [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9), [SheetJS official browser installation](https://docs.sheetjs.com/docs/getting-started/installation/standalone/).
 
