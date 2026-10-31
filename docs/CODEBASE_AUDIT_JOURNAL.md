@@ -103,6 +103,13 @@ The report-card workflow changes from the conflicted `feature/report-card-workfl
 
 The copied schema contains an older 0–10/70 score-constraint migration block followed later by the new 0–100 block. The final constraints are correct, but the earlier redundant block should be removed before release to avoid dropping/recreating the same constraints twice on every schema run.
 
+## Backend dependency audit
+
+
+| SEC-004 | High | Backend dependencies | GitHub Actions `npm audit` found two high-severity advisories: `body-parser` DoS (GHSA-27r3-jxmh-p828) and Zod memory exhaustion (GHSA-mrhx-c7xc-m3w5). It also reported moderate advisories in `nodemailer`, `qs`, and `minimatch` (through nodemon). Backend syntax checks passed; dependency audit failed. | `package.json`, `package-lock.json`, backend CI | Open; patch upgrades planned |
+
+Audit run: [Backend JavaScript checks — run 41227902464](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/41227902464). The run reported 6 vulnerabilities (4 moderate, 2 high); full advisory details are in the workflow log.
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
