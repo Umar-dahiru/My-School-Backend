@@ -66,6 +66,14 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 | DATA-013 | Medium | Admission number uniqueness | API pre-check is case-insensitive, but database uniqueness is on the raw `admission_no` value. Concurrent requests using different letter casing can bypass the pre-check and both satisfy the case-sensitive unique constraint. | `src/routes/students.js`, `sql/schema.sql` | Open |
 | DATA-014 | Medium | Class/subject deletion | Class deletion checks only current students; subject deletion checks only assessment rows. Related historical attendance, class history, exam papers/questions, class-subject links and teacher assignments may cascade. | `src/routes/classes.js`, `src/routes/subjects.js`, `sql/schema.sql` | Open |
 
+## CI, readiness and delivery findings
+
+
+| TEST-002 | High | Backend CI triggers | The backend syntax workflow currently triggers on pushes only to the feature branch and on pull requests targeting `feature/report-card-refinement`; it does not run for pull requests targeting `main` or pushes to `main`. | `.github/workflows/node-check.yml` on feature branch | Open |
+| TEST-003 | Medium | Frontend CI coverage | Frontend syntax workflow checks only eight named JavaScript files instead of every JavaScript module in the repository. | `.github/workflows/grading-syntax.yml` | Open |
+| OPS-003 | Medium | Health/readiness | `/api/health` reports process status only. It does not check database readiness after startup, so a database outage after boot can still appear healthy to a host health check. | `src/app.js`, `src/server.js` | Open |
+| PERF-004 | Medium | Announcement queueing | Announcement recipient queues insert email/SMS recipients sequentially. Queue creation for a large school-wide announcement can take many database round trips; announcement creation and queueing are not one atomic operation. | `src/services/queues.js`, `src/routes/announcements.js` | Open |
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
