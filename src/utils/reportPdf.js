@@ -94,7 +94,7 @@ function drawCard(doc, school, report, card) {
     const student = card.student || {};
     const fields = [
       ['Student Name', student.name], ['Class', report.class?.name], ['Gender', student.gender], ['Admission No.', student.admissionNo],
-      ['Date of Birth', student.dateOfBirth || student.dob || '-'], ['Age', student.age || '-'], ['Position', card.position ? `${ordinal(card.position)} of ${card.of}` : 'Not available'], ['Term', report.term],
+      ['Date of Birth', student.dateOfBirth || student.dob || '-'], ['Position', card.position ? `${ordinal(card.position)} of ${card.of}` : 'Not available'], ['Term', report.term],
     ];
     const cols = 4; const cw = width / cols; const rh = 27;
     ensure(doc, state, rh * 2 + 7);
@@ -108,70 +108,84 @@ function drawCard(doc, school, report, card) {
     setY(y() + rh * 2 + 8);
   }
 
-  // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
+  // Subject results table. The seven requested columns use the full printable width.
+  // CA maxima are included in the headings when all subject sheets share the same snapshot.
   if (layout.subjectResults) {
-    const rowH = 20;
+    const rowH = 21;
     const records = card.records || [];
     const sameSnapshot = records.length < 2 || records.every((record) =>
       JSON.stringify(record.gradingSnapshot || null) === JSON.stringify(records[0].gradingSnapshot || null)
     );
     const commonMax = records[0]?.maxMarks || MAX_MARKS;
-    const maxCaCount = records.length
-      ? Math.max(...records.map((record) => record.gradingSnapshot?.caCount ?? 3))
-      : 3;
-    const caFields = ['ca1', 'ca2', 'ca3'].slice(0, maxCaCount);
+    const caFields = ['ca1', 'ca2', 'ca3'];
+    const caLabel = (field, index) => {
+      const maximum = sameSnapshot ? commonMax[field] : null;
+      return maximum == null ? `CA${index + 1}` : `CA${index + 1} (${maximum})`;
+    };
     const cols = [
-      ['No.', 24, 'center'], ['Subject', 111, 'left'], ['Max Score', 38, 'center'],
-      ...caFields.map((field) => [field.toUpperCase(), 32, 'center']),
-      ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 82, 'left'],
+      ['Subject', 2.55, 'left'],
+      ...caFields.map((field, index) => [caLabel(field, index), 0.85, 'center']),
+      ['Exam', 0.95, 'center'],
+      ['Grade', 0.75, 'center'],
+      ['Remark', 1.65, 'left'],
     ];
-    const scale = width / cols.reduce((s, c) => s + c[1], 0);
-    const widths = cols.map(c => c[1] * scale);
+    const totalWeight = cols.reduce((sum, col) => sum + col[1], 0);
+    const widths = cols.map((col) => width * col[1] / totalWeight);
     const drawHead = () => {
       let xx = left;
-      cols.forEach(([label,,align], i) => {
-        doc.save().fillColor(DARK).rect(xx, y(), widths[i], 25).fill().restore();
-        txt(doc, label, xx, y(), widths[i], 25, { size: 7.2, bold: true, color: WHITE, align, pad: 2 });
+      cols.forEach(([label], i) => {
+        doc.save().fillColor(DARK).rect(xx, y(), widths[i], 29).fill().restore();
+        txt(doc, label, xx, y(), widths[i], 29, {
+          size: 7.5, bold: true, color: WHITE, align: cols[i][2], pad: 3,
+        });
         xx += widths[i];
       });
-      setY(y() + 25);
+      setY(y() + 29);
     };
-    const drawMaximumRow = () => {
-      const maximums = [
-        'Maximum marks', '', 100,
-        ...caFields.map((field) => sameSnapshot ? commonMax[field] : 'Varies'),
-        sameSnapshot ? commonMax.exam : 'Varies',
-        100, '', '',
-      ];
-      let xx = left;
-      maximums.forEach((value, i) => {
-        doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
-        doc.moveTo(xx, y() + 16).lineTo(xx + widths[i], y() + 16).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6.5 : 7, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
-        xx += widths[i];
+    ensure(doc, state, 57);
+    panelTitle(doc, 'Subject Results', left, y(), width, 20);
+    setY(y() + 20);
+    drawHead();
+
+    if (!records.length) {
+      txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, {
+        size: 9, italic: true, color: MUTED, align: 'center',
       });
-      setY(y() + 16);
-    };
-    ensure(doc, state, 61);
-    panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead(); drawMaximumRow();
-    if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
-    records.forEach((r, index) => {
-      if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
+      setY(y() + 27);
+    }
+
+    records.forEach((record, index) => {
+      if (y() + rowH > doc.page.height - PAGE.bottom) {
+        doc.addPage();
+        setY(PAGE.top);
+        drawHead();
+      }
+
       const scoreCell = (field) => {
-        if (sameSnapshot) return r[field];
-        const maximum = r.maxMarks?.[field] ?? 0;
-        return maximum === 0 ? '—' : `${r[field] ?? '-'} / ${maximum}`;
+        const maximum = record.maxMarks?.[field] ?? 0;
+        return maximum === 0 ? '—' : (record[field] ?? '—');
       };
       const values = [
-        index + 1, r.subject, 100,
+        record.subject,
         ...caFields.map((field) => scoreCell(field)),
-        scoreCell('exam'), r.total, r.grade, r.remark,
+        scoreCell('exam'),
+        record.grade || '-',
+        record.remark || '-',
       ];
+
       let xx = left;
-      values.forEach((v, i) => {
-        if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
-        doc.moveTo(xx, y() + rowH).lineTo(xx + widths[i], y() + rowH).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 6.8 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 3 });
+      values.forEach((value, i) => {
+        if (index % 2 === 0) {
+          doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore();
+        }
+        doc.moveTo(xx, y() + rowH).lineTo(xx + widths[i], y() + rowH)
+          .lineWidth(.35).strokeColor(LINE).stroke();
+        txt(doc, value, xx, y(), widths[i], rowH, {
+          size: i === 6 ? 7 : 7.7,
+          bold: i === 4 || i === 5,
+          align: cols[i][2],
+          pad: 3,
+        });
         xx += widths[i];
       });
       setY(y() + rowH);
