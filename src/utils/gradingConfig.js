@@ -17,7 +17,16 @@ export const DEFAULT_GRADING_CONFIG = Object.freeze({
 });
 
 export function defaultLevelConfigs() {
-  return Object.fromEntries(LEVELS.map((level) => [level, structuredClone(DEFAULT_GRADING_CONFIG)]));
+  return Object.fromEntries(LEVELS.map((level) => {
+    const config = structuredClone(DEFAULT_GRADING_CONFIG);
+
+    if (level === 'Nursery' || level === 'Primary') {
+      config.caMarks = [15, 15, 10];
+      config.examMarks = 60;
+    }
+
+    return [level, config];
+  }));
 }
 
 export function validateLevelConfig(input) {
