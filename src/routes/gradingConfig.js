@@ -6,7 +6,7 @@ import { logActivity } from '../utils/activity.js';
 import { LEVELS, defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
 
 const router = Router();
-const payloadSchema = z.object({ level: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']), config: z.record(z.any()) });
+const payloadSchema = z.object({ level: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']), config: z.record(z.string(), z.any()) });
 
 router.get('/', async (_req, res) => {
   const { rows } = await query('select level, config from grading_level_settings order by array_position($1::text[], level)', [LEVELS]);
