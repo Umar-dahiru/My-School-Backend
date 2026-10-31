@@ -69,6 +69,22 @@ create table if not exists students (
 
 create index if not exists students_class_idx on students (class_id);
 
+-- The API checks admission numbers case-insensitively; enforce the same rule in PostgreSQL.
+do $
+begin
+  if exists (
+    select lower(admission_no)
+      from students
+     group by lower(admission_no)
+    having count(*) > 1
+  ) then
+    raise exception 'Duplicate admission numbers differ only by letter case. Correct them before applying case-insensitive uniqueness.';
+  end if;
+end $;
+
+create unique index if not exists students_admission_no_lower_uidx
+  on students (lower(admission_no));
+
 
 -- ---------- Teacher assignments (teacher + class + subject) ----------
 create table if not exists teacher_assignments (
