@@ -293,33 +293,40 @@ router.put('/:id', adminOnly, async (req, res) => {
 
 // Keep academic history intact: students with linked records must be withdrawn/inactivated, not hard-deleted.
 router.delete('/:id', adminOnly, async (req, res) => {
-  const student = await queryOne('select id, full_name from students where id = $1', [req.params.id]);
-
-  if (!student) {
-    throw httpError(404, 'Student not found.');
-  }
-
-  const history = await queryOne(
-    `select
-       exists(select 1 from assessments where student_id = $1) as has_assessments,
-       exists(select 1 from assessment_drafts where student_id = $1) as has_drafts,
-       exists(select 1 from attendance where student_id = $1) as has_attendance,
-       exists(select 1 from student_class_history where student_id = $1) as has_class_history,
-       exists(select 1 from result_corrections where student_id = $1) as has_corrections,
-       exists(select 1 from student_report_evaluations where student_id = $1) as has_report_evaluations`,
-    [student.id]
-  );
-
-  if (Object.values(history).some(Boolean)) {
-    throw httpError(
-      409,
-      'This student has academic or attendance history and cannot be permanently deleted. Change the student status to Withdrawn or Inactive instead.'
+  const removed = await transaction(async (client) => {
+    const result = await client.query(
+      'select id, full_name from students where id = $1 for update',
+      [req.params.id]
     );
-  }
+    const student = result.rows[0];
 
-  await query('delete from students where id = $1', [student.id]);
-  await logActivity(req.user, 'Student deleted', student.full_name);
+    if (!student) {
+      throw httpError(404, 'Student not found.');
+    }
 
+    const historyResult = await client.query(
+      `select
+         exists(select 1 from assessments where student_id = $1) as has_assessments,
+         exists(select 1 from assessment_drafts where student_id = $1) as has_drafts,
+         exists(select 1 from attendance where student_id = $1) as has_attendance,
+         exists(select 1 from student_class_history where student_id = $1) as has_class_history,
+         exists(select 1 from result_corrections where student_id = $1) as has_corrections,
+         exists(select 1 from student_report_evaluations where student_id = $1) as has_report_evaluations`,
+      [student.id]
+    );
+
+    if (Object.values(historyResult.rows[0]).some(Boolean)) {
+      throw httpError(
+        409,
+        'This student has academic or attendance history and cannot be permanently deleted. Change the student status to Withdrawn or Inactive instead.'
+      );
+    }
+
+    await client.query('delete from students where id = $1', [student.id]);
+    return student;
+  });
+
+  await logActivity(req.user, 'Student deleted', removed.full_name);
   res.json({ ok: true });
 });
 
