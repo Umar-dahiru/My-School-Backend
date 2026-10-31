@@ -260,7 +260,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       [studentIds, session.from, session.to]
     ) : { rows: [] };
     const { rows: decisions } = studentIds.length ? await query(
-      `select distinct on (student_id) student_id as "studentId", action
+      `select distinct on (student_id) student_id as "studentId", action,
+              to_class_id as "toClassId"
          from student_class_history
         where student_id = any($1) and academic_year = $2
         order by student_id, created_at desc`,
@@ -289,6 +290,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       row.promotionReasons = recommendation.reasons;
       const decision = decisionByStudent.get(row.student.id);
       row.promotionDecision = decision === 'Promoted' ? 'Promoted'
+        : decision === 'Repeated' ? 'Repeated'
         : decision === 'Graduated' ? 'Graduated'
         : 'Pending admin confirmation';
     });
