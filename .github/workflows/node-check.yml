@@ -1,4 +1,4 @@
-name: Backend JavaScript checks
+name: Backend JavaScript and database checks
 
 on:
   push:
@@ -12,6 +12,25 @@ permissions:
 jobs:
   syntax:
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/school_test
+      JWT_SECRET: audit-test-secret-with-at-least-thirty-two-characters
+      TEST_DATABASE_REQUIRED: "true"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +50,10 @@ jobs:
           fi
       - name: Install locked dependencies
         run: npm ci
+      - name: Apply database schema
+        run: npm run migrate
+      - name: Verify database schema migration is repeatable
+        run: npm run migrate
       - name: Check all backend JavaScript files
         run: |
           find src -name '*.js' -print0 | xargs -0 -n1 node --check
