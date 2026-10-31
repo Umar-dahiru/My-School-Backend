@@ -195,7 +195,7 @@ function drawCard(doc, school, report, card) {
   const panels = [];
   if (layout.subjectSummary) panels.push({ title: 'Subject Performance Summary', rows: [
     ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => Number(r.total) >= passMark).length],
-    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < passMark).length], ['Overall total', `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
+    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < passMark).length], ['Overall total', card.total == null ? 'Pending — incomplete results' : `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
     ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
     ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked'],
   ] });
