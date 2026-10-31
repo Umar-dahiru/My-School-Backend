@@ -166,9 +166,6 @@ router.put('/draft', async (req, res) => {
   const gradingConfig = await gradingConfigFor(input);
   assertConfiguredScores(input.records, gradingConfig, { draft: true });
 
-  const gradingConfig = await gradingConfigFor(input);
-  assertConfiguredScores(input.records, gradingConfig);
-
   const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
@@ -243,6 +240,9 @@ router.post('/submit', async (req, res) => {
   await assertCanWork(req.user, input);
   assertNoDuplicates(input.records);
 
+  const gradingConfig = await gradingConfigFor(input);
+  assertConfiguredScores(input.records, gradingConfig);
+
   const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
@@ -277,7 +277,7 @@ router.post('/submit', async (req, res) => {
   }
 
   const result = await transaction(async (client) => {
-    const sheet = await openSheet(client, input);
+    const sheet = await openSheet(client, input, gradingConfig);
 
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, lockedMessage(sheet.status));
