@@ -4,7 +4,7 @@ import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
-import { gradeKey } from '../utils/grading.js';
+import { getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { canonicalLevel } from '../utils/reportExtras.js';
 
 const router = Router();
@@ -25,7 +25,7 @@ const DEFAULT_LAYOUT = Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, tru
 const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
 
 // undefined = keep, "" or null = clear
-const dateField = z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional();
+const dateField = z.union([z.iso.date({ error: 'Use a valid date' }), z.literal(''), z.null()]).optional();
 
 const feeSchema = z.object({
   amount: z.number().min(0, 'A fee cannot be negative').max(99999999, 'That fee is too large').nullable().optional(),
@@ -128,13 +128,21 @@ router.get('/', async (req, res) => {
     layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout };
   });
 
+  const gradeKeyEntries = await Promise.all(LEVELS.map(async (level) => [
+    level,
+    gradeKeyForConfig(await getLevelGradingConfig(level)),
+  ]));
+  const gradeKeys = Object.fromEntries(gradeKeyEntries);
+
   res.json({
     header,
     period: { year, term, ...period },
     fees,
     levels,
     layouts,
-    gradeKey: gradeKey(),
+    gradeKeys,
+    // Keep the legacy key for older clients while the current frontend uses per-level keys.
+    gradeKey: gradeKeys.Primary,
   });
 });
 
