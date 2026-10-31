@@ -22,16 +22,19 @@ export function recommend({ average, attendanceRate, passMark, minAttendance }) 
   }
 
   const reasons = [];
+  const attendanceMissing = minAttendance > 0 && attendanceRate == null;
   const lowAttendance = minAttendance > 0 && attendanceRate != null && attendanceRate < minAttendance;
 
-  if (lowAttendance) {
+  if (attendanceMissing) {
+    reasons.push('Attendance data is unavailable; manual review is required');
+  } else if (lowAttendance) {
     reasons.push(`Attendance ${attendanceRate}% is below ${minAttendance}%`);
   }
 
   if (average >= passMark) {
     reasons.unshift(`Average ${average} meets the pass mark of ${passMark}`);
 
-    return { recommendation: lowAttendance ? 'review' : 'promote', reasons };
+    return { recommendation: lowAttendance || attendanceMissing ? 'review' : 'promote', reasons };
   }
 
   if (average >= passMark - REVIEW_BAND) {
