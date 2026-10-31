@@ -62,22 +62,24 @@ router.put('/:classId', async (req, res) => {
         (student_id, class_id, academic_year, term, affective, psychomotor,
          teacher_comment, principal_comment, teacher_id, principal_id, updated_at)
        values ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8,
-               case when $9 = 'teacher' then $10::uuid else null end,
-               case when $9 = 'admin' then $10::uuid else null end, now())
+               case when $9 = 'teacher' and $11::boolean then $10::uuid else null end,
+               case when $9 = 'admin' and $12::boolean then $10::uuid else null end, now())
        on conflict (student_id, class_id, academic_year, term) do update set
          affective = excluded.affective,
          psychomotor = excluded.psychomotor,
          teacher_comment = case when $11::boolean then excluded.teacher_comment else student_report_evaluations.teacher_comment end,
          principal_comment = case when $12::boolean then excluded.principal_comment else student_report_evaluations.principal_comment end,
-         teacher_id = case when $11::boolean then excluded.teacher_id else student_report_evaluations.teacher_id end,
-         principal_id = case when $12::boolean then excluded.principal_id else student_report_evaluations.principal_id end,
+         teacher_id = case when $13::boolean then excluded.teacher_id else student_report_evaluations.teacher_id end,
+         principal_id = case when $14::boolean then excluded.principal_id else student_report_evaluations.principal_id end,
          updated_at = now()`,
       [
         input.studentId, req.params.classId, input.year, input.term,
         JSON.stringify(input.affective), JSON.stringify(input.psychomotor),
         input.teacherComment ?? '', input.principalComment ?? '',
         req.user.role, req.user.id,
-        input.teacherComment !== undefined || req.user.role === 'admin',
+        input.teacherComment !== undefined,
+        input.principalComment !== undefined && req.user.role === 'admin',
+        input.teacherComment !== undefined && req.user.role === 'teacher',
         input.principalComment !== undefined && req.user.role === 'admin',
       ]
     );
