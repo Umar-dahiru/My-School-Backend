@@ -688,3 +688,11 @@ alter table assessment_drafts
   add constraint assessment_drafts_ca2_check check (ca2 between 0 and 100) not valid,
   add constraint assessment_drafts_ca3_check check (ca3 between 0 and 100) not valid,
   add constraint assessment_drafts_exam_check check (exam between 0 and 100) not valid;
+
+-- Record an administrator's explicit repeat decision as well as promotion/graduation.
+alter table student_class_history
+  drop constraint if exists student_class_history_action_check;
+
+alter table student_class_history
+  add constraint student_class_history_action_check
+  check (action in ('Promoted', 'Graduated', 'Repeated')) not valid;
