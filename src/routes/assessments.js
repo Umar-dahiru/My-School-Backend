@@ -220,6 +220,16 @@ router.put('/bulk', async (req, res) => {
     throw httpError(400, 'A student appears more than once.');
   }
 
+  const savedSheet = await queryOne(
+    `select grading_config as "gradingConfig" from assessment_sheets
+      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
+    [input.classId, input.subjectId, input.year, input.term]
+  );
+  const classLevel = await queryOne('select level from classes where id = $1', [input.classId]);
+  const gradingConfig = savedSheet?.gradingConfig || await getLevelGradingConfig(classLevel?.level);
+  const scoreErrors = input.records.flatMap((record) => validateScoreRecord(record, gradingConfig));
+  if (scoreErrors.length) throw httpError(400, [...new Set(scoreErrors)].join(' '));
+
   const inClass = await queryOne(
     `select count(*)::int as total from students s
       where s.class_id = $1 and s.id = any($2)
@@ -256,12 +266,13 @@ router.put('/bulk', async (req, res) => {
     // Submitted and approved sheets are locked. (The score page now uses Save draft / Submit;
     // this older route stays for compatibility and follows the same locks.)
     const { rows: [sheet] } = await client.query(
-      `insert into assessment_sheets (class_id, subject_id, academic_year, term, status)
-       values ($1, $2, $3, $4, 'draft')
+      `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, grading_config)
+       values ($1, $2, $3, $4, 'draft', $5::jsonb)
        on conflict (class_id, subject_id, academic_year, term)
-       do update set updated_at = now()
-       returning status`,
-      [input.classId, input.subjectId, input.year, input.term]
+       do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
+                     updated_at = now()
+       returning status, grading_config as "gradingConfig"`,
+      [input.classId, input.subjectId, input.year, input.term, JSON.stringify(gradingConfig)]
     );
 
     if (!isOpenForEntry(sheet.status)) {
