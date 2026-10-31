@@ -52,4 +52,7 @@ test('PostgreSQL schema includes the report workflow and configured grading cons
   );
   assert.deepEqual(defaults.rows[0]?.config?.caMarks, [15, 15, 10]);
   assert.equal(defaults.rows[0]?.config?.examMarks, 60);
+
+  const migrations = await query('select count(*)::int as count from schema_migrations');
+  assert.equal(migrations.rows[0].count, 3, 'schema and both incremental migrations must be recorded');
 });
