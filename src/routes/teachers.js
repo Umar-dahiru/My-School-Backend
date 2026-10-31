@@ -115,7 +115,7 @@ router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
 
   const teacher = teacherSchema.parse(profile);
-  const plainPassword = passwordSchema.default(config.defaultTeacherPassword).parse(password || undefined);
+  const plainPassword = passwordSchema.parse(password);
   const passwordHash = await bcrypt.hash(plainPassword, 10);
 
   const created = await queryOne(
