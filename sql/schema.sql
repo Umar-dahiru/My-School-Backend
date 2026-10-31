@@ -662,3 +662,29 @@ update assessment_sheets sh
    and sh.grading_config is null;
 
 alter table grading_level_settings enable row level security;
+
+-- Configured maxima are enforced by the API from the saved sheet snapshot.
+-- Database checks remain broad enough for every supported 0-100 component.
+alter table assessments
+  drop constraint if exists assessments_ca1_check,
+  drop constraint if exists assessments_ca2_check,
+  drop constraint if exists assessments_ca3_check,
+  drop constraint if exists assessments_exam_check;
+
+alter table assessments
+  add constraint assessments_ca1_check check (ca1 between 0 and 100) not valid,
+  add constraint assessments_ca2_check check (ca2 between 0 and 100) not valid,
+  add constraint assessments_ca3_check check (ca3 between 0 and 100) not valid,
+  add constraint assessments_exam_check check (exam between 0 and 100) not valid;
+
+alter table assessment_drafts
+  drop constraint if exists assessment_drafts_ca1_check,
+  drop constraint if exists assessment_drafts_ca2_check,
+  drop constraint if exists assessment_drafts_ca3_check,
+  drop constraint if exists assessment_drafts_exam_check;
+
+alter table assessment_drafts
+  add constraint assessment_drafts_ca1_check check (ca1 between 0 and 100) not valid,
+  add constraint assessment_drafts_ca2_check check (ca2 between 0 and 100) not valid,
+  add constraint assessment_drafts_ca3_check check (ca3 between 0 and 100) not valid,
+  add constraint assessment_drafts_exam_check check (exam between 0 and 100) not valid;
