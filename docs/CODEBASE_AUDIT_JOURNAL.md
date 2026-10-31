@@ -56,6 +56,16 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 | PERF-003 | Medium | Student import | Bulk import permits up to 2,000 rows but inserts accepted students one row/query at a time inside the transaction. | `src/routes/students.js` | Open |
 | OPS-002 | Medium | Branding | Fallback page title and login branding still contain the older SmartSchool/Ibnu Abbas naming. The database branding may override it, but fallback branding remains inconsistent. | `index.html`, `pages/login.html`, `js/brand.js`, `src/server.js`, `package.json` | Needs final official wording |
 
+## Further workflow and report-card findings
+
+
+| LOGIC-001 | High | Assessment workflow | Legacy `PUT /assessments/bulk` writes directly to official `assessments` while leaving its sheet in `draft`; it also accepts a subset of eligible students. Current frontend uses the draft/submit workflow, so this legacy endpoint can bypass submission/completion checks if called directly. | `src/routes/assessments.js`, `src/routes/results.js`, `src/utils/approval.js` | Open |
+| DATA-012 | Medium | Report grading snapshot | Report PDF uses one grading configuration (the first available subject-sheet snapshot) for the whole card, while individual subject grades can be calculated from different sheet snapshots. If settings change mid-term, the printed maximum marks and grade key may not match every subject row. | `src/routes/reports.js`, `src/utils/reportPdf.js`, `src/routes/assessments.js` | Needs grading-freeze policy |
+| FEAT-001 | Medium | Report-card data | No student passport/photo field, upload workflow, or photo rendering was found in the current repositories. | `sql/schema.sql`, `src/routes/students.js`, `js/students.js`, `src/utils/reportPdf.js` | Confirm whether still required |
+| FEAT-002 | Low | Report-card comments | Layout offers an assistant class-teacher comment/signature section and PDF code reads assistant-teacher fields, but no corresponding persisted fields or entry workflow were found. | `js/reportsettings.js`, `src/routes/reportSettings.js`, `src/utils/reportPdf.js`, report-evaluation feature branch | Open |
+| DATA-013 | Medium | Admission number uniqueness | API pre-check is case-insensitive, but database uniqueness is on the raw `admission_no` value. Concurrent requests using different letter casing can bypass the pre-check and both satisfy the case-sensitive unique constraint. | `src/routes/students.js`, `sql/schema.sql` | Open |
+| DATA-014 | Medium | Class/subject deletion | Class deletion checks only current students; subject deletion checks only assessment rows. Related historical attendance, class history, exam papers/questions, class-subject links and teacher assignments may cascade. | `src/routes/classes.js`, `src/routes/subjects.js`, `sql/schema.sql` | Open |
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
