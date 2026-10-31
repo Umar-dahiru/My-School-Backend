@@ -17,6 +17,7 @@ import {
   isOpenForEntry,
   statusAfterSubmit,
 } from '../utils/sheetRules.js';
+import { getLevelGradingConfig, validateScoreRecord } from '../utils/gradingConfig.js';
 
 const router = Router();
 
@@ -26,11 +27,11 @@ const router = Router();
 // ---------------------------------------------------------------
 const termSchema = z.enum(['First Term', 'Second Term', 'Third Term']);
 
-const scoreSchema = (max) => z
+const scoreSchema = () => z
   .number({ invalid_type_error: 'Scores must be numbers' })
   .int('Whole numbers only')
   .min(0)
-  .max(max, `Maximum is ${max}`);
+  .max(100, 'Maximum is 100');
 
 const keyShape = {
   classId: z.string().uuid(),
@@ -41,19 +42,19 @@ const keyShape = {
 
 const fullRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(10),
-  ca2: scoreSchema(10),
-  ca3: scoreSchema(10),
-  exam: scoreSchema(70),
+  ca1: scoreSchema(),
+  ca2: scoreSchema(),
+  ca3: scoreSchema(),
+  exam: scoreSchema(),
 });
 
 // Drafts may have empty boxes.
 const draftRecord = z.object({
   studentId: z.string().uuid(),
-  ca1: scoreSchema(10).nullable().optional(),
-  ca2: scoreSchema(10).nullable().optional(),
-  ca3: scoreSchema(10).nullable().optional(),
-  exam: scoreSchema(70).nullable().optional(),
+  ca1: scoreSchema().nullable().optional(),
+  ca2: scoreSchema().nullable().optional(),
+  ca3: scoreSchema().nullable().optional(),
+  exam: scoreSchema().nullable().optional(),
 });
 
 const draftSchema = z.object({ ...keyShape, records: z.array(draftRecord).min(1).max(500) });
@@ -76,11 +77,29 @@ const correctSchema = z.object({
 // Helpers
 // ---------------------------------------------------------------
 const SHEET_BY_KEY = `
-  select id, status, review_note as "reviewNote"
+  select id, status, review_note as "reviewNote", grading_config as "gradingConfig"
     from assessment_sheets
    where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`;
 
 const keyParams = (input) => [input.classId, input.subjectId, input.year, input.term];
+
+async function gradingConfigFor(input) {
+  const sheet = await queryOne(
+    `select grading_config as "gradingConfig"
+       from assessment_sheets
+      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
+    keyParams(input)
+  );
+  if (sheet?.gradingConfig) return sheet.gradingConfig;
+  const classRow = await queryOne('select level from classes where id = $1', [input.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+  return getLevelGradingConfig(classRow.level);
+}
+
+function assertConfiguredScores(records, config, options = {}) {
+  const errors = records.flatMap((record) => validateScoreRecord(record, config, options));
+  if (errors.length) throw httpError(400, [...new Set(errors)].join(' '));
+}
 
 async function assertCanWork(user, input) {
   if (!(await canTeach(user, input.classId, input.subjectId))) {
@@ -111,14 +130,15 @@ async function activeStudents(classId, subjectId, client = null) {
 }
 
 // Creates the sheet if needed, and locks its row until the transaction ends.
-async function openSheet(client, input) {
+async function openSheet(client, input, gradingConfig) {
   const { rows } = await client.query(
-    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status)
-     values ($1, $2, $3, $4, 'draft')
+    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, grading_config)
+     values ($1, $2, $3, $4, 'draft', $5::jsonb)
      on conflict (class_id, subject_id, academic_year, term)
-     do update set updated_at = now()
-     returning id, status, review_note as "reviewNote"`,
-    keyParams(input)
+     do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
+                   updated_at = now()
+     returning id, status, review_note as "reviewNote", grading_config as "gradingConfig"`,
+    [...keyParams(input), JSON.stringify(gradingConfig)]
   );
 
   return rows[0];
@@ -143,6 +163,9 @@ router.put('/draft', async (req, res) => {
   await assertCanWork(req.user, input);
   assertNoDuplicates(input.records);
 
+  const gradingConfig = await gradingConfigFor(input);
+  assertConfiguredScores(input.records, gradingConfig, { draft: true });
+
   const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
@@ -160,7 +183,7 @@ router.put('/draft', async (req, res) => {
   }
 
   const result = await transaction(async (client) => {
-    const sheet = await openSheet(client, input);
+    const sheet = await openSheet(client, input, gradingConfig);
 
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, lockedMessage(sheet.status));
@@ -217,6 +240,9 @@ router.post('/submit', async (req, res) => {
   await assertCanWork(req.user, input);
   assertNoDuplicates(input.records);
 
+  const gradingConfig = await gradingConfigFor(input);
+  assertConfiguredScores(input.records, gradingConfig);
+
   const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
 
@@ -251,7 +277,7 @@ router.post('/submit', async (req, res) => {
   }
 
   const result = await transaction(async (client) => {
-    const sheet = await openSheet(client, input);
+    const sheet = await openSheet(client, input, gradingConfig);
 
     if (!isOpenForEntry(sheet.status)) {
       throw httpError(409, lockedMessage(sheet.status));
@@ -354,6 +380,9 @@ router.post('/correct', adminOnly, async (req, res) => {
   if (!sheet || isOpenForEntry(sheet.status)) {
     throw httpError(409, 'This sheet is still open. Correct it with normal score entry, then submit it.');
   }
+
+  const correctionConfig = sheet.gradingConfig || await gradingConfigFor(input);
+  assertConfiguredScores(input.records, correctionConfig);
 
   const { rows: allowedRows } = await query(
     `select id from students

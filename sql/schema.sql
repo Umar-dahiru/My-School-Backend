@@ -629,3 +629,70 @@ create table if not exists report_level_layouts (
   updated_at timestamptz not null default now()
 );
 alter table report_level_layouts enable row level security;
+
+
+-- =====================================================================
+-- Report-card refinement: per-level grading configuration snapshots
+-- =====================================================================
+
+create table if not exists grading_level_settings (
+  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  config      jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+insert into grading_level_settings (level, config)
+values
+  ('Nursery', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
+  ('Primary', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
+  ('JSS', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
+  ('SSS', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb)
+on conflict (level) do nothing;
+
+alter table assessment_sheets
+  add column if not exists grading_config jsonb;
+
+-- Existing sheets receive the current level configuration once. New sheets
+-- store their own immutable snapshot when the sheet is first opened.
+update assessment_sheets sh
+   set grading_config = gls.config
+  from classes c
+  join grading_level_settings gls on gls.level = c.level
+ where c.id = sh.class_id
+   and sh.grading_config is null;
+
+alter table grading_level_settings enable row level security;
+
+-- Configured maxima are enforced by the API from the saved sheet snapshot.
+-- Database checks remain broad enough for every supported 0-100 component.
+alter table assessments
+  drop constraint if exists assessments_ca1_check,
+  drop constraint if exists assessments_ca2_check,
+  drop constraint if exists assessments_ca3_check,
+  drop constraint if exists assessments_exam_check;
+
+alter table assessments
+  add constraint assessments_ca1_check check (ca1 between 0 and 100) not valid,
+  add constraint assessments_ca2_check check (ca2 between 0 and 100) not valid,
+  add constraint assessments_ca3_check check (ca3 between 0 and 100) not valid,
+  add constraint assessments_exam_check check (exam between 0 and 100) not valid;
+
+alter table assessment_drafts
+  drop constraint if exists assessment_drafts_ca1_check,
+  drop constraint if exists assessment_drafts_ca2_check,
+  drop constraint if exists assessment_drafts_ca3_check,
+  drop constraint if exists assessment_drafts_exam_check;
+
+alter table assessment_drafts
+  add constraint assessment_drafts_ca1_check check (ca1 between 0 and 100) not valid,
+  add constraint assessment_drafts_ca2_check check (ca2 between 0 and 100) not valid,
+  add constraint assessment_drafts_ca3_check check (ca3 between 0 and 100) not valid,
+  add constraint assessment_drafts_exam_check check (exam between 0 and 100) not valid;
+
+-- Record an administrator's explicit repeat decision as well as promotion/graduation.
+alter table student_class_history
+  drop constraint if exists student_class_history_action_check;
+
+alter table student_class_history
+  add constraint student_class_history_action_check
+  check (action in ('Promoted', 'Graduated', 'Repeated')) not valid;

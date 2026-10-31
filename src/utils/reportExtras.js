@@ -97,8 +97,9 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
 
     const { rows } = await query(
       `select student_id as "studentId",
-              count(*) filter (where status in ('present', 'late'))::int as present,
-              count(*) filter (where status = 'absent')::int             as absent
+              count(*) filter (where status = 'present')::int as present,
+              count(*) filter (where status = 'late')::int    as late,
+              count(*) filter (where status = 'absent')::int   as absent
          from attendance
         where student_id = any($1)
           and attendance_date between $2::date and $3::date
@@ -107,13 +108,15 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     );
 
     rows.forEach((row) => {
-      const opened = row.present + row.absent;
+      const opened = row.present + row.late + row.absent;
+      const attended = row.present + row.late;
 
       attendance[row.studentId] = {
         opened,
         present: row.present,
+        late: row.late,
         absent: row.absent,
-        percent: opened > 0 ? Math.round((row.present / opened) * 100) : null,
+        percent: opened > 0 ? Math.round((attended / opened) * 100) : null,
       };
     });
   }
