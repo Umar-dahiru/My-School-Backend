@@ -291,6 +291,12 @@ router.post('/promote', async (req, res) => {
 
   await transaction(async (client) => {
     await lockActiveMembers(client, fromClass.id, studentIds);
+    const { rows: activeMembers } = await client.query(
+      `select id from students where class_id = $1 and status = 'Active' for update`,
+      [fromClass.id]
+    );
+    const selected = new Set(studentIds);
+    const repeatIds = activeMembers.map((student) => student.id).filter((id) => !selected.has(id));
 
     // Remember which class each student was in for this session.
     await client.query(
@@ -304,6 +310,15 @@ router.post('/promote', async (req, res) => {
       'update students set class_id = $1 where id = any($2)',
       [toClass.id, studentIds]
     );
+
+    if (repeatIds.length > 0) {
+      await client.query(
+        `insert into student_class_history
+                (student_id, class_id, academic_year, action, to_class_id, changed_by)
+         select unnest($1::uuid[]), $2::uuid, $3::text, 'Repeated', null, $4::uuid`,
+        [repeatIds, fromClass.id, year, req.user.id]
+      );
+    }
 
     await logActivity(
       req.user,
@@ -379,8 +394,14 @@ router.post('/graduate-level', async (req, res) => {
 
   await transaction(async (client) => {
     await lockActiveMembers(client, fromClass.id, studentIds);
+    const { rows: activeMembers } = await client.query(
+      `select id from students where class_id = $1 and status = 'Active' for update`,
+      [fromClass.id]
+    );
+    const selected = new Set(studentIds);
+    const repeatIds = activeMembers.map((student) => student.id).filter((id) => !selected.has(id));
 
-    // History: one row per student with where they went (empty = left school).
+    // History: one row per selected student with where they went (empty = left school).
     await client.query(
       `insert into student_class_history
               (student_id, class_id, academic_year, action, to_class_id, changed_by)
@@ -404,6 +425,15 @@ router.post('/graduate-level', async (req, res) => {
       await client.query(
         `update students set status = 'Graduated' where id = any($1)`,
         [leavers]
+      );
+    }
+
+    if (repeatIds.length > 0) {
+      await client.query(
+        `insert into student_class_history
+                (student_id, class_id, academic_year, action, to_class_id, changed_by)
+         select unnest($1::uuid[]), $2::uuid, $3::text, 'Repeated', null, $4::uuid`,
+        [repeatIds, fromClass.id, year, req.user.id]
       );
     }
 
