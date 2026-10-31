@@ -696,3 +696,26 @@ alter table student_class_history
 alter table student_class_history
   add constraint student_class_history_action_check
   check (action in ('Promoted', 'Graduated', 'Repeated')) not valid;
+
+
+-- =====================================================================
+-- Report-card evaluations and staff comments
+-- =====================================================================
+create table if not exists student_report_evaluations (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references students (id) on delete cascade,
+  class_id uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  affective jsonb not null default '{}'::jsonb,
+  psychomotor jsonb not null default '{}'::jsonb,
+  teacher_comment text not null default '',
+  principal_comment text not null default '',
+  teacher_id uuid references users (id) on delete set null,
+  principal_id uuid references users (id) on delete set null,
+  updated_at timestamptz not null default now(),
+  unique (student_id, class_id, academic_year, term)
+);
+create index if not exists student_report_evaluations_class_period_idx
+  on student_report_evaluations (class_id, academic_year, term);
+alter table student_report_evaluations enable row level security;
