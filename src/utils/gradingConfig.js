@@ -15,8 +15,8 @@ export const DEFAULT_GRADING_CONFIG = Object.freeze({
 });
 
 export const DEFAULT_LEVEL_GRADING_CONFIGS = Object.freeze({
-  Nursery: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 15], examMarks: 55, grades: DEFAULT_GRADES }),
-  Primary: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 15], examMarks: 55, grades: DEFAULT_GRADES }),
+  Nursery: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 10], examMarks: 60, grades: DEFAULT_GRADES }),
+  Primary: Object.freeze({ version: 1, caCount: 3, caMarks: [15, 15, 10], examMarks: 60, grades: DEFAULT_GRADES }),
   JSS: Object.freeze({ version: 1, caCount: 3, caMarks: [10, 10, 10], examMarks: 70, grades: DEFAULT_GRADES }),
   SSS: Object.freeze({ version: 1, caCount: 3, caMarks: [10, 10, 10], examMarks: 70, grades: DEFAULT_GRADES }),
 });
