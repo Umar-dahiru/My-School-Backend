@@ -74,6 +74,11 @@ Initial inventory: 61 frontend files and 80 backend files. No test files or test
 | OPS-003 | Medium | Health/readiness | `/api/health` reports process status only. It does not check database readiness after startup, so a database outage after boot can still appear healthy to a host health check. | `src/app.js`, `src/server.js` | Open |
 | PERF-004 | Medium | Announcement queueing | Announcement recipient queues insert email/SMS recipients sequentially. Queue creation for a large school-wide announcement can take many database round trips; announcement creation and queueing are not one atomic operation. | `src/services/queues.js`, `src/routes/announcements.js` | Open |
 
+## Authorization findings
+
+
+| AUTH-004 | High | Academic-year access control | Teacher assignment rows store `academic_year`, but `canTeach`, `canViewClass`, `canTakeAttendance`, class/student lists and `/assignments/mine` filter only by `status='active'`. A teacher's old active assignment can continue granting access to current class data in later sessions. | `src/utils/access.js`, `src/routes/classes.js`, `src/routes/students.js`, `src/routes/assignments.js`, `src/routes/attendance.js`, assessment/report routes | Needs year-scoped access policy |
+
 ## Existing checks observed
 
 - Frontend workflow on current `main`: passed. It is a syntax check, not an end-to-end test.
