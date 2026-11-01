@@ -105,7 +105,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
   }
 
   const commentCount = Number(Boolean(layout.classTeacherComment))
-    + Number(Boolean(layout.assistantClassTeacherComment))
+    + Number(Boolean(layout.headTeacherComment))
     + Number(Boolean(layout.principalComment));
   if (commentCount) height += 88 + 8;
   else if (layout.principalSignature) height += 62;
@@ -136,7 +136,7 @@ function drawCard(doc, school, report, card) {
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, parentInfo: true,
-    classTeacherComment: true, assistantClassTeacherComment: true, principalComment: true, principalSignature: true,
+    classTeacherComment: true, headTeacherComment: true, principalComment: true, principalSignature: true,
     ...(extras.layout || {}),
   };
 
@@ -324,12 +324,12 @@ function drawCard(doc, school, report, card) {
     signature: card.classTeacherSignature || '',
     role: 'Class Teacher',
   });
-  if (layout.assistantClassTeacherComment) comments.push({
-    title: 'Assistant Class Teacher',
-    body: card.assistantTeacherComment || '',
-    name: card.assistantClassTeacherName || '',
-    signature: card.assistantClassTeacherSignature || '',
-    role: 'Assistant Class Teacher',
+  if (layout.headTeacherComment) comments.push({
+    title: 'Head Teacher',
+    body: card.headTeacherComment || '',
+    name: card.headTeacherName || '',
+    signature: card.headTeacherSignature || '',
+    role: 'Head Teacher',
   });
   if (layout.principalComment) comments.push({
     title: "Principal's Comment",
