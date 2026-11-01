@@ -136,7 +136,7 @@ function drawCard(doc, school, report, card) {
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, parentInfo: true,
-    classTeacherComment: true, headTeacherComment: true, principalComment: true, principalSignature: true,
+    classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
     ...(extras.layout || {}),
   };
 
@@ -314,7 +314,7 @@ function drawCard(doc, school, report, card) {
     }
   }
 
-  // Teacher / assistant teacher / principal panels. Only enabled sections are
+  // Class Teacher / Head Teacher / Principal panels. Only enabled sections are
   // included; the remaining panels automatically expand to use the available width.
   const comments = [];
   if (layout.classTeacherComment) comments.push({
