@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, transaction } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
@@ -20,6 +20,18 @@ const periodSchema = z.object({
   year: z.string().min(4),
   term: z.enum(['First Term', 'Second Term', 'Third Term']),
 });
+
+const headTeacherSchema = z.object({
+  year: z.string().min(4),
+  term: z.enum(['First Term', 'Second Term', 'Third Term']),
+  headTeacherName: z.string().trim().max(100).default(''),
+  headTeacherSignature: z.string().max(300000).optional(),
+  comments: z.array(z.object({
+    studentId: z.string().uuid(),
+    comment: z.string().trim().max(500),
+  })).max(2000).default([]),
+});
+const HEAD_TEACHER_SIGNATURE_PATTERN = /^data:image\\/png;base64,[A-Za-z0-9+/=]+$/;
 
 
 /**
@@ -164,6 +176,23 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
   for (const enrolled of enrolledByStudent.values()) for (const [id, name] of enrolled) subjectMap.set(id, name);
   const expectedSubjects = [...subjectMap.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 
+  const headTeacher = await queryOne(
+    `select head_teacher_name as "name", signature
+       from report_head_teacher_signatures
+      where class_id = $1 and academic_year = $2 and term = $3`,
+    [classId, year, term]
+  );
+  const { rows: headTeacherCommentRows } = studentIds.length ? await query(
+    `select student_id as "studentId", comment
+       from report_head_teacher_comments
+      where class_id = $1 and academic_year = $2 and term = $3
+        and student_id = any($4::uuid[])`,
+    [classId, year, term, studentIds]
+  ) : { rows: [] };
+  const headTeacherCommentsByStudent = new Map(
+    headTeacherCommentRows.map((item) => [item.studentId, item.comment])
+  );
+
   const rows = students.map((student) => {
     const enrolled = enrolledByStudent.get(student.id) || new Map();
     const records = scores
@@ -192,6 +221,9 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       // Comments remain blank until an authorised staff member enters an actual comment.
       teacherComment: '',
       classTeacherName: classRow.classTeacherName || '',
+      headTeacherComment: headTeacherCommentsByStudent.get(student.id) || '',
+      headTeacherName: headTeacher?.name || '',
+      headTeacherSignature: headTeacher?.signature || '',
       principalComment: '',
     };
   });
@@ -355,6 +387,127 @@ router.get('/class/:classId/students', async (req, res) => {
   }
 
   res.json({ data: await findClassStudents(req.params.classId, year) });
+});
+
+
+// ---------------------------------------------------------------
+// Head Teacher comments and class/session signature.
+// Only administrators can maintain these official report-card details.
+// ---------------------------------------------------------------
+router.get('/class/:classId/head-teacher', adminOnly, async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+  const classRow = await queryOne('select id, name from classes where id = $1', [req.params.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+
+  const students = await findClassStudents(req.params.classId, year, term);
+  const studentIds = students.map((student) => student.id);
+  const headTeacher = await queryOne(
+    `select head_teacher_name as "name", signature
+       from report_head_teacher_signatures
+      where class_id = $1 and academic_year = $2 and term = $3`,
+    [req.params.classId, year, term]
+  );
+  const { rows: comments } = studentIds.length ? await query(
+    `select student_id as "studentId", comment
+       from report_head_teacher_comments
+      where class_id = $1 and academic_year = $2 and term = $3
+        and student_id = any($4::uuid[])`,
+    [req.params.classId, year, term, studentIds]
+  ) : { rows: [] };
+
+  res.json({
+    class: classRow,
+    headTeacher: headTeacher || { name: '', signature: '' },
+    comments,
+  });
+});
+
+
+router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
+  const input = headTeacherSchema.parse(req.body);
+  const classRow = await queryOne('select id, name from classes where id = $1', [req.params.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+
+  const changeSignature = input.headTeacherSignature !== undefined;
+  const newSignature = input.headTeacherSignature || '';
+  if (changeSignature && newSignature && !HEAD_TEACHER_SIGNATURE_PATTERN.test(newSignature)) {
+    throw httpError(400, 'The Head Teacher signature must be a PNG image.');
+  }
+
+  const students = await findClassStudents(req.params.classId, input.year, input.term);
+  const allowedStudentIds = new Set(students.map((student) => student.id));
+  const invalidStudent = input.comments.find((item) => !allowedStudentIds.has(item.studentId));
+  if (invalidStudent) {
+    throw httpError(400, 'One or more selected students do not belong to this class for the chosen academic period.');
+  }
+
+  await transaction(async (client) => {
+    await client.query(
+      `insert into report_head_teacher_signatures
+         (class_id, academic_year, term, head_teacher_name, signature, updated_by)
+       values ($1, $2, $3, $4, $5, $6)
+       on conflict (class_id, academic_year, term) do update
+          set head_teacher_name = excluded.head_teacher_name,
+              signature = case when $7::boolean then excluded.signature
+                               else report_head_teacher_signatures.signature end,
+              updated_by = excluded.updated_by,
+              updated_at = now()`,
+      [
+        req.params.classId,
+        input.year,
+        input.term,
+        input.headTeacherName,
+        newSignature,
+        req.user.id,
+        changeSignature,
+      ]
+    );
+
+    for (const item of input.comments) {
+      if (!item.comment) {
+        await client.query(
+          `delete from report_head_teacher_comments
+            where student_id = $1 and class_id = $2
+              and academic_year = $3 and term = $4`,
+          [item.studentId, req.params.classId, input.year, input.term]
+        );
+        continue;
+      }
+
+      await client.query(
+        `insert into report_head_teacher_comments
+           (student_id, class_id, academic_year, term, comment, updated_by)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (student_id, class_id, academic_year, term) do update
+            set comment = excluded.comment,
+                updated_by = excluded.updated_by,
+                updated_at = now()`,
+        [item.studentId, req.params.classId, input.year, input.term, item.comment, req.user.id]
+      );
+    }
+
+    await logActivity(
+      req.user,
+      'Head Teacher report details updated',
+      `${classRow.name}, ${input.term} ${input.year}: ${input.comments.length} student comment(s)`,
+      client
+    );
+  });
+
+  const headTeacher = await queryOne(
+    `select head_teacher_name as "name", signature
+       from report_head_teacher_signatures
+      where class_id = $1 and academic_year = $2 and term = $3`,
+    [req.params.classId, input.year, input.term]
+  );
+  const { rows: comments } = await query(
+    `select student_id as "studentId", comment
+       from report_head_teacher_comments
+      where class_id = $1 and academic_year = $2 and term = $3`,
+    [req.params.classId, input.year, input.term]
+  );
+
+  res.json({ headTeacher: headTeacher || { name: '', signature: '' }, comments });
 });
 
 
