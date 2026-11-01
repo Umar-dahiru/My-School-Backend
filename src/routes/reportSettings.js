@@ -17,7 +17,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'parentInfo', 'classTeacherComment', 'assistantClassTeacherComment', 'principalComment', 'principalSignature',
+  'gradeKey', 'parentInfo', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
 ];
 const DEFAULT_LAYOUT = {
   header: true,
@@ -28,7 +28,7 @@ const DEFAULT_LAYOUT = {
   gradeKey: false,
   parentInfo: false,
   classTeacherComment: true,
-  assistantClassTeacherComment: false,
+  headTeacherComment: false,
   principalComment: true,
   principalSignature: true,
 };
@@ -135,7 +135,11 @@ router.get('/', async (req, res) => {
 
     fees[level] = { amount: fee?.amount ?? null, note: fee?.note || '' };
     levels[level] = { principalName: sign?.principalName || '', signature: sign?.signature || '' };
-    const savedLayout = layoutRows.find((row) => row.level === level)?.sections || {};
+    const savedLayout = { ...(layoutRows.find((row) => row.level === level)?.sections || {}) };
+    if (savedLayout.headTeacherComment === undefined && savedLayout.assistantClassTeacherComment !== undefined) {
+      savedLayout.headTeacherComment = savedLayout.assistantClassTeacherComment;
+    }
+    delete savedLayout.assistantClassTeacherComment;
     layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout };
   });
 
