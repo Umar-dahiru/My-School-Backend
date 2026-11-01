@@ -5,6 +5,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
+import { electivesEnabledForLevel } from '../utils/educationSettings.js';
 import { SqlFilter } from '../utils/filters.js';
 
 const router = Router();
@@ -105,7 +106,8 @@ router.get('/:id', async (req, res) => {
     [classRow.id]
   );
 
-  res.json({ ...classRow, students, teachers, subjects });
+  const electivesEnabled = await electivesEnabledForLevel(classRow.level);
+  res.json({ ...classRow, students, teachers, subjects, electivesEnabled });
 });
 
 
@@ -127,6 +129,15 @@ router.post('/', adminOnly, async (req, res) => {
 
 router.put('/:id', adminOnly, async (req, res) => {
   const input = classSchema.parse(req.body);
+
+  const electiveAssignments = await queryOne(
+    `select count(*)::int as total from class_subjects
+      where class_id = $1 and subject_type = 'elective'`,
+    [req.params.id]
+  );
+  if (electiveAssignments?.total > 0 && !(await electivesEnabledForLevel(input.level))) {
+    throw httpError(409, `This class has elective subjects but the ${input.level} section does not allow electives in School settings. Change those subjects to General first.`);
+  }
 
   const updated = await queryOne(
     `update classes
@@ -161,6 +172,9 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const electiveCount = subjects.filter((subject) => subject.type === 'elective').length;
+  if (electiveCount > 0 && !(await electivesEnabledForLevel(classRow.level))) {
+    throw httpError(400, `Elective courses are disabled for the ${classRow.level} section in School settings.`);
+  }
   if (subjects.length && electiveCount === subjects.length) {
     throw httpError(400, 'A class must have at least one general subject.');
   }
@@ -192,7 +206,14 @@ router.get('/:id/subjects', async (req, res) => {
       order by case cs.subject_type when 'general' then 0 else 1 end, s.name`,
     [req.params.id]
   );
-  res.json({ data: rows, general: rows.filter((subject) => subject.type === 'general'), electives: rows.filter((subject) => subject.type === 'elective') });
+  const electivesEnabled = await electivesEnabledForLevel(classRow.level);
+  const availableElectives = electivesEnabled ? rows.filter((subject) => subject.type === 'elective') : [];
+  res.json({
+    data: rows,
+    general: rows.filter((subject) => subject.type === 'general'),
+    electives: availableElectives,
+    electivesEnabled,
+  });
 });
 
 
