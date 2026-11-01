@@ -13,7 +13,6 @@ const router = Router();
 router.use(adminOnly);
 
 
-const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
 const LAYOUT_SECTIONS = [
