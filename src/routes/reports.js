@@ -74,7 +74,9 @@ function buildHeadTeacherComment({ average, grade, records, missing }) {
     case 'A':
       return `Excellent performance (${score}%). Particularly strong in ${strongest || 'the assessed subjects'}. Keep up this outstanding effort.`;
     case 'B':
-      return `Very good performance (${score}%). Strong work in ${strongest || 'several subjects'}; continue improving in ${weakest || 'all subjects'}.`;
+      return weakest && strongest && weakest !== strongest
+        ? `Very good performance (${score}%). Strong work in ${strongest}; continue improving in ${weakest}.`
+        : `Very good performance (${score}%). Build on your strengths and keep working towards an even higher standard.`;
     case 'C':
       return `Good performance (${score}%). Continue regular revision and give extra attention to ${weakest || 'challenging subjects'}.`;
     case 'D':
