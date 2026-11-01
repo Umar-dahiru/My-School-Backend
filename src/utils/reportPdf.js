@@ -325,7 +325,7 @@ function drawCard(doc, school, report, card) {
     role: 'Class Teacher',
   });
   if (layout.headTeacherComment) comments.push({
-    title: 'Head Teacher',
+    title: "Head Teacher's Comment",
     body: card.headTeacherComment || '',
     name: card.headTeacherName || '',
     signature: card.headTeacherSignature || '',
