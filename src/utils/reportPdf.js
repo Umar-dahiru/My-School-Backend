@@ -347,7 +347,7 @@ function drawCard(doc, school, report, card) {
       const x = left + i * (cw + gap);
       panelTitle(doc, c.title, x, y(), cw, 20);
       txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
-        size: 6.6, color: TEXT, valign: 'top', pad: 3, nowrap: true,
+        size: 6.3, color: TEXT, valign: 'top', pad: 3,
       });
       txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
         size: 6.5, color: MUTED, pad: 3,
