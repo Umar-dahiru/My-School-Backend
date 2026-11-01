@@ -385,7 +385,7 @@ function drawCard(doc, school, report, card) {
   }
 
   // Minimal footer; no enclosing sheet border.
-  const footerY = Math.min(y() + 5, doc.page.height - 22);
+  const footerY = y() + 5;
   doc.moveTo(left + 80, footerY).lineTo(left + width - 80, footerY).lineWidth(1).strokeColor(GREEN).stroke();
   txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 9, bold: true, italic: true, color: DARK, align: 'center' });
 
