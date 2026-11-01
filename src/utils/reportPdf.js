@@ -172,7 +172,7 @@ function drawCard(doc, school, report, card) {
     if (contacts) { txt(doc, contacts, x, yy, w, 15, { size: 8, color: MUTED, align: 'center' }); yy += 15; }
     setY(Math.max(yy, top + (logoOk ? 68 : 0)) + 5);
     doc.save().fillColor(GREEN).roundedRect(left, y(), width, 39, 6).fill().restore();
-    txt(doc, String(header.title || FALLBACK_HEADER.title).toUpperCase(), left + 5, y() + 2, width - 10, 21, { size: 11.5, bold: true, color: WHITE, align: 'center' });
+    txt(doc, String(header.title || FALLBACK_HEADER.title).toUpperCase(), left + 5, y() + 2, width - 10, 21, { size: 13, bold: true, color: WHITE, align: 'center' });
     txt(doc, `${report.term}   |   ${report.year} Session`, left + 5, y() + 21, width - 10, 15, { size: 9.5, bold: true, color: WHITE, align: 'center' });
     setY(y() + 47);
   }
