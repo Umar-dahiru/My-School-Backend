@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
+import { transaction } from '../db.js';
+import { httpError } from '../middleware/errors.js';
+import { getEducationLevelSettings, EDUCATION_LEVELS } from '../utils/educationSettings.js';
 
 const router = Router();
 
@@ -52,13 +55,21 @@ const settingsSchema = z.object({
   promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
 
+  educationSections: z.object({
+    Nursery: z.object({ electivesEnabled: z.boolean() }).strict(),
+    Primary: z.object({ electivesEnabled: z.boolean() }).strict(),
+    JSS: z.object({ electivesEnabled: z.boolean() }).strict(),
+    SSS: z.object({ electivesEnabled: z.boolean() }).strict(),
+  }).strict().optional(),
   // undefined = keep, "" or null = clear the date
   nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
 });
 
 
 router.get('/', async (_req, res) => {
-  res.json(await queryOne(SELECT_SETTINGS));
+  const settings = await queryOne(SELECT_SETTINGS);
+  settings.educationSections = await getEducationLevelSettings();
+  res.json(settings);
 });
 
 
@@ -72,43 +83,86 @@ router.put('/', adminOnly, async (req, res) => {
     return res.status(400).json({ error: 'The logo must be a PNG or JPEG image.' });
   }
 
-  await query(
-    `update settings
-        set school_name = $1,
-            short_name = $2,
-            address = $3,
-            academic_year = $4,
-            current_term = $5,
-            principal = $6,
-            admission_prefix = $7,
-            logo = case when $8::boolean then $9 else logo end,
-            require_approval = coalesce($10::boolean, require_approval),
-            attendance_edit_days = coalesce($11::int, attendance_edit_days),
-            promotion_pass_mark = coalesce($12::int, promotion_pass_mark),
-            promotion_min_attendance = coalesce($13::int, promotion_min_attendance),
-            next_term_begins = case when $14::boolean then $15::date else next_term_begins end`,
-    [
-      input.schoolName,
-      input.shortName,
-      input.address,
-      input.academicYear,
-      input.currentTerm,
-      input.principal,
-      input.admissionPrefix,
-      changeLogo,
-      newLogo,
-      input.requireApproval ?? null,
-      input.attendanceEditDays ?? null,
-      input.promotionPassMark ?? null,
-      input.promotionMinAttendance ?? null,
-      input.nextTermBegins !== undefined,
-      input.nextTermBegins || null,
-    ]
-  );
+  await transaction(async (client) => {
+    if (input.educationSections) {
+      const disabledLevels = EDUCATION_LEVELS.filter(
+        (level) => !input.educationSections[level].electivesEnabled
+      );
+      if (disabledLevels.length) {
+        const { rows: activeElectives } = await client.query(
+          `select c.level, count(*)::int as total
+             from classes c
+             join class_subjects cs on cs.class_id = c.id
+            where c.level = any($1::text[])
+              and cs.subject_type = 'elective'
+            group by c.level`,
+          [disabledLevels]
+        );
+        if (activeElectives.length) {
+          const blocked = activeElectives.map((row) => `${row.level} (${row.total} elective assignment(s))`).join(', ');
+          throw httpError(409, `Cannot disable electives while these sections still have elective subjects assigned: ${blocked}. Change those class subjects to General first, then save the section settings.`);
+        }
+      }
+    }
 
-  await logActivity(req.user, 'Settings updated', `${input.shortName}, ${input.academicYear}, ${input.currentTerm}`);
+    await client.query(
+        `update settings
+            set school_name = $1,
+                short_name = $2,
+                address = $3,
+                academic_year = $4,
+                current_term = $5,
+                principal = $6,
+                admission_prefix = $7,
+                logo = case when $8::boolean then $9 else logo end,
+                require_approval = coalesce($10::boolean, require_approval),
+                attendance_edit_days = coalesce($11::int, attendance_edit_days),
+                promotion_pass_mark = coalesce($12::int, promotion_pass_mark),
+                promotion_min_attendance = coalesce($13::int, promotion_min_attendance),
+                next_term_begins = case when $14::boolean then $15::date else next_term_begins end`,
+        [
+          input.schoolName,
+          input.shortName,
+          input.address,
+          input.academicYear,
+          input.currentTerm,
+          input.principal,
+          input.admissionPrefix,
+          changeLogo,
+          newLogo,
+          input.requireApproval ?? null,
+          input.attendanceEditDays ?? null,
+          input.promotionPassMark ?? null,
+          input.promotionMinAttendance ?? null,
+          input.nextTermBegins !== undefined,
+          input.nextTermBegins || null,
+        ]
+      );
 
-  return res.json(await queryOne(SELECT_SETTINGS));
+    if (input.educationSections) {
+      for (const level of EDUCATION_LEVELS) {
+        await client.query(
+          `insert into education_level_settings (level, electives_enabled)
+           values ($1, $2)
+           on conflict (level) do update
+             set electives_enabled = excluded.electives_enabled, updated_at = now()`,
+          [level, input.educationSections[level].electivesEnabled]
+        );
+      }
+    }
+
+    await logActivity(
+      req.user,
+      'Settings updated',
+      `${input.shortName}, ${input.academicYear}, ${input.currentTerm}${input.educationSections ? ', education section policies updated' : ''}`,
+      client
+    );
+  });
+
+  return res.json({
+    ...(await queryOne(SELECT_SETTINGS)),
+    educationSections: await getEducationLevelSettings(),
+  });
 });
 
 
