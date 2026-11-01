@@ -1,0 +1,324 @@
+import PDFDocument from 'pdfkit';
+import { gradeKeyForConfig } from './gradingConfig.js';
+
+// Clean, borderless A4 report card. Section visibility is controlled per level
+// by report_level_layouts and passed in through report.extras.layout.
+const GREEN = '#087866';
+const DARK = '#07594f';
+const PALE = '#eaf5f2';
+const PALE2 = '#f5faf8';
+const LINE = '#b9d9d2';
+const TEXT = '#123d3a';
+const MUTED = '#52716d';
+const WHITE = '#ffffff';
+const PAGE = { top: 24, bottom: 24, left: 24, right: 24 };
+const GAP = 8;
+const FALLBACK_HEADER = { title: 'STUDENT REPORT CARD', motto: '', phone: '', email: '', showLogo: true };
+
+
+function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd']; const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+}
+function longDate(value) {
+  if (!value) return '-';
+  return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+function money(amount) {
+  return `NGN ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+function txt(doc, value, x, y, w, h, opts = {}) {
+  const { size = 8.5, bold = false, color = TEXT, align = 'left', valign = 'center', pad = 5, italic = false } = opts;
+  doc.font(italic ? 'Helvetica-Oblique' : bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color);
+  const text = String(value ?? '-');
+  const th = doc.heightOfString(text, { width: Math.max(1, w - pad * 2), align, lineGap: 0 });
+  const ty = valign === 'top' ? y + pad : y + Math.max(2, (h - th) / 2);
+  doc.text(text, x + pad, ty, { width: Math.max(1, w - pad * 2), align, lineGap: 0, ellipsis: true });
+}
+function panelTitle(doc, title, x, y, w, h = 19) {
+  doc.save().fillColor(GREEN).roundedRect(x, y, w, h, 4).fill().restore();
+  txt(doc, title.toUpperCase(), x, y, w, h, { size: 8.5, bold: true, color: WHITE, align: 'left', pad: 8 });
+}
+function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
+  doc.save().fillColor(opts.fill || PALE2).rect(x, y, w, h).fill().restore();
+  doc.moveTo(x, y + h).lineTo(x + w, y + h).lineWidth(.35).strokeColor(LINE).stroke();
+  txt(doc, label, x, y, labelW, h, { size: opts.size || 8.3, color: MUTED, pad: 6 });
+  txt(doc, value, x + labelW, y, w - labelW, h, { size: opts.size || 8.3, bold: opts.bold !== false, pad: 6, align: opts.align || 'left' });
+}
+function ensure(doc, state, height) {
+  const bottom = doc.page.height - PAGE.bottom;
+  if (state.y + height > bottom) { doc.addPage(); state.y = PAGE.top; }
+}
+function drawCard(doc, school, report, card) {
+  const state = { y: PAGE.top };
+  const y = () => state.y;
+  const setY = (v) => { state.y = v; };
+  const left = PAGE.left;
+  const width = doc.page.width - PAGE.left - PAGE.right;
+  const extras = report.extras || {};
+  const header = extras.header || FALLBACK_HEADER;
+  const period = extras.period || {};
+  const fee = extras.fee || {};
+  const signature = extras.signature || { name: school.principal || 'The Principal', image: '' };
+  const gradingConfig = report.gradingConfig || {
+    caCount: 3, caMarks: [10, 10, 10], examMarks: 70,
+    grades: [
+      { min: 80, grade: 'A', remark: 'Excellent' }, { min: 70, grade: 'B', remark: 'Very Good' },
+      { min: 60, grade: 'C', remark: 'Good' }, { min: 50, grade: 'D', remark: 'Credit' },
+      { min: 40, grade: 'E', remark: 'Pass' }, { min: 0, grade: 'F', remark: 'Fail' },
+    ],
+  };
+  const passMark = gradingConfig.grades.find((grade) => grade.grade === 'E')?.min ?? 40;
+  const layout = {
+    header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
+    attendanceSummary: true, gradeKey: true, parentInfo: true,
+    classTeacherComment: true, assistantClassTeacherComment: true, principalComment: true, principalSignature: true,
+    ...(extras.layout || {}),
+  };
+
+  // School identity header: no outer page frame.
+  if (layout.header) {
+    let logoOk = false;
+    if (header.showLogo && school.logo) {
+      try { const b = Buffer.from(school.logo.split(',')[1], 'base64'); doc.image(b, left, y(), { fit: [66, 66] }); logoOk = true; } catch { /* optional logo */ }
+    }
+    const x = left + (logoOk ? 72 : 0);
+    const w = width - (logoOk ? 72 : 0);
+    const top = y();
+    txt(doc, String(school.schoolName || '').toUpperCase(), x, top, w, 25, { size: 15, bold: true, color: DARK, align: 'center', pad: 2 });
+    let yy = top + 25;
+    if (header.motto) { txt(doc, header.motto, x, yy, w, 15, { size: 9, italic: true, color: GREEN, align: 'center' }); yy += 15; }
+    if (school.address) { txt(doc, school.address, x, yy, w, 22, { size: 8.3, color: MUTED, align: 'center' }); yy += 22; }
+    const contacts = [header.phone ? `Tel: ${header.phone}` : '', header.email ? `Email: ${header.email}` : ''].filter(Boolean).join('   |   ');
+    if (contacts) { txt(doc, contacts, x, yy, w, 15, { size: 8, color: MUTED, align: 'center' }); yy += 15; }
+    setY(Math.max(yy, top + (logoOk ? 68 : 0)) + 5);
+    doc.save().fillColor(GREEN).roundedRect(left, y(), width, 39, 6).fill().restore();
+    txt(doc, String(header.title || FALLBACK_HEADER.title).toUpperCase(), left + 5, y() + 2, width - 10, 21, { size: 13, bold: true, color: WHITE, align: 'center' });
+    txt(doc, `${report.term}   |   ${report.year} Session`, left + 5, y() + 21, width - 10, 15, { size: 9.5, bold: true, color: WHITE, align: 'center' });
+    setY(y() + 47);
+  }
+
+  // Student particulars in a lightly shaded, open grid.
+  if (layout.studentInfo) {
+    const student = card.student || {};
+    const positionText = card.position
+      ? `${ordinal(card.position)} of ${card.of}`
+      : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
+    const recommendationLabels = {
+      promote: 'Recommend promotion',
+      review: 'Needs review',
+      repeat: 'Recommend repeat',
+      no_data: 'Insufficient results',
+    };
+    const fields = [
+      ['Student Name', student.name], ['Admission No.', student.admissionNo], ['Gender', student.gender],
+      ['Date of Birth', student.dateOfBirth || '-'], ['Age', student.age == null ? '-' : `${student.age} years`],
+      ['Class / Section', report.class?.name], ['Education Level', report.class?.level],
+      ['Parent / Guardian', student.parentName || '-'], ['Class Teacher', card.classTeacherName || report.class?.classTeacherName || '-'],
+      ['Class Position', positionText],
+      ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
+      ['Admin Decision', card.promotionDecision || 'Not recorded'],
+    ];
+    const cols = 4; const cw = width / cols; const rh = 25;
+    ensure(doc, state, rh * 3 + 7);
+    fields.forEach(([label, value], i) => {
+      const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
+      if ((row + col) % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, yy, cw, rh).fill().restore(); }
+      txt(doc, `${label}:`, xx, yy + 1, cw, 10, { size: 7.2, color: MUTED, pad: 5 });
+      txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 8.6, bold: true, color: DARK, pad: 5 });
+      if (col > 0) doc.moveTo(xx, yy + 3).lineTo(xx, yy + rh - 3).lineWidth(.4).strokeColor(LINE).stroke();
+    });
+    setY(y() + rh * 3 + 8);
+  }
+
+  // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
+  if (layout.subjectResults) {
+    const cols = [
+      ['No.', 24, 'center'], ['Subject', 111, 'left'], ['Max Score', 38, 'center'], ['CA1', 32, 'center'], ['CA2', 32, 'center'],
+      ['CA3', 32, 'center'], ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 82, 'left'],
+    ];
+    const scale = width / cols.reduce((s, c) => s + c[1], 0);
+    const widths = cols.map(c => c[1] * scale);
+    const rowH = 20;
+    const drawHead = () => {
+      let xx = left;
+      cols.forEach(([label,,align], i) => {
+        doc.save().fillColor(DARK).rect(xx, y(), widths[i], 25).fill().restore();
+        txt(doc, label, xx, y(), widths[i], 25, { size: 7.2, bold: true, color: WHITE, align, pad: 2 });
+        xx += widths[i];
+      });
+      setY(y() + 25);
+    };
+    const drawMaximumRow = () => {
+      const maximums = [
+        'Maximum marks', '', 100,
+        gradingConfig.caCount >= 1 ? gradingConfig.caMarks[0] : '—',
+        gradingConfig.caCount >= 2 ? gradingConfig.caMarks[1] : '—',
+        gradingConfig.caCount >= 3 ? gradingConfig.caMarks[2] : '—',
+        gradingConfig.examMarks, 100, '', '',
+      ];
+      let xx = left;
+      maximums.forEach((value, i) => {
+        doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
+        doc.moveTo(xx, y() + 16).lineTo(xx + widths[i], y() + 16).lineWidth(.35).strokeColor(LINE).stroke();
+        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6.5 : 7, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
+        xx += widths[i];
+      });
+      setY(y() + 16);
+    };
+    ensure(doc, state, 61);
+    panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead(); drawMaximumRow();
+    const records = card.records || [];
+    if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
+    records.forEach((r, index) => {
+      if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
+      const values = [
+        index + 1, r.subject, 100,
+        gradingConfig.caCount >= 1 ? r.ca1 : '—',
+        gradingConfig.caCount >= 2 ? r.ca2 : '—',
+        gradingConfig.caCount >= 3 ? r.ca3 : '—',
+        r.exam, r.total, r.grade, r.remark,
+      ];
+      let xx = left;
+      values.forEach((v, i) => {
+        if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
+        doc.moveTo(xx, y() + rowH).lineTo(xx + widths[i], y() + rowH).lineWidth(.35).strokeColor(LINE).stroke();
+        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 6.8 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 3 });
+        xx += widths[i];
+      });
+      setY(y() + rowH);
+    });
+    setY(y() + 8);
+  }
+
+  // Summary panels adapt to the selected sections; no blank columns are left behind.
+  const panels = [];
+  if (layout.subjectSummary) panels.push({ title: 'Subject Performance Summary', rows: [
+    ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => Number(r.total) >= passMark).length],
+    ['Subjects failed', (card.records || []).filter(r => Number(r.total) < passMark).length], ['Overall total', card.total == null ? 'Pending — incomplete results' : `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
+    ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
+    ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked'],
+  ] });
+  if (layout.attendanceSummary) {
+    const a = card.attendance;
+    panels.push({ title: 'Attendance Summary', rows: [
+      ['Days school opened', a ? a.opened : '-'], ['Days present', a ? a.present : '-'], ['Days late', a ? a.late : '-'],
+      ['Days absent', a ? a.absent : '-'], ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
+    ] });
+  }
+  if (layout.gradeKey) panels.push({
+    title: 'Key to Grades',
+    rows: gradeKeyForConfig(gradingConfig).map(g => [`${g.range}`, `${g.grade} — ${g.remark}`]),
+  });
+  if (panels.length) {
+    const gap = 6; const panelW = (width - gap * (panels.length - 1)) / panels.length;
+    const maxRows = Math.max(...panels.map(p => p.rows.length)); const headH = 20; const rowH = Math.max(13, Math.min(18, 83 / maxRows));
+    ensure(doc, state, headH + maxRows * rowH + 8);
+    panels.forEach((p, pi) => {
+      const px = left + pi * (panelW + gap);
+      panelTitle(doc, p.title, px, y(), panelW, headH);
+      p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 7.2 }));
+    });
+    setY(y() + headH + maxRows * rowH + 8);
+  }
+
+  if (layout.parentInfo) {
+    const notices = [];
+    if (period.schoolCloses) notices.push(['School closes on', longDate(period.schoolCloses)]);
+    if (period.nextTermBegins) notices.push(['School resumes on', longDate(period.nextTermBegins)]);
+    if (fee.amount != null || fee.note) notices.push([`Next term school fees (${report.class?.level || ''})`, [fee.amount != null ? money(fee.amount) : '', fee.note].filter(Boolean).join(' — ')]);
+    if (period.notice) notices.push(['Notice to parents', period.notice]);
+    if (notices.length) {
+      ensure(doc, state, 20 + notices.length * 19 + 8);
+      panelTitle(doc, 'Important Information for Parents / Guardians', left, y(), width, 19); setY(y() + 19);
+      notices.forEach(([a,b]) => { softRow(doc, left, y(), width, 19, a, b, 160, { size: 8 }); setY(y() + 19); });
+      setY(y() + 8);
+    }
+  }
+
+  // Teacher / assistant teacher / principal panels. Only enabled sections are
+  // included; the remaining panels automatically expand to use the available width.
+  const comments = [];
+  if (layout.classTeacherComment) comments.push({
+    title: "Class Teacher's Comment",
+    body: card.teacherComment || '',
+    name: card.classTeacherName || '',
+    signature: card.classTeacherSignature || '',
+    role: 'Class Teacher',
+  });
+  if (layout.assistantClassTeacherComment) comments.push({
+    title: 'Assistant Class Teacher',
+    body: card.assistantTeacherComment || '',
+    name: card.assistantClassTeacherName || '',
+    signature: card.assistantClassTeacherSignature || '',
+    role: 'Assistant Class Teacher',
+  });
+  if (layout.principalComment) comments.push({
+    title: "Principal's Comment",
+    body: card.principalComment || '',
+    name: signature.name || school.principal || 'The Principal',
+    signature: layout.principalSignature ? signature.image : '',
+    role: 'Principal',
+  });
+  if (comments.length) {
+    const gap = 6;
+    const cw = (width - gap * (comments.length - 1)) / comments.length;
+    const ch = 88;
+    ensure(doc, state, ch + 8);
+    comments.forEach((c, i) => {
+      const x = left + i * (cw + gap);
+      panelTitle(doc, c.title, x, y(), cw, 20);
+      txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
+        size: 7.5, color: TEXT, valign: 'top', pad: 4,
+      });
+      txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
+        size: 7.2, color: MUTED, pad: 4,
+      });
+      if (c.signature) {
+        try {
+          const b = Buffer.from(c.signature.split(',')[1], 'base64');
+          doc.image(b, x + cw - 76, y() + 42, { fit: [70, 24] });
+        } catch { /* leave a signing line */ }
+      }
+      doc.moveTo(x + 5, y() + 69).lineTo(x + cw - 5, y() + 69)
+        .lineWidth(.5).strokeColor(LINE).stroke();
+      txt(doc, 'Signature: __________________', x + 3, y() + 69, cw - 6, 10, {
+        size: 6.8, color: MUTED, pad: 4,
+      });
+      txt(doc, 'Date: __________________', x + 3, y() + 78, cw - 6, 9, {
+        size: 6.8, color: MUTED, pad: 4,
+      });
+    });
+    setY(y() + ch + 8);
+  } else if (layout.principalSignature) {
+    ensure(doc, state, 60);
+    const sw = 190; const sx = left + width - sw;
+    if (signature.image) { try { const b = Buffer.from(signature.image.split(',')[1], 'base64'); doc.image(b, sx, y(), { fit: [sw, 34] }); } catch { /* optional */ } }
+    doc.moveTo(sx, y() + 38).lineTo(sx + sw, y() + 38).lineWidth(.5).strokeColor(LINE).stroke();
+    txt(doc, signature.name || 'The Principal', sx, y() + 39, sw, 13, { size: 8, bold: true, align: 'center' });
+    txt(doc, 'Principal', sx, y() + 51, sw, 10, { size: 7.5, color: MUTED, align: 'center' });
+    setY(y() + 62);
+  }
+
+  if (report.pendingSubjects?.length) {
+    ensure(doc, state, 20);
+    txt(doc, `Results for ${report.pendingSubjects.join(', ')} are awaiting approval and are not shown.`, left, y(), width, 18, { size: 7.5, italic: true, color: MUTED });
+    setY(y() + 18);
+  }
+
+  // Minimal footer; no enclosing sheet border.
+  const footerY = Math.min(y() + 5, doc.page.height - 22);
+  doc.moveTo(left + 80, footerY).lineTo(left + width - 80, footerY).lineWidth(1).strokeColor(GREEN).stroke();
+  txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 9, bold: true, italic: true, color: DARK, align: 'center' });
+}
+
+export function streamReportPdf(res, { school, report, cards, fileName }) {
+  const safeName = String(fileName || 'report-card').replace(/[^\w\- ]+/g, '').trim() || 'report-card';
+  const doc = new PDFDocument({ size: 'A4', margins: PAGE, info: { Title: `Report card - ${safeName}`, Author: school.schoolName } });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  doc.pipe(res);
+  (cards || []).forEach((card, index) => { if (index) doc.addPage(); drawCard(doc, school, report, card); });
+  doc.end();
+}
