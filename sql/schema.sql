@@ -677,6 +677,21 @@ create table if not exists report_head_teacher_signatures (
 alter table report_head_teacher_comments enable row level security;
 alter table report_head_teacher_signatures enable row level security;
 
+-- Keep existing per-level layout choices when renaming the former assistant
+-- class teacher visibility setting.
+update report_level_layouts
+   set sections = (sections - 'assistantClassTeacherComment')
+                  || jsonb_build_object(
+                       'headTeacherComment',
+                       coalesce(
+                         sections -> 'headTeacherComment',
+                         sections -> 'assistantClassTeacherComment',
+                         'false'::jsonb
+                       )
+                     ),
+       updated_at = now()
+ where sections ? 'assistantClassTeacherComment';
+
 
 -- =====================================================================
 -- Report-card refinement: per-level grading configuration snapshots
