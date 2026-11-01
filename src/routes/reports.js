@@ -231,6 +231,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       .map(([, subjectName]) => subjectName);
     const complete = enrolled.size > 0 && missing.length === 0 && records.length === enrolled.size;
     const total = complete ? recordedTotal : null;
+    const average = complete ? recordedTotal / enrolled.size : null;
     const roundedAverage = average == null ? null : Math.round(average * 100) / 100;
     const overallGrade = roundedAverage == null
       ? null
