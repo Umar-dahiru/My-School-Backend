@@ -28,12 +28,31 @@ function money(amount) {
   return `NGN ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 function txt(doc, value, x, y, w, h, opts = {}) {
-  const { size = 8.5, bold = false, color = TEXT, align = 'left', valign = 'center', pad = 5, italic = false } = opts;
-  doc.font(italic ? 'Helvetica-Oblique' : bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color);
+  const {
+    size = 8.5, bold = false, color = TEXT, align = 'left',
+    valign = 'center', pad = 5, italic = false,
+    fit = false, minSize = 6, nowrap = false,
+  } = opts;
+  const font = italic ? 'Helvetica-Oblique' : bold ? 'Helvetica-Bold' : 'Helvetica';
   const text = String(value ?? '-');
-  const th = doc.heightOfString(text, { width: Math.max(1, w - pad * 2), align, lineGap: 0 });
+  const availableWidth = Math.max(1, w - pad * 2);
+  let actualSize = size;
+
+  doc.font(font).fontSize(actualSize);
+  if (fit) {
+    while (actualSize > minSize && doc.widthOfString(text) > availableWidth) {
+      actualSize = Math.max(minSize, actualSize - 0.5);
+      doc.fontSize(actualSize);
+    }
+  }
+
+  const th = nowrap
+    ? actualSize * 1.2
+    : doc.heightOfString(text, { width: availableWidth, align, lineGap: 0 });
   const ty = valign === 'top' ? y + pad : y + Math.max(2, (h - th) / 2);
-  doc.text(text, x + pad, ty, { width: Math.max(1, w - pad * 2), align, lineGap: 0, ellipsis: true });
+  doc.fillColor(color).text(text, x + pad, ty, {
+    width: availableWidth, align, lineGap: 0, ellipsis: true, lineBreak: !nowrap,
+  });
 }
 function panelTitle(doc, title, x, y, w, h = 19) {
   doc.save().fillColor(GREEN).roundedRect(x, y, w, h, 4).fill().restore();
@@ -45,9 +64,54 @@ function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
   txt(doc, label, x, y, labelW, h, { size: opts.size || 8.3, color: MUTED, pad: 6 });
   txt(doc, value, x + labelW, y, w - labelW, h, { size: opts.size || 8.3, bold: opts.bold !== false, pad: 6, align: opts.align || 'left' });
 }
-function ensure(doc, state, height) {
-  const bottom = doc.page.height - PAGE.bottom;
-  if (state.y + height > bottom) { doc.addPage(); state.y = PAGE.top; }
+// Report cards are kept to one A4 page. drawCard() estimates the complete
+// enabled layout and scales it uniformly before drawing, so sections do not spill
+// onto an extra page.
+function ensure() { /* single-page layout: scaling is handled before drawing */ }
+
+function estimateCardHeight({ school, report, card, layout, header, period, fee }) {
+  let height = 20; // footer and breathing room
+
+  if (layout.header) {
+    const contacts = [header.phone ? `Tel: ${header.phone}` : '', header.email ? `Email: ${header.email}` : ''].filter(Boolean).join('   |   ');
+    const headerTextHeight = 25 + (header.motto ? 15 : 0) + (school.address ? 22 : 0) + (contacts ? 15 : 0);
+    const logoHeight = header.showLogo && school.logo ? 68 : 0;
+    height += Math.max(headerTextHeight, logoHeight) + 5 + 47;
+  }
+
+  if (layout.studentInfo) height += 25 * 3 + 8;
+
+  if (layout.subjectResults) {
+    const count = (card.records || []).length;
+    height += 20 + 25 + 16 + (count ? count * 20 : 27) + 8;
+  }
+
+  let maxPanelRows = 0;
+  if (layout.subjectSummary) maxPanelRows = Math.max(maxPanelRows, 7);
+  if (layout.attendanceSummary) maxPanelRows = Math.max(maxPanelRows, 6);
+  if (layout.gradeKey) maxPanelRows = Math.max(maxPanelRows, (report.gradingConfig?.grades || []).length || 6);
+  if (maxPanelRows) {
+    const rowH = Math.max(13, Math.min(18, 83 / maxPanelRows));
+    height += 20 + maxPanelRows * rowH + 8;
+  }
+
+  if (layout.parentInfo) {
+    let notices = 0;
+    if (period.schoolCloses) notices += 1;
+    if (period.nextTermBegins) notices += 1;
+    if (fee.amount != null || fee.note) notices += 1;
+    if (period.notice) notices += 1;
+    if (notices) height += 19 + notices * 19 + 8;
+  }
+
+  const commentCount = Number(Boolean(layout.classTeacherComment))
+    + Number(Boolean(layout.assistantClassTeacherComment))
+    + Number(Boolean(layout.principalComment));
+  if (commentCount) height += 88 + 8;
+  else if (layout.principalSignature) height += 62;
+
+  if (report.pendingSubjects?.length) height += 18;
+  return height + 8;
 }
 function drawCard(doc, school, report, card) {
   const state = { y: PAGE.top };
@@ -76,6 +140,19 @@ function drawCard(doc, school, report, card) {
     ...(extras.layout || {}),
   };
 
+  // Fit all enabled sections to one A4 page. The scale is calculated per card,
+  // so schools can hide sections in Settings and use the recovered space.
+  const requiredHeight = estimateCardHeight({ school, report, card, layout, header, period, fee });
+  const availableHeight = doc.page.height - PAGE.top - PAGE.bottom;
+  const pageScale = Math.min(1, availableHeight / requiredHeight);
+  const scaled = pageScale < 0.999;
+  if (scaled) {
+    const offsetX = (doc.page.width * (1 - pageScale)) / 2;
+    const offsetY = PAGE.top * (1 - pageScale);
+    doc.save();
+    doc.transform(pageScale, 0, 0, pageScale, offsetX, offsetY);
+  }
+
   // School identity header: no outer page frame.
   if (layout.header) {
     let logoOk = false;
@@ -85,7 +162,9 @@ function drawCard(doc, school, report, card) {
     const x = left + (logoOk ? 72 : 0);
     const w = width - (logoOk ? 72 : 0);
     const top = y();
-    txt(doc, String(school.schoolName || '').toUpperCase(), x, top, w, 25, { size: 15, bold: true, color: DARK, align: 'center', pad: 2 });
+    txt(doc, String(school.schoolName || '').toUpperCase(), x, top, w, 25, {
+      size: 15, minSize: 8, fit: true, nowrap: true, bold: true, color: DARK, align: 'center', pad: 2,
+    });
     let yy = top + 25;
     if (header.motto) { txt(doc, header.motto, x, yy, w, 15, { size: 9, italic: true, color: GREEN, align: 'center' }); yy += 15; }
     if (school.address) { txt(doc, school.address, x, yy, w, 22, { size: 8.3, color: MUTED, align: 'center' }); yy += 22; }
@@ -171,7 +250,6 @@ function drawCard(doc, school, report, card) {
     const records = card.records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
-      if (y() + rowH > doc.page.height - PAGE.bottom) { doc.addPage(); setY(PAGE.top); drawHead(); drawMaximumRow(); }
       const values = [
         index + 1, r.subject, 100,
         gradingConfig.caCount >= 1 ? r.ca1 : '—',
@@ -269,7 +347,7 @@ function drawCard(doc, school, report, card) {
       const x = left + i * (cw + gap);
       panelTitle(doc, c.title, x, y(), cw, 20);
       txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
-        size: 7.5, color: TEXT, valign: 'top', pad: 4,
+        size: 7.5, color: TEXT, valign: 'top', pad: 4, nowrap: true,
       });
       txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
         size: 7.2, color: MUTED, pad: 4,
@@ -310,6 +388,8 @@ function drawCard(doc, school, report, card) {
   const footerY = Math.min(y() + 5, doc.page.height - 22);
   doc.moveTo(left + 80, footerY).lineTo(left + width - 80, footerY).lineWidth(1).strokeColor(GREEN).stroke();
   txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 9, bold: true, italic: true, color: DARK, align: 'center' });
+
+  if (scaled) doc.restore();
 }
 
 export function streamReportPdf(res, { school, report, cards, fileName }) {
