@@ -26,7 +26,6 @@ const headTeacherSchema = z.object({
   term: z.enum(['First Term', 'Second Term', 'Third Term']),
   headTeacherName: z.string().trim().max(100).default(''),
   headTeacherSignature: z.string().max(300000).optional(),
-  comment: z.string().trim().max(500).default(''),
 });
 const HEAD_TEACHER_SIGNATURE_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
@@ -51,6 +50,42 @@ function ageAt(dateOfBirth, referenceDate) {
     (ref.getMonth() === dob.getMonth() && ref.getDate() < dob.getDate());
   if (beforeBirthday) age -= 1;
   return age;
+}
+
+
+/**
+ * Produce an individual Head Teacher comment from the student's result.
+ * Uses the configured overall grade plus the strongest/weakest recorded subjects.
+ */
+function buildHeadTeacherComment({ average, grade, records, missing }) {
+  if (average == null) {
+    if (missing.length) {
+      return 'Assessment is incomplete or awaiting approval. Please complete the outstanding subject results.';
+    }
+    return 'There is not enough assessment data to evaluate this student at this time.';
+  }
+
+  const rankedSubjects = [...records].sort((a, b) => Number(b.total) - Number(a.total));
+  const strongest = rankedSubjects[0]?.subject || '';
+  const weakest = rankedSubjects.at(-1)?.subject || '';
+  const score = Number(average).toFixed(1);
+
+  switch (grade) {
+    case 'A':
+      return `Excellent performance (${score}%). Particularly strong in ${strongest || 'the assessed subjects'}. Keep up this outstanding effort.`;
+    case 'B':
+      return `Very good performance (${score}%). Strong work in ${strongest || 'several subjects'}; continue improving in ${weakest || 'all subjects'}.`;
+    case 'C':
+      return `Good performance (${score}%). Continue regular revision and give extra attention to ${weakest || 'challenging subjects'}.`;
+    case 'D':
+      return `Fair performance (${score}%). More practice is needed, especially in ${weakest || 'the weaker subjects'}.`;
+    case 'E':
+      return `Pass performance (${score}%). Greater consistency and focused study are needed, particularly in ${weakest || 'the weaker subjects'}.`;
+    case 'F':
+      return `Performance needs improvement (${score}%). Seek support and focus on strengthening ${weakest || 'the weaker subjects'}.`;
+    default:
+      return `Overall performance is ${score}%. Continue working steadily across all subjects.`;
+  }
 }
 
 async function findClassStudents(classId, year, term = null) {
@@ -179,13 +214,6 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       where class_id = $1 and academic_year = $2 and term = $3`,
     [classId, year, term]
   );
-  const headTeacherComment = await queryOne(
-    `select comment
-       from report_head_teacher_class_comments
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [classId, year, term]
-  );
-
   const rows = students.map((student) => {
     const enrolled = enrolledByStudent.get(student.id) || new Map();
     const records = scores
@@ -201,20 +229,28 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       .map(([, subjectName]) => subjectName);
     const complete = enrolled.size > 0 && missing.length === 0 && records.length === enrolled.size;
     const total = complete ? recordedTotal : null;
-    const average = complete ? recordedTotal / enrolled.size : null;
+    const roundedAverage = average == null ? null : Math.round(average * 100) / 100;
+    const overallGrade = roundedAverage == null
+      ? null
+      : gradeForConfig(roundedAverage, records[0]?.gradingConfig || fallbackGradingConfig);
 
     return {
       student,
       records,
       subjectsCount: enrolled.size,
       total,
-      average: average == null ? null : Math.round(average * 100) / 100,
-      ...(average == null ? {} : gradeForConfig(average, records[0]?.gradingConfig || fallbackGradingConfig)),
+      average: roundedAverage,
+      ...(overallGrade || {}),
       missing,
-      // Comments remain blank until an authorised staff member enters an actual comment.
+      // Head Teacher comment is generated separately for every student from their own results.
       teacherComment: '',
       classTeacherName: classRow.classTeacherName || '',
-      headTeacherComment: headTeacherComment?.comment || '',
+      headTeacherComment: buildHeadTeacherComment({
+        average: roundedAverage,
+        grade: overallGrade?.grade,
+        records,
+        missing,
+      }),
       headTeacherName: headTeacher?.name || '',
       headTeacherSignature: headTeacher?.signature || '',
       principalComment: '',
@@ -398,17 +434,9 @@ router.get('/class/:classId/head-teacher', adminOnly, async (req, res) => {
       where class_id = $1 and academic_year = $2 and term = $3`,
     [req.params.classId, year, term]
   );
-  const headTeacherComment = await queryOne(
-    `select comment
-       from report_head_teacher_class_comments
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [req.params.classId, year, term]
-  );
-
   res.json({
     class: classRow,
     headTeacher: headTeacher || { name: '', signature: '' },
-    comment: headTeacherComment?.comment || '',
   });
 });
 
@@ -446,29 +474,10 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
       ]
     );
 
-    if (input.comment) {
-      await client.query(
-        `insert into report_head_teacher_class_comments
-           (class_id, academic_year, term, comment, updated_by)
-         values ($1, $2, $3, $4, $5)
-         on conflict (class_id, academic_year, term) do update
-            set comment = excluded.comment,
-                updated_by = excluded.updated_by,
-                updated_at = now()`,
-        [req.params.classId, input.year, input.term, input.comment, req.user.id]
-      );
-    } else {
-      await client.query(
-        `delete from report_head_teacher_class_comments
-          where class_id = $1 and academic_year = $2 and term = $3`,
-        [req.params.classId, input.year, input.term]
-      );
-    }
-
     await logActivity(
       req.user,
       'Head Teacher report details updated',
-      `${classRow.name}, ${input.term} ${input.year}: class-wide Head Teacher comment updated`,
+      `${classRow.name}, ${input.term} ${input.year}: Head Teacher name/signature updated; comments are automatic`,
       client
     );
   });
@@ -479,16 +488,8 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
       where class_id = $1 and academic_year = $2 and term = $3`,
     [req.params.classId, input.year, input.term]
   );
-  const headTeacherComment = await queryOne(
-    `select comment
-       from report_head_teacher_class_comments
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [req.params.classId, input.year, input.term]
-  );
-
   res.json({
     headTeacher: headTeacher || { name: '', signature: '' },
-    comment: headTeacherComment?.comment || '',
   });
 });
 
