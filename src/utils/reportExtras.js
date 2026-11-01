@@ -79,10 +79,17 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     [levelKey]
   );
   const layout = {
-    header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
-    attendanceSummary: true, gradeKey: true, parentInfo: true,
-    classTeacherComment: true, assistantClassTeacherComment: true,
-    principalComment: true, principalSignature: true,
+    header: true,
+    studentInfo: true,
+    subjectResults: true,
+    subjectSummary: true,
+    attendanceSummary: false,
+    gradeKey: false,
+    parentInfo: false,
+    classTeacherComment: true,
+    assistantClassTeacherComment: false,
+    principalComment: true,
+    principalSignature: true,
     ...(layoutRow?.sections || {}),
   };
 
