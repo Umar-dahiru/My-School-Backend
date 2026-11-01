@@ -677,6 +677,9 @@ create table if not exists report_head_teacher_signatures (
 alter table report_head_teacher_comments enable row level security;
 alter table report_head_teacher_signatures enable row level security;
 
+create index if not exists report_head_teacher_comments_period_idx
+  on report_head_teacher_comments (class_id, academic_year, term, student_id);
+
 -- Keep existing per-level layout choices when renaming the former assistant
 -- class teacher visibility setting.
 update report_level_layouts
