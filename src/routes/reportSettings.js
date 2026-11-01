@@ -19,7 +19,19 @@ const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
   'gradeKey', 'parentInfo', 'classTeacherComment', 'assistantClassTeacherComment', 'principalComment', 'principalSignature',
 ];
-const DEFAULT_LAYOUT = Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, true]));
+const DEFAULT_LAYOUT = {
+  header: true,
+  studentInfo: true,
+  subjectResults: true,
+  subjectSummary: true,
+  attendanceSummary: false,
+  gradeKey: false,
+  parentInfo: false,
+  classTeacherComment: true,
+  assistantClassTeacherComment: false,
+  principalComment: true,
+  principalSignature: true,
+};
 
 const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
 
