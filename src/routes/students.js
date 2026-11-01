@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
+import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
 
 const router = Router();
 
@@ -112,6 +113,17 @@ function studentValues(student, admissionNo) {
 
 
 async function validateElective(classId, electiveSubjectId) {
+  const classRow = await queryOne('select level from classes where id = $1', [classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+
+  const enabled = await electivesEnabledForLevel(classRow.level);
+  if (!enabled) {
+    if (electiveSubjectId) {
+      throw httpError(400, `Elective courses are disabled for the ${classRow.level} section in School settings.`);
+    }
+    return null;
+  }
+
   const { rows: electives } = await query(
     `select cs.subject_id as id
        from class_subjects cs join subjects s on s.id = cs.subject_id
@@ -313,8 +325,9 @@ router.post('/import', adminOnly, async (req, res) => {
   const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
   const prefix = await loadPrefix();
 
-  const classRows = (await query('select id, name from classes')).rows;
-  const classIdByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c.id]));
+  const classRows = (await query('select id, name, level from classes')).rows;
+  const classByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c]));
+  const educationSections = await getEducationLevelSettings();
   const { rows: offered } = await query(`select cs.class_id as "classId", s.id as "subjectId", s.code, cs.subject_type as type from class_subjects cs join subjects s on s.id = cs.subject_id where s.status = 'active'`);
   const offeredByClass = new Map();
   for (const subject of offered) { if (!offeredByClass.has(subject.classId)) offeredByClass.set(subject.classId, []); offeredByClass.get(subject.classId).push(subject); }
@@ -337,21 +350,26 @@ router.post('/import', adminOnly, async (req, res) => {
       // "0001" gets the school prefix; a number with a slash is used as it is.
       const entered = parsed.data.admissionNo;
       const admissionNo = entered.includes('/') ? entered : `${prefix}${entered}`;
-      const classId = classIdByName.get(parsed.data.className.toLowerCase());
+      const classInfo = classByName.get(parsed.data.className.toLowerCase());
+      const classId = classInfo?.id || null;
 
-      if (!classId) {
+      if (!classInfo) {
         problems.push(`className: class "${parsed.data.className}" not found`);
       }
       let electiveSubjectId = null;
-      if (classId) {
+      if (classInfo) {
+        const code = parsed.data.electiveSubjectCode.toLowerCase();
+        const sectionAllowsElectives = educationSections[classInfo.level]?.electivesEnabled === true;
         const classElectives = (offeredByClass.get(classId) || []).filter((subject) => subject.type === 'elective');
-        if (classElectives.length) {
-          const code = parsed.data.electiveSubjectCode.toLowerCase();
+
+        if (!sectionAllowsElectives) {
+          if (code) problems.push(`ElectiveSubjectCode: elective courses are disabled for the ${classInfo.level} section in School settings`);
+        } else if (classElectives.length) {
           const match = classElectives.find((subject) => subject.code.toLowerCase() === code);
           if (!code) problems.push('ElectiveSubjectCode: required because this class has elective subjects');
           else if (!match) problems.push(`ElectiveSubjectCode: ${parsed.data.electiveSubjectCode} is not an elective offered by ${parsed.data.className}`);
           else electiveSubjectId = match.subjectId;
-        } else if (parsed.data.electiveSubjectCode) {
+        } else if (code) {
           problems.push('ElectiveSubjectCode: this class has no elective subjects');
         }
       }
