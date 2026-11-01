@@ -680,6 +680,18 @@ alter table report_head_teacher_signatures enable row level security;
 create index if not exists report_head_teacher_comments_period_idx
   on report_head_teacher_comments (class_id, academic_year, term, student_id);
 
+-- One shared Head Teacher comment per class, academic session and term.
+create table if not exists report_head_teacher_class_comments (
+  class_id      uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term          text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  comment       text not null default '',
+  updated_by    uuid references users (id) on delete set null,
+  updated_at    timestamptz not null default now(),
+  primary key (class_id, academic_year, term)
+);
+alter table report_head_teacher_class_comments enable row level security;
+
 -- Keep existing per-level layout choices when renaming the former assistant
 -- class teacher visibility setting.
 update report_level_layouts
