@@ -4,7 +4,7 @@ import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
-import { gradeKey } from '../utils/grading.js';
+import { LEVELS, getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { canonicalLevel } from '../utils/reportExtras.js';
 
 const router = Router();
@@ -128,13 +128,18 @@ router.get('/', async (req, res) => {
     layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout };
   });
 
+  const gradeKeys = {};
+  for (const level of LEVELS) {
+    gradeKeys[level] = gradeKeyForConfig(await getLevelGradingConfig(level));
+  }
+
   res.json({
     header,
     period: { year, term, ...period },
     fees,
     levels,
     layouts,
-    gradeKey: gradeKey(),
+    gradeKeys,
   });
 });
 
