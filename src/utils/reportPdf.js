@@ -56,7 +56,7 @@ function txt(doc, value, x, y, w, h, opts = {}) {
 }
 function panelTitle(doc, title, x, y, w, h = 19) {
   doc.save().fillColor(GREEN).roundedRect(x, y, w, h, 4).fill().restore();
-  txt(doc, title.toUpperCase(), x, y, w, h, { size: 8.5, bold: true, color: WHITE, align: 'left', pad: 8 });
+  txt(doc, title.toUpperCase(), x, y, w, h, { size: 7.6, bold: true, color: WHITE, align: 'left', pad: 7 });
 }
 function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
   doc.save().fillColor(opts.fill || PALE2).rect(x, y, w, h).fill().restore();
@@ -79,11 +79,11 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
     height += Math.max(headerTextHeight, logoHeight) + 5 + 47;
   }
 
-  if (layout.studentInfo) height += 25 * 3 + 8;
+  if (layout.studentInfo) height += 22 * 3 + 8;
 
   if (layout.subjectResults) {
     const count = (card.records || []).length;
-    height += 20 + 25 + 16 + (count ? count * 20 : 27) + 8;
+    height += 20 + 25 + 16 + (count ? count * 18 : 27) + 8;
   }
 
   let maxPanelRows = 0;
@@ -172,7 +172,7 @@ function drawCard(doc, school, report, card) {
     if (contacts) { txt(doc, contacts, x, yy, w, 15, { size: 8, color: MUTED, align: 'center' }); yy += 15; }
     setY(Math.max(yy, top + (logoOk ? 68 : 0)) + 5);
     doc.save().fillColor(GREEN).roundedRect(left, y(), width, 39, 6).fill().restore();
-    txt(doc, String(header.title || FALLBACK_HEADER.title).toUpperCase(), left + 5, y() + 2, width - 10, 21, { size: 13, bold: true, color: WHITE, align: 'center' });
+    txt(doc, String(header.title || FALLBACK_HEADER.title).toUpperCase(), left + 5, y() + 2, width - 10, 21, { size: 11.5, bold: true, color: WHITE, align: 'center' });
     txt(doc, `${report.term}   |   ${report.year} Session`, left + 5, y() + 21, width - 10, 15, { size: 9.5, bold: true, color: WHITE, align: 'center' });
     setY(y() + 47);
   }
@@ -198,13 +198,13 @@ function drawCard(doc, school, report, card) {
       ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
       ['Admin Decision', card.promotionDecision || 'Not recorded'],
     ];
-    const cols = 4; const cw = width / cols; const rh = 25;
+    const cols = 4; const cw = width / cols; const rh = 22;
     ensure(doc, state, rh * 3 + 7);
     fields.forEach(([label, value], i) => {
       const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
       if ((row + col) % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, yy, cw, rh).fill().restore(); }
-      txt(doc, `${label}:`, xx, yy + 1, cw, 10, { size: 7.2, color: MUTED, pad: 5 });
-      txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 8.6, bold: true, color: DARK, pad: 5 });
+      txt(doc, `${label}:`, xx, yy + 1, cw, 10, { size: 6.4, color: MUTED, pad: 4 });
+      txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 7.4, bold: true, color: DARK, pad: 4 });
       if (col > 0) doc.moveTo(xx, yy + 3).lineTo(xx, yy + rh - 3).lineWidth(.4).strokeColor(LINE).stroke();
     });
     setY(y() + rh * 3 + 8);
@@ -218,12 +218,12 @@ function drawCard(doc, school, report, card) {
     ];
     const scale = width / cols.reduce((s, c) => s + c[1], 0);
     const widths = cols.map(c => c[1] * scale);
-    const rowH = 20;
+    const rowH = 18;
     const drawHead = () => {
       let xx = left;
       cols.forEach(([label,,align], i) => {
         doc.save().fillColor(DARK).rect(xx, y(), widths[i], 25).fill().restore();
-        txt(doc, label, xx, y(), widths[i], 25, { size: 7.2, bold: true, color: WHITE, align, pad: 2 });
+        txt(doc, label, xx, y(), widths[i], 25, { size: 6.6, bold: true, color: WHITE, align, pad: 2 });
         xx += widths[i];
       });
       setY(y() + 25);
@@ -240,7 +240,7 @@ function drawCard(doc, school, report, card) {
       maximums.forEach((value, i) => {
         doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
         doc.moveTo(xx, y() + 16).lineTo(xx + widths[i], y() + 16).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6.5 : 7, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
+        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6 : 6.4, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
         xx += widths[i];
       });
       setY(y() + 16);
@@ -261,7 +261,7 @@ function drawCard(doc, school, report, card) {
       values.forEach((v, i) => {
         if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
         doc.moveTo(xx, y() + rowH).lineTo(xx + widths[i], y() + rowH).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 6.8 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 3 });
+        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 6.2 : 6.7, bold: i === 7 || i === 8, align: cols[i][2], pad: 2 });
         xx += widths[i];
       });
       setY(y() + rowH);
@@ -295,7 +295,7 @@ function drawCard(doc, school, report, card) {
     panels.forEach((p, pi) => {
       const px = left + pi * (panelW + gap);
       panelTitle(doc, p.title, px, y(), panelW, headH);
-      p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 7.2 }));
+      p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 6.5 }));
     });
     setY(y() + headH + maxRows * rowH + 8);
   }
@@ -309,7 +309,7 @@ function drawCard(doc, school, report, card) {
     if (notices.length) {
       ensure(doc, state, 20 + notices.length * 19 + 8);
       panelTitle(doc, 'Important Information for Parents / Guardians', left, y(), width, 19); setY(y() + 19);
-      notices.forEach(([a,b]) => { softRow(doc, left, y(), width, 19, a, b, 160, { size: 8 }); setY(y() + 19); });
+      notices.forEach(([a,b]) => { softRow(doc, left, y(), width, 19, a, b, 160, { size: 7 }); setY(y() + 19); });
       setY(y() + 8);
     }
   }
@@ -347,10 +347,10 @@ function drawCard(doc, school, report, card) {
       const x = left + i * (cw + gap);
       panelTitle(doc, c.title, x, y(), cw, 20);
       txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
-        size: 7.5, color: TEXT, valign: 'top', pad: 4, nowrap: true,
+        size: 6.6, color: TEXT, valign: 'top', pad: 3, nowrap: true,
       });
       txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
-        size: 7.2, color: MUTED, pad: 4,
+        size: 6.5, color: MUTED, pad: 3,
       });
       if (c.signature) {
         try {
@@ -361,7 +361,7 @@ function drawCard(doc, school, report, card) {
       doc.moveTo(x + 5, y() + 69).lineTo(x + cw - 5, y() + 69)
         .lineWidth(.5).strokeColor(LINE).stroke();
       txt(doc, 'Signature: __________________', x + 3, y() + 69, cw - 6, 10, {
-        size: 6.8, color: MUTED, pad: 4,
+        size: 6.2, color: MUTED, pad: 3,
       });
       txt(doc, 'Date: __________________', x + 3, y() + 78, cw - 6, 9, {
         size: 6.8, color: MUTED, pad: 4,
@@ -373,21 +373,21 @@ function drawCard(doc, school, report, card) {
     const sw = 190; const sx = left + width - sw;
     if (signature.image) { try { const b = Buffer.from(signature.image.split(',')[1], 'base64'); doc.image(b, sx, y(), { fit: [sw, 34] }); } catch { /* optional */ } }
     doc.moveTo(sx, y() + 38).lineTo(sx + sw, y() + 38).lineWidth(.5).strokeColor(LINE).stroke();
-    txt(doc, signature.name || 'The Principal', sx, y() + 39, sw, 13, { size: 8, bold: true, align: 'center' });
-    txt(doc, 'Principal', sx, y() + 51, sw, 10, { size: 7.5, color: MUTED, align: 'center' });
+    txt(doc, signature.name || 'The Principal', sx, y() + 39, sw, 13, { size: 7.2, bold: true, align: 'center' });
+    txt(doc, 'Principal', sx, y() + 51, sw, 10, { size: 6.8, color: MUTED, align: 'center' });
     setY(y() + 62);
   }
 
   if (report.pendingSubjects?.length) {
     ensure(doc, state, 20);
-    txt(doc, `Results for ${report.pendingSubjects.join(', ')} are awaiting approval and are not shown.`, left, y(), width, 18, { size: 7.5, italic: true, color: MUTED });
+    txt(doc, `Results for ${report.pendingSubjects.join(', ')} are awaiting approval and are not shown.`, left, y(), width, 18, { size: 6.8, italic: true, color: MUTED });
     setY(y() + 18);
   }
 
   // Minimal footer; no enclosing sheet border.
   const footerY = y() + 5;
   doc.moveTo(left + 80, footerY).lineTo(left + width - 80, footerY).lineWidth(1).strokeColor(GREEN).stroke();
-  txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 9, bold: true, italic: true, color: DARK, align: 'center' });
+  txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 7.8, bold: true, italic: true, color: DARK, align: 'center' });
 
   if (scaled) doc.restore();
 }
