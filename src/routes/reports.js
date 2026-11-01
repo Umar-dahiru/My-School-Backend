@@ -31,7 +31,7 @@ const headTeacherSchema = z.object({
     comment: z.string().trim().max(500),
   })).max(2000).default([]),
 });
-const HEAD_TEACHER_SIGNATURE_PATTERN = /^data:image\\/png;base64,[A-Za-z0-9+/=]+$/;
+const HEAD_TEACHER_SIGNATURE_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 
 /**
