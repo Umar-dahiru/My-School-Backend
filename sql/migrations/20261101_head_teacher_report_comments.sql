@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS report_head_teacher_signatures (
 ALTER TABLE report_head_teacher_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE report_head_teacher_signatures ENABLE ROW LEVEL SECURITY;
 
+CREATE INDEX IF NOT EXISTS report_head_teacher_comments_period_idx
+  ON report_head_teacher_comments (class_id, academic_year, term, student_id);
+
 -- Rename the existing checkbox in-place. Its saved true/false value is retained.
 UPDATE report_level_layouts
    SET sections = (sections - 'assistantClassTeacherComment')
