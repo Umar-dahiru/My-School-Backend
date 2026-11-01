@@ -621,6 +621,25 @@ do $$ begin
 end $$;
 alter table students add column if not exists elective_subject_id uuid references subjects (id) on delete set null;
 
+-- Per-education-section elective-course policy.
+create table if not exists education_level_settings (
+  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  electives_enabled boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+insert into education_level_settings (level, electives_enabled)
+select levels.level,
+       exists (
+         select 1 from classes c
+         join class_subjects cs on cs.class_id = c.id
+         where c.level = levels.level and cs.subject_type = 'elective'
+       )
+  from unnest(array['Nursery', 'Primary', 'JSS', 'SSS']::text[]) as levels(level)
+on conflict (level) do nothing;
+
+alter table education_level_settings enable row level security;
+
 
 -- Per-level report card section visibility.
 create table if not exists report_level_layouts (
