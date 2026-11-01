@@ -87,7 +87,7 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     gradeKey: false,
     parentInfo: false,
     classTeacherComment: true,
-    assistantClassTeacherComment: false,
+    headTeacherComment: false,
     principalComment: true,
     principalSignature: true,
     ...(layoutRow?.sections || {}),
