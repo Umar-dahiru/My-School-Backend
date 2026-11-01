@@ -47,6 +47,11 @@ if (!config.isProduction) {
 
 
 // ---------- Public routes ----------
+// A simple root response keeps generic uptime probes from receiving a 404.
+app.get('/', (_req, res) => {
+  res.json({ ok: true, service: 'SmartSchool API' });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
