@@ -650,6 +650,34 @@ create table if not exists report_level_layouts (
 alter table report_level_layouts enable row level security;
 
 
+-- Head Teacher comments are per student and period; the signature is shared
+-- across a class's report cards for that same period.
+create table if not exists report_head_teacher_comments (
+  student_id    uuid not null references students (id) on delete cascade,
+  class_id      uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term          text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  comment       text not null default '',
+  updated_by    uuid references users (id) on delete set null,
+  updated_at    timestamptz not null default now(),
+  primary key (student_id, class_id, academic_year, term)
+);
+
+create table if not exists report_head_teacher_signatures (
+  class_id          uuid not null references classes (id) on delete cascade,
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  head_teacher_name text not null default '',
+  signature         text not null default '',
+  updated_by        uuid references users (id) on delete set null,
+  updated_at        timestamptz not null default now(),
+  primary key (class_id, academic_year, term)
+);
+
+alter table report_head_teacher_comments enable row level security;
+alter table report_head_teacher_signatures enable row level security;
+
+
 -- =====================================================================
 -- Report-card refinement: per-level grading configuration snapshots
 -- =====================================================================
