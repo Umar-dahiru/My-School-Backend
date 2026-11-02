@@ -290,14 +290,22 @@ router.put('/signature/:level', async (req, res) => {
 
 
 // Which report-card sections appear for each education level.
-const layoutSchema = z.object(Object.fromEntries(
-  LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])
-)).strict();
+const customFieldSchema = z.object({
+  id: z.string().min(1).max(40),
+  label: z.string().trim().min(1).max(60),
+  value: z.string().trim().max(180).default(''),
+  visible: z.boolean().default(true),
+});
+const layoutSchema = z.object({
+  ...Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])),
+  customFields: z.array(customFieldSchema).max(8, 'A report card can contain up to 8 additional fields').optional(),
+  staffTitle: z.string().trim().min(2).max(50).optional(),
+}).strict();
 
 router.put('/layout/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
   const input = layoutSchema.parse(req.body);
-  const sections = { ...DEFAULT_LAYOUT, ...input };
+  const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
 
   await query(
     `insert into report_level_layouts (level, sections) values ($1, $2::jsonb)
