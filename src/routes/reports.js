@@ -713,4 +713,89 @@ router.get('/school/zip', adminOnly, async (req, res) => {
 });
 
 
+
+
+// ---------------------------------------------------------------
+// Cumulative class broadsheet: combines all three terms in a session.
+// Missing or unapproved term/subject results remain blank and are never
+// treated as zero. Students and subjects are unioned across all terms.
+// ---------------------------------------------------------------
+router.get('/class/:classId/cumulative', async (req, res) => {
+  const { year } = z.object({ year: z.string().min(4) }).parse(req.query);
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your classes.');
+  }
+
+  const onlyApproved = await approvalRequired();
+  const terms = ['First Term', 'Second Term', 'Third Term'];
+  const reports = {};
+  for (const term of terms) {
+    reports[term] = await buildClassReport(req.params.classId, year, term, { onlyApproved });
+  }
+
+  const first = reports[terms[0]];
+  const studentsById = new Map();
+  const subjectsById = new Map();
+  for (const term of terms) {
+    const report = reports[term];
+    for (const subject of report.expectedSubjects) subjectsById.set(subject.id, subject.name);
+    for (const row of report.students) {
+      if (!studentsById.has(row.student.id)) studentsById.set(row.student.id, { student: row.student, terms: {} });
+      studentsById.get(row.student.id).terms[term] = row;
+    }
+  }
+
+  const subjects = [...subjectsById.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const config = await getLevelGradingConfig(first.class.level);
+  const students = [...studentsById.values()].sort((a, b) => a.student.name.localeCompare(b.student.name)).map((entry) => {
+    const subjectResults = subjects.map((subject) => {
+      const termScores = {};
+      for (const term of terms) {
+        const record = entry.terms[term]?.records.find((item) => item.subjectId === subject.id);
+        termScores[term] = record ? Number(record.total) : null;
+      }
+      const available = terms.map((term) => termScores[term]).filter((value) => value !== null);
+      return {
+        subjectId: subject.id, subject: subject.name, terms: termScores,
+        average: available.length === 3
+          ? Math.round((available.reduce((sum, value) => sum + value, 0) / 3) * 100) / 100
+          : null,
+        complete: available.length === 3,
+      };
+    });
+
+    const complete = subjectResults.length > 0 && subjectResults.every((subject) => subject.complete);
+    const grandTotal = complete
+      ? subjectResults.reduce((sum, subject) => sum + terms.reduce((n, term) => n + subject.terms[term], 0), 0)
+      : null;
+    const annualAverage = complete
+      ? Math.round((grandTotal / (subjectResults.length * 3)) * 100) / 100
+      : null;
+    return {
+      student: entry.student, subjects: subjectResults, grandTotal, annualAverage,
+      ...(annualAverage === null ? {} : gradeForConfig(annualAverage, config)),
+      complete,
+      missingCount: subjectResults.reduce((count, subject) => count + terms.filter((term) => subject.terms[term] === null).length, 0),
+    };
+  });
+
+  const ranked = students.filter((student) => student.complete && student.annualAverage !== null);
+  const distinctHigher = (average) => [...new Set(ranked.filter((other) => other.annualAverage > average).map((other) => other.annualAverage))].length;
+  students.forEach((student) => {
+    student.position = student.complete && ranked.length > 1 ? 1 + distinctHigher(student.annualAverage) : null;
+    student.of = ranked.length;
+  });
+
+  await logActivity(req.user, 'Cumulative broadsheet generated', `${first.class.name}, ${year}`);
+  res.json({
+    school: await loadSchool(), class: first.class, year, terms, subjects, students,
+    approvalRequired: onlyApproved,
+    summary: { students: students.length, complete: students.filter((s) => s.complete).length, incomplete: students.filter((s) => !s.complete).length },
+  });
+});
+
+
 export default router;
