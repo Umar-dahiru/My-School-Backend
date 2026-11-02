@@ -95,7 +95,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
     height += 20 + maxPanelRows * rowH + 8;
   }
 
-  if (layout.customFields?.some((field) => field.visible && field.label)) height += 39 + 8;
+  if (layout.customFields?.some((field) => field.visible && field.label)) height += 19 + Math.ceil(layout.customFields.filter((field) => field.visible && field.label).length / 2) * 19 + 8;
 
   if (layout.parentInfo) {
     let notices = 0;
