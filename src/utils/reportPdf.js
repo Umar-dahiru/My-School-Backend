@@ -95,6 +95,8 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
     height += 20 + maxPanelRows * rowH + 8;
   }
 
+  if (layout.customFields?.some((field) => field.visible && field.label)) height += 39 + 8;
+
   if (layout.parentInfo) {
     let notices = 0;
     if (period.schoolCloses) notices += 1;
@@ -298,6 +300,20 @@ function drawCard(doc, school, report, card) {
       p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 6.5 }));
     });
     setY(y() + headH + maxRows * rowH + 8);
+  }
+
+  if (layout.customFields?.some((field) => field.visible && field.label)) {
+    const fields = layout.customFields.filter((field) => field.visible && field.label);
+    ensure(doc, state, 39);
+    panelTitle(doc, 'Additional School Information', left, y(), width, 19);
+    setY(y() + 19);
+    const cellW = width / Math.min(fields.length, 2);
+    fields.forEach((field, index) => {
+      const row = Math.floor(index / 2);
+      const col = index % 2;
+      softRow(doc, left + col * cellW, y() + row * 19, cellW, 19, field.label, field.value || '-', cellW * .48, { size: 7 });
+    });
+    setY(y() + Math.ceil(fields.length / 2) * 19 + 8);
   }
 
   if (layout.parentInfo) {
