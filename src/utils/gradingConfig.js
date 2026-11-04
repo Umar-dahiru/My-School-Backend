@@ -61,6 +61,7 @@ export async function getLevelGradingConfig(level, client = null) {
 
 /** Grade a mark using the exact scale saved for the student's education level. */
 export function gradeForConfig(total, config = DEFAULT_GRADING_CONFIG) {
+  if (total == null || !Number.isFinite(Number(total))) return { grade: '-', remark: '-' };
   const score = Number(total);
   const row = config.grades.find((grade) => score >= grade.min) || config.grades.at(-1);
   return { grade: row.grade, remark: row.remark };
@@ -76,13 +77,13 @@ export function gradeKeyForConfig(config = DEFAULT_GRADING_CONFIG) {
 }
 
 /** Validate stored score fields against the configured CA and examination maxima. */
-export function validateScoreRecord(record, config, { draft = false } = {}) {
+export function validateScoreRecord(record, config, { draft = false, allowMissing = false } = {}) {
   const errors = [];
   for (let index = 0; index < 3; index += 1) {
     const field = `ca${index + 1}`;
     const value = record[field];
     const enabled = index < config.caCount;
-    if (value == null && draft) continue;
+    if (value == null && (draft || (allowMissing && enabled))) continue;
     if (!Number.isInteger(value) || value < 0) {
       errors.push(`${field.toUpperCase()} must be a whole number of 0 or more.`);
       continue;
@@ -91,7 +92,7 @@ export function validateScoreRecord(record, config, { draft = false } = {}) {
     if (value > maximum) errors.push(`${field.toUpperCase()} maximum is ${maximum}.`);
   }
   const exam = record.exam;
-  if (!(exam == null && draft)) {
+  if (!(exam == null && (draft || allowMissing))) {
     if (!Number.isInteger(exam) || exam < 0 || exam > config.examMarks) {
       errors.push(`Exam maximum is ${config.examMarks}.`);
     }
