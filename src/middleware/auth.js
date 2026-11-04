@@ -26,7 +26,7 @@ export async function authenticate(req, _res, next) {
   }
 
   const user = await queryOne(
-    'select id, role, name, email, status from users where id = $1',
+    'select id, role, name, email, status, preferred_language as "preferredLanguage" from users where id = $1',
     [payload.sub]
   );
 
