@@ -88,7 +88,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
     height += Math.max(headerTextHeight, logoHeight) + 5 + 47;
   }
 
-  if (layout.studentInfo) height += 22 * 3 + 8;
+  if (layout.studentInfo) height += 22 * 2 + 8;
 
   if (layout.subjectResults) {
     const count = (card.records || []).length;
@@ -106,7 +106,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
 
   if (layout.customFields?.some((field) => field.visible && field.label)) height += 19 + Math.ceil(layout.customFields.filter((field) => field.visible && field.label).length / 2) * 19 + 8;
 
-  if (layout.parentInfo) {
+  if (layout.schoolSummary) {
     let notices = 0;
     if (period.schoolCloses) notices += 1;
     if (period.nextTermBegins) notices += 1;
@@ -191,11 +191,9 @@ function drawCard(doc, school, report, card) {
       no_data: 'Insufficient results',
     };
     const fields = [
-      ['Student Name', student.name], ['Admission No.', student.admissionNo], ['Gender', student.gender],
-      ['Date of Birth', student.dateOfBirth || '-'], ['Age', student.age == null ? '-' : `${student.age} years`],
-      ['Class / Section', report.class?.name], ['Education Level', report.class?.level],
-      ['Parent / Guardian', student.parentName || '-'], [staffTitle, card.classTeacherName || report.class?.classTeacherName || '-'],
-      ['Class Position', positionText],
+      ['Student Name', student.name], ['Admission No.', student.admissionNo],
+      ['Gender', student.gender], ['Class / Section', report.class?.name],
+      ['Education Level', report.class?.level], ['Class Position', positionText],
       ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
       ['Admin Decision', card.promotionDecision || 'Not recorded'],
     ];
@@ -285,7 +283,7 @@ function drawCard(doc, school, report, card) {
   const developmentSnapshot = development?.settingsSnapshot || extras.developmentSettings?.settings || {};
   const developmentScale = developmentSnapshot.ratingScale || [];
   const developmentRatings = development?.ratings || {};
-  const drawDevelopmentGroup = (enabled, title, traits, groupKey) => {
+  const drawDevelopmentGroup = (enabled, title, traits, groupKey, compact = false) => {
     if (!enabled || !traits?.length) return;
     const rows = traits.map((trait) => {
       const score = developmentRatings[groupKey]?.[trait.id];
@@ -293,37 +291,39 @@ function drawCard(doc, school, report, card) {
       return [trait.label, label];
     });
     const headingHeight = 20;
-    const rowHeight = 17;
+    const rowHeight = compact ? 13 : 17;
+    const tableWidth = compact ? width * 0.76 : width;
+    const tableLeft = left + (width - tableWidth) / 2;
+    const labelWidth = tableWidth * (compact ? 0.72 : 0.68);
     ensure(doc, state, headingHeight + rowHeight + 8);
-    panelTitle(doc, title, left, y(), width, headingHeight);
+    panelTitle(doc, title, tableLeft, y(), tableWidth, headingHeight);
     setY(y() + headingHeight);
-    const labelWidth = width * 0.68;
     const drawCell = (x, yy, w, h, value, align = 'left', bold = false) => {
       doc.save().fillColor(PALE2).rect(x, yy, w, h).fill().restore();
       doc.rect(x, yy, w, h).lineWidth(.5).strokeColor(LINE).stroke();
-      txt(doc, value, x, yy, w, h, { size: 7.4, align, bold, pad: 4 });
+      txt(doc, value, x, yy, w, h, { size: compact ? 6.7 : 7.4, align, bold, pad: compact ? 3 : 4 });
     };
-    drawCell(left, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
-    drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, 'Rating', 'center', true);
+    drawCell(tableLeft, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
+    drawCell(tableLeft + labelWidth, y(), tableWidth - labelWidth, rowHeight, 'Rating', 'center', true);
     setY(y() + rowHeight);
     rows.forEach(([trait, rating]) => {
       const previousY = y();
       ensure(doc, state, rowHeight + 42);
       if (y() !== previousY) {
-        panelTitle(doc, `${title} (continued)`, left, y(), width, headingHeight);
+        panelTitle(doc, `${title} (continued)`, tableLeft, y(), tableWidth, headingHeight);
         setY(y() + headingHeight);
-        drawCell(left, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
-        drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, 'Rating', 'center', true);
+        drawCell(tableLeft, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
+        drawCell(tableLeft + labelWidth, y(), tableWidth - labelWidth, rowHeight, 'Rating', 'center', true);
         setY(y() + rowHeight);
       }
-      drawCell(left, y(), labelWidth, rowHeight, trait);
-      drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, rating, 'center', true);
+      drawCell(tableLeft, y(), labelWidth, rowHeight, trait);
+      drawCell(tableLeft + labelWidth, y(), tableWidth - labelWidth, rowHeight, rating, 'center', true);
       setY(y() + rowHeight);
     });
     setY(y() + 7);
   };
   drawDevelopmentGroup(layout.affectiveAssessment, 'Affective / Behavioural Development', developmentSnapshot.affectiveTraits, 'affective');
-  drawDevelopmentGroup(layout.psychomotorAssessment, 'Psychomotor / Practical Skills', developmentSnapshot.psychomotorTraits, 'psychomotor');
+  drawDevelopmentGroup(layout.psychomotorAssessment, 'Psychomotor / Practical Skills', developmentSnapshot.psychomotorTraits, 'psychomotor', true);
   if (layout.developmentComment && development?.teacherComment) {
     ensure(doc, state, 42);
     panelTitle(doc, 'Teacher Development Comment', left, y(), width, 19);
@@ -376,15 +376,15 @@ function drawCard(doc, school, report, card) {
     setY(y() + Math.ceil(fields.length / 2) * 19 + 8);
   }
 
-  if (layout.parentInfo) {
+  if (layout.schoolSummary) {
     const notices = [];
     if (period.schoolCloses) notices.push(['School closes on', longDate(period.schoolCloses)]);
     if (period.nextTermBegins) notices.push(['School resumes on', longDate(period.nextTermBegins)]);
-    if (fee.amount != null || fee.note) notices.push([`Next term school fees (${report.class?.level || ''})`, [fee.amount != null ? money(fee.amount) : '', fee.note].filter(Boolean).join(' — ')]);
+    if (fee.amount != null || fee.note) notices.push([`Next Term School Fees (${report.class?.level || ''})`, [fee.amount != null ? money(fee.amount) : '', fee.note].filter(Boolean).join(' — ')]);
     if (period.notice) notices.push(['Notice to parents', period.notice]);
     if (notices.length) {
       ensure(doc, state, 20 + notices.length * 19 + 8);
-      panelTitle(doc, 'Important Information for Parents / Guardians', left, y(), width, 19); setY(y() + 19);
+      panelTitle(doc, 'School Summary', left, y(), width, 19); setY(y() + 19);
       notices.forEach(([a,b]) => { softRow(doc, left, y(), width, 19, a, b, 160, { size: 7 }); setY(y() + 19); });
       setY(y() + 8);
     }
