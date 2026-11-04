@@ -19,7 +19,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
   'gradeKey', 'parentInfo', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
-  'affectiveAssessment', 'psychomotorAssessment',
+  'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
 ];
 const DEFAULT_LAYOUT = {
   header: true,
@@ -35,6 +35,7 @@ const DEFAULT_LAYOUT = {
   principalSignature: true,
   affectiveAssessment: false,
   psychomotorAssessment: false,
+  developmentComment: false,
 };
 
 const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
