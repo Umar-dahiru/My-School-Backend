@@ -229,9 +229,15 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
     const recordedTotal = records.reduce((sum, record) => sum + record.total, 0);
     const missing = [...enrolled.entries()]
-      .filter(([subjectId]) => !records.some((record) => record.subjectId === subjectId))
+      .filter(([subjectId]) => {
+        const record = records.find((item) => item.subjectId === subjectId);
+        return !record || record.total == null;
+      })
       .map(([, subjectName]) => subjectName);
-    const complete = enrolled.size > 0 && missing.length === 0 && records.length === enrolled.size;
+    const complete = enrolled.size > 0
+      && missing.length === 0
+      && records.length === enrolled.size
+      && records.every((record) => record.total != null);
     const total = complete ? recordedTotal : null;
     const average = complete ? recordedTotal / enrolled.size : null;
     const roundedAverage = average == null ? null : Math.round(average * 100) / 100;
