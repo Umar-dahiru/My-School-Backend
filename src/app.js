@@ -35,6 +35,10 @@ import overviewRoutes from './routes/overview.js';
 
 const app = express();
 
+// Render runs behind one trusted reverse proxy. This also lets express-rate-limit
+// identify client IPs correctly from the forwarded request headers.
+app.set('trust proxy', 1);
+
 
 // ---------- Security and request handling ----------
 app.use(helmet());
