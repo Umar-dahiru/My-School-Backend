@@ -343,7 +343,6 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
          from settings`
     );
     const session = sessionDates(year);
-    const studentIds = students.map((student) => student.id);
     const { rows: sessionAverages } = studentIds.length ? await query(
       `select a.student_id as "studentId",
               round(avg(a.total)::numeric, 1)::float as average
