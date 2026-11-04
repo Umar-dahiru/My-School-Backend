@@ -10,7 +10,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
-import { loadReportExtras } from '../utils/reportExtras.js';
+import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
 import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
 
@@ -307,7 +307,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
     const developmentSettingsRow = await queryOne(
       'select settings, version from report_level_development_settings where level = $1',
-      [classRow.level]
+      [canonicalLevel(classRow.level)]
     );
     extras.developmentSettings = {
       version: developmentSettingsRow?.version || 1,
@@ -500,7 +500,7 @@ router.put('/class/:classId/development', async (req, res) => {
 
   const settingsRow = await queryOne(
     'select settings, version from report_level_development_settings where level = $1',
-    [classRow.level]
+    [canonicalLevel(classRow.level)]
   );
   const settings = mergeDevelopmentSettings(settingsRow?.settings);
   const version = settingsRow?.version || 1;
@@ -547,7 +547,7 @@ router.put('/class/:classId/development', async (req, res) => {
                entered_by = excluded.entered_by,
                updated_at = now()`,
         [
-          record.studentId, req.params.classId, input.year, input.term, classRow.level,
+          record.studentId, req.params.classId, input.year, input.term, canonicalLevel(classRow.level),
           JSON.stringify(record.ratings), record.teacherComment, version, snapshot, req.user.id,
         ]
       );
