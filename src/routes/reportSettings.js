@@ -18,7 +18,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'parentInfo', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
+  'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
   'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
 ];
 const DEFAULT_LAYOUT = {
@@ -28,7 +28,7 @@ const DEFAULT_LAYOUT = {
   subjectSummary: true,
   attendanceSummary: false,
   gradeKey: false,
-  parentInfo: false,
+  schoolSummary: true,
   classTeacherComment: true,
   headTeacherComment: false,
   principalComment: true,
@@ -145,7 +145,8 @@ router.get('/', async (req, res) => {
       savedLayout.headTeacherComment = savedLayout.assistantClassTeacherComment;
     }
     delete savedLayout.assistantClassTeacherComment;
-    layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout };
+    delete savedLayout.parentInfo;
+    layouts[level] = { ...DEFAULT_LAYOUT, ...savedLayout, schoolSummary: savedLayout.schoolSummary ?? true };
   });
 
   const gradeKeys = {};
