@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { LEVELS, getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { canonicalLevel } from '../utils/reportExtras.js';
+import { DEFAULT_DEVELOPMENT_SETTINGS } from '../utils/reportDevelopment.js';
 
 const router = Router();
 
@@ -349,34 +350,7 @@ const developmentSettingsSchema = z.object({
   }
 });
 
-const DEFAULT_DEVELOPMENT_SETTINGS = {
-  ratingScale: [
-    { score: 5, label: 'Excellent' },
-    { score: 4, label: 'Very Good' },
-    { score: 3, label: 'Good' },
-    { score: 2, label: 'Fair' },
-    { score: 1, label: 'Poor' },
-  ],
-  affectiveTraits: [
-    { id: 'punctuality', label: 'Punctuality' },
-    { id: 'neatness', label: 'Neatness' },
-    { id: 'honesty', label: 'Honesty' },
-    { id: 'obedience', label: 'Obedience' },
-    { id: 'attentiveness', label: 'Attentiveness' },
-    { id: 'perseverance', label: 'Perseverance' },
-    { id: 'cooperation', label: 'Cooperation' },
-    { id: 'self_control', label: 'Self-control' },
-    { id: 'leadership', label: 'Leadership' },
-  ],
-  psychomotorTraits: [
-    { id: 'handwriting', label: 'Handwriting' },
-    { id: 'drawing', label: 'Drawing and painting' },
-    { id: 'sports', label: 'Sports' },
-    { id: 'handwork', label: 'Handwork' },
-    { id: 'verbal_expression', label: 'Verbal expression' },
-    { id: 'coordination', label: 'Physical coordination' },
-  ],
-};
+
 
 router.get('/development/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
