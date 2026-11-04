@@ -146,7 +146,7 @@ function drawCard(doc, school, report, card) {
   const passMark = gradingConfig.grades.find((grade) => grade.grade === 'E')?.min ?? 40;
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
-    attendanceSummary: true, gradeKey: true, parentInfo: true,
+    attendanceSummary: true, gradeKey: true, schoolSummary: true,
     classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
     affectiveAssessment: false, psychomotorAssessment: false, developmentComment: false,
     ...(extras.layout || {}),
