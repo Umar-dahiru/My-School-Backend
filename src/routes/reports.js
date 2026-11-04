@@ -464,7 +464,7 @@ router.get('/class/:classId/development', async (req, res) => {
 
   const settingsRow = await queryOne(
     'select settings, version from report_level_development_settings where level = $1',
-    [classRow.level]
+    [canonicalLevel(classRow.level)]
   );
   const { rows } = await query(
     `select student_id as "studentId", ratings,
