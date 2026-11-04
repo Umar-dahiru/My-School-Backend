@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ibno-abbas-school-api-test",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-04",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_WITH_TEST_HYPERDRIVE_ID"
+    }
+  ],
+  "vars": {
+    "CORS_ORIGIN": "https://YOUR-FRONTEND-DOMAIN",
+    "EMAIL_PROVIDER": "brevo",
+    "NODE_ENV": "production"
+  }
+}
