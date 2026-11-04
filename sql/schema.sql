@@ -817,10 +817,3 @@ alter table assessments
   alter column ca3 drop not null,
   alter column exam drop not null;
 
--- A resubmission may clear a previously entered score. Keep that change
--- auditable without requiring the new value to be numeric.
-alter table result_corrections
-  alter column new_ca1 drop not null,
-  alter column new_ca2 drop not null,
-  alter column new_ca3 drop not null,
-  alter column new_exam drop not null;
