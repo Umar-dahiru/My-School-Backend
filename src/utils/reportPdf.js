@@ -64,10 +64,18 @@ function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
   txt(doc, label, x, y, labelW, h, { size: opts.size || 8.3, color: MUTED, pad: 6 });
   txt(doc, value, x + labelW, y, w - labelW, h, { size: opts.size || 8.3, bold: opts.bold !== false, pad: 6, align: opts.align || 'left' });
 }
-// Report cards are kept to one A4 page. drawCard() estimates the complete
-// enabled layout and scales it uniformly before drawing, so sections do not spill
-// onto an extra page.
-function ensure() { /* single-page layout: scaling is handled before drawing */ }
+// Keep the one-page layout when content fits. If enabled sections exceed the
+// printable area, move complete sections/rows to a continuation page instead
+// of shrinking the entire report to an unreadable size.
+function ensure(doc, state, height) {
+  const bottom = doc.page.height - PAGE.bottom;
+  if (state.y + height <= bottom) return;
+  doc.addPage();
+  state.y = PAGE.top;
+  doc.save().font('Helvetica-Bold').fontSize(8).fillColor(MUTED)
+    .text('STUDENT REPORT CARD — CONTINUED', PAGE.left, 9, { width: doc.page.width - PAGE.left - PAGE.right, align: 'right' })
+    .restore();
+}
 
 function estimateCardHeight({ school, report, card, layout, header, period, fee }) {
   let height = 20; // footer and breathing room
@@ -139,21 +147,9 @@ function drawCard(doc, school, report, card) {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, parentInfo: true,
     classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
+    affectiveAssessment: false, psychomotorAssessment: false,
     ...(extras.layout || {}),
   };
-
-  // Fit all enabled sections to one A4 page. The scale is calculated per card,
-  // so schools can hide sections in Settings and use the recovered space.
-  const requiredHeight = estimateCardHeight({ school, report, card, layout, header, period, fee });
-  const availableHeight = doc.page.height - PAGE.top - PAGE.bottom;
-  const pageScale = Math.min(1, availableHeight / requiredHeight);
-  const scaled = pageScale < 0.999;
-  if (scaled) {
-    const offsetX = (doc.page.width * (1 - pageScale)) / 2;
-    const offsetY = PAGE.top * (1 - pageScale);
-    doc.save();
-    doc.transform(pageScale, 0, 0, pageScale, offsetX, offsetY);
-  }
 
   // School identity header: no outer page frame.
   if (layout.header) {
@@ -253,6 +249,7 @@ function drawCard(doc, school, report, card) {
     const records = card.records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
+      ensure(doc, state, rowH);
       const values = [
         index + 1, r.subject, 100,
         gradingConfig.caCount >= 1 ? r.ca1 : '—',
@@ -270,6 +267,50 @@ function drawCard(doc, school, report, card) {
       setY(y() + rowH);
     });
     setY(y() + 8);
+  }
+
+  // Configurable affective and psychomotor assessments use the exact rating
+  // labels saved with each student's submitted assessment.
+  const development = card.development || null;
+  const developmentSnapshot = development?.settingsSnapshot || extras.developmentSettings?.settings || {};
+  const developmentScale = developmentSnapshot.ratingScale || [];
+  const developmentRatings = development?.ratings || {};
+  const drawDevelopmentGroup = (enabled, title, traits, groupKey) => {
+    if (!enabled || !traits?.length) return;
+    const rows = traits.map((trait) => {
+      const score = developmentRatings[groupKey]?.[trait.id];
+      const label = score == null ? 'Not assessed' : developmentScale.find((item) => Number(item.score) === Number(score))?.label || String(score);
+      return [trait.label, label];
+    });
+    const headingHeight = 20;
+    const rowHeight = 17;
+    ensure(doc, state, headingHeight + rowHeight + 8);
+    panelTitle(doc, title, left, y(), width, headingHeight);
+    setY(y() + headingHeight);
+    const labelWidth = width * 0.68;
+    const drawCell = (x, yy, w, h, value, align = 'left', bold = false) => {
+      doc.save().fillColor(PALE2).rect(x, yy, w, h).fill().restore();
+      doc.rect(x, yy, w, h).lineWidth(.5).strokeColor(LINE).stroke();
+      txt(doc, value, x, yy, w, h, { size: 7.4, align, bold, pad: 4 });
+    };
+    drawCell(left, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
+    drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, 'Rating', 'center', true);
+    setY(y() + rowHeight);
+    rows.forEach(([trait, rating]) => {
+      ensure(doc, state, rowHeight);
+      drawCell(left, y(), labelWidth, rowHeight, trait);
+      drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, rating, 'center', true);
+      setY(y() + rowHeight);
+    });
+    setY(y() + 7);
+  };
+  drawDevelopmentGroup(layout.affectiveAssessment, 'Affective / Behavioural Development', developmentSnapshot.affectiveTraits, 'affective');
+  drawDevelopmentGroup(layout.psychomotorAssessment, 'Psychomotor / Practical Skills', developmentSnapshot.psychomotorTraits, 'psychomotor');
+  if (layout.developmentComment && development?.teacherComment) {
+    ensure(doc, state, 42);
+    panelTitle(doc, 'Teacher Development Comment', left, y(), width, 19);
+    txt(doc, development.teacherComment, left, y() + 19, width, 35, { size: 7.4, valign: 'top', pad: 5 });
+    setY(y() + 56);
   }
 
   // Summary panels adapt to the selected sections; no blank columns are left behind.
@@ -402,11 +443,11 @@ function drawCard(doc, school, report, card) {
   }
 
   // Minimal footer; no enclosing sheet border.
+  ensure(doc, state, 20);
   const footerY = y() + 5;
   doc.moveTo(left + 80, footerY).lineTo(left + width - 80, footerY).lineWidth(1).strokeColor(GREEN).stroke();
   txt(doc, 'Together for a Brighter Future', left + 80, footerY + 1, width - 160, 15, { size: 7.8, bold: true, italic: true, color: DARK, align: 'center' });
 
-  if (scaled) doc.restore();
 }
 
 export function streamReportPdf(res, { school, report, cards, fileName }) {
