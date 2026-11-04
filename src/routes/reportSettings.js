@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { LEVELS, getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { canonicalLevel } from '../utils/reportExtras.js';
+import { DEFAULT_DEVELOPMENT_SETTINGS } from '../utils/reportDevelopment.js';
 
 const router = Router();
 
@@ -18,6 +19,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
   'gradeKey', 'parentInfo', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
+  'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
 ];
 const DEFAULT_LAYOUT = {
   header: true,
@@ -31,6 +33,9 @@ const DEFAULT_LAYOUT = {
   headTeacherComment: false,
   principalComment: true,
   principalSignature: true,
+  affectiveAssessment: false,
+  psychomotorAssessment: false,
+  developmentComment: false,
 };
 
 const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
@@ -315,6 +320,68 @@ router.put('/layout/:level', async (req, res) => {
 
   await logActivity(req.user, 'Report card layout updated', level);
   res.json({ level, sections });
+});
+
+
+// ---------------------------------------------------------------
+// Section-specific affective and psychomotor assessment settings
+// ---------------------------------------------------------------
+const traitSchema = z.object({
+  id: z.string().trim().min(1).max(40).regex(/^[a-z0-9_-]+$/),
+  label: z.string().trim().min(1).max(60),
+}).strict();
+
+const developmentSettingsSchema = z.object({
+  ratingScale: z.array(z.object({
+    score: z.number().int().min(1).max(10),
+    label: z.string().trim().min(1).max(40),
+  }).strict()).min(2).max(10),
+  affectiveTraits: z.array(traitSchema).max(20),
+  psychomotorTraits: z.array(traitSchema).max(20),
+}).strict().superRefine((settings, ctx) => {
+  const scores = settings.ratingScale.map((item) => item.score);
+  if (new Set(scores).size !== scores.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ratingScale'], message: 'Rating scores must be unique.' });
+  }
+  for (const key of ['affectiveTraits', 'psychomotorTraits']) {
+    const ids = settings[key].map((item) => item.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: 'Trait IDs must be unique within each assessment group.' });
+    }
+  }
+});
+
+
+
+router.get('/development/:level', async (req, res) => {
+  const level = levelSchema.parse(req.params.level);
+  const row = await queryOne(
+    'select settings, version from report_level_development_settings where level = $1',
+    [level]
+  );
+  res.json({
+    level,
+    version: row?.version || 1,
+    settings: { ...DEFAULT_DEVELOPMENT_SETTINGS, ...(row?.settings || {}) },
+  });
+});
+
+router.put('/development/:level', async (req, res) => {
+  const level = levelSchema.parse(req.params.level);
+  const settings = developmentSettingsSchema.parse(req.body);
+  const row = await queryOne(
+    `insert into report_level_development_settings (level, settings, version, updated_by)
+     values ($1, $2::jsonb, 1, $3)
+     on conflict (level) do update
+       set settings = excluded.settings,
+           version = report_level_development_settings.version + 1,
+           updated_by = excluded.updated_by,
+           updated_at = now()
+     returning settings, version`,
+    [level, JSON.stringify(settings), req.user.id]
+  );
+  await logActivity(req.user, 'Report development settings updated', level);
+  res.json({ level, version: row.version, settings: row.settings });
 });
 
 

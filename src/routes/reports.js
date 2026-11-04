@@ -10,8 +10,9 @@ import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
-import { loadReportExtras } from '../utils/reportExtras.js';
+import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
+import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
 
 const router = Router();
 
@@ -28,6 +29,22 @@ const headTeacherSchema = z.object({
   headTeacherSignature: z.string().max(300000).optional(),
 });
 const HEAD_TEACHER_SIGNATURE_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+
+const developmentRatingMapSchema = z.record(z.number().int().min(1).max(10).nullable());
+const developmentRecordSchema = z.object({
+  studentId: z.string().uuid(),
+  ratings: z.object({
+    affective: developmentRatingMapSchema.default({}),
+    psychomotor: developmentRatingMapSchema.default({}),
+  }).strict(),
+  teacherComment: z.string().trim().max(500).default(''),
+}).strict();
+const developmentInputSchema = z.object({
+  year: z.string().min(4),
+  term: z.enum(['First Term', 'Second Term', 'Third Term']),
+  records: z.array(developmentRecordSchema).min(1).max(500),
+}).strict();
+
 
 
 /**
@@ -288,6 +305,30 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       studentIds: students.map((student) => student.id),
     });
 
+    const developmentSettingsRow = await queryOne(
+      'select settings, version from report_level_development_settings where level = $1',
+      [canonicalLevel(classRow.level)]
+    );
+    extras.developmentSettings = {
+      version: developmentSettingsRow?.version || 1,
+      settings: mergeDevelopmentSettings(developmentSettingsRow?.settings),
+    };
+
+    const { rows: developmentRows } = studentIds.length ? await query(
+      `select student_id as "studentId", ratings,
+              teacher_comment as "teacherComment",
+              settings_version as "settingsVersion",
+              settings_snapshot as "settingsSnapshot"
+         from report_student_development_assessments
+        where class_id = $1 and academic_year = $2 and term = $3
+          and student_id = any($4::uuid[])`,
+      [classId, year, term, studentIds]
+    ) : { rows: [] };
+    const developmentByStudent = new Map(developmentRows.map((item) => [item.studentId, item]));
+    rows.forEach((row) => {
+      row.development = developmentByStudent.get(row.student.id) || null;
+    });
+
     const ageReference = extras.period.schoolCloses || new Date().toISOString().slice(0, 10);
     rows.forEach((row) => {
       row.attendance = extras.attendance[row.student.id] || null;
@@ -409,6 +450,116 @@ function assertSomethingApproved(report, onlyApproved) {
 
 
 // ---------------------------------------------------------------
+
+/**
+ * Read section-specific development assessment settings and saved ratings.
+ */
+router.get('/class/:classId/development', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+  const classRow = await queryOne('select id, name, level from classes where id = $1', [req.params.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your assigned classes.');
+  }
+
+  const settingsRow = await queryOne(
+    'select settings, version from report_level_development_settings where level = $1',
+    [canonicalLevel(classRow.level)]
+  );
+  const { rows } = await query(
+    `select student_id as "studentId", ratings,
+            teacher_comment as "teacherComment",
+            settings_version as "settingsVersion",
+            settings_snapshot as "settingsSnapshot"
+       from report_student_development_assessments
+      where class_id = $1 and academic_year = $2 and term = $3`,
+    [req.params.classId, year, term]
+  );
+
+  res.json({
+    class: classRow,
+    year,
+    term,
+    settingsVersion: settingsRow?.version || 1,
+    settings: mergeDevelopmentSettings(settingsRow?.settings),
+    records: rows,
+  });
+});
+
+
+/**
+ * Save a batch of affective and psychomotor ratings with a configuration snapshot.
+ */
+router.put('/class/:classId/development', async (req, res) => {
+  const input = developmentInputSchema.parse(req.body);
+  const classRow = await queryOne('select id, name, level from classes where id = $1', [req.params.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
+  if (!(await canViewClass(req.user, req.params.classId))) {
+    throw httpError(403, 'This is not one of your assigned classes.');
+  }
+
+  const settingsRow = await queryOne(
+    'select settings, version from report_level_development_settings where level = $1',
+    [canonicalLevel(classRow.level)]
+  );
+  const settings = mergeDevelopmentSettings(settingsRow?.settings);
+  const version = settingsRow?.version || 1;
+  const allowedScores = new Set(settings.ratingScale.map((item) => item.score));
+  const allowedAffective = new Set(settings.affectiveTraits.map((item) => item.id));
+  const allowedPsychomotor = new Set(settings.psychomotorTraits.map((item) => item.id));
+
+  const studentIds = [...new Set(input.records.map((item) => item.studentId))];
+  if (studentIds.length !== input.records.length) {
+    throw httpError(400, 'A student can appear only once in a save request.');
+  }
+
+  for (const record of input.records) {
+    for (const [group, allowed] of [['affective', allowedAffective], ['psychomotor', allowedPsychomotor]]) {
+      for (const [traitId, score] of Object.entries(record.ratings[group])) {
+        if (!allowed.has(traitId)) throw httpError(400, `Unknown ${group} assessment trait: ${traitId}.`);
+        if (score !== null && !allowedScores.has(score)) throw httpError(400, `Invalid rating for ${traitId}.`);
+      }
+    }
+  }
+
+  const periodRoster = await findClassStudents(req.params.classId, input.year, input.term);
+  const rosterIds = new Set(periodRoster.map((student) => student.id));
+  if (studentIds.some((studentId) => !rosterIds.has(studentId))) {
+    throw httpError(400, 'One or more students do not belong to this class for the selected academic period.');
+  }
+
+  const snapshot = JSON.stringify(settings);
+  await transaction(async (client) => {
+    for (const record of input.records) {
+      await client.query(
+        `insert into report_student_development_assessments
+           (student_id, class_id, academic_year, term, level, ratings,
+            teacher_comment, settings_version, settings_snapshot, entered_by)
+         values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10)
+         on conflict (student_id, class_id, academic_year, term) do update
+           set ratings = excluded.ratings,
+               teacher_comment = excluded.teacher_comment,
+               settings_version = excluded.settings_version,
+               settings_snapshot = excluded.settings_snapshot,
+               entered_by = excluded.entered_by,
+               updated_at = now()`,
+        [
+          record.studentId, req.params.classId, input.year, input.term, canonicalLevel(classRow.level),
+          JSON.stringify(record.ratings), record.teacherComment, version, snapshot, req.user.id,
+        ]
+      );
+    }
+  });
+
+  await logActivity(
+    req.user,
+    'Report development assessments saved',
+    `${classRow.name}: ${input.records.length} student(s), ${input.term} ${input.year}`
+  );
+  res.json({ saved: input.records.length, level: classRow.level, settingsVersion: version });
+});
+
+
 // Student list for a class and session (includes students who moved up)
 // ---------------------------------------------------------------
 router.get('/class/:classId/students', async (req, res) => {
