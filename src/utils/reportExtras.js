@@ -78,6 +78,7 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     'select sections from report_level_layouts where level = $1',
     [levelKey]
   );
+  const savedLayout = layoutRow?.sections || {};
   const layout = {
     header: true,
     studentInfo: true,
@@ -85,13 +86,16 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     subjectSummary: true,
     attendanceSummary: false,
     gradeKey: false,
-    parentInfo: false,
+    schoolSummary: true,
     classTeacherComment: true,
     headTeacherComment: false,
     principalComment: true,
     principalSignature: true,
-    ...(layoutRow?.sections || {}),
+    ...savedLayout,
+    // School summary is enabled by default for existing section configurations.
+    schoolSummary: savedLayout.schoolSummary ?? true,
   };
+  delete layout.parentInfo;
 
 
   // Attendance: counted from the first day of the term to the closing day
