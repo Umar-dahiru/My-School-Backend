@@ -76,7 +76,8 @@ const reviewSchema = z.object({
 const correctSchema = z.object({
   ...keyShape,
   reason: z.string().trim().min(5, 'Explain the reason for the correction (at least 5 characters).').max(500),
-  records: z.array(fullRecord).min(1).max(500),
+  // Admin corrections may intentionally clear a score. NULL remains distinct from zero.
+  records: z.array(submittedRecord).min(1).max(500),
 });
 
 
@@ -388,7 +389,7 @@ router.post('/correct', adminOnly, async (req, res) => {
   }
 
   const correctionConfig = sheet.gradingConfig || await gradingConfigFor(input);
-  assertConfiguredScores(input.records, correctionConfig);
+  assertConfiguredScores(input.records, correctionConfig, { allowMissing: true });
 
   const { rows: allowedRows } = await query(
     `select id from students
