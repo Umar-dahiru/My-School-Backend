@@ -147,7 +147,7 @@ function drawCard(doc, school, report, card) {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, parentInfo: true,
     classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
-    affectiveAssessment: false, psychomotorAssessment: false,
+    affectiveAssessment: false, psychomotorAssessment: false, developmentComment: false,
     ...(extras.layout || {}),
   };
 
@@ -249,7 +249,13 @@ function drawCard(doc, school, report, card) {
     const records = card.records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
-      ensure(doc, state, rowH);
+      const previousY = y();
+      ensure(doc, state, rowH + 44);
+      if (y() !== previousY) {
+        panelTitle(doc, 'Subject Results (continued)', left, y(), width, 20);
+        setY(y() + 20);
+        drawHead();
+      }
       const values = [
         index + 1, r.subject, 100,
         gradingConfig.caCount >= 1 ? r.ca1 : '—',
@@ -297,7 +303,15 @@ function drawCard(doc, school, report, card) {
     drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, 'Rating', 'center', true);
     setY(y() + rowHeight);
     rows.forEach(([trait, rating]) => {
-      ensure(doc, state, rowHeight);
+      const previousY = y();
+      ensure(doc, state, rowHeight + 42);
+      if (y() !== previousY) {
+        panelTitle(doc, `${title} (continued)`, left, y(), width, headingHeight);
+        setY(y() + headingHeight);
+        drawCell(left, y(), labelWidth, rowHeight, 'Assessment trait', 'left', true);
+        drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, 'Rating', 'center', true);
+        setY(y() + rowHeight);
+      }
       drawCell(left, y(), labelWidth, rowHeight, trait);
       drawCell(left + labelWidth, y(), width - labelWidth, rowHeight, rating, 'center', true);
       setY(y() + rowHeight);
