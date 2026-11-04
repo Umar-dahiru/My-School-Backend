@@ -198,7 +198,7 @@ function drawCard(doc, school, report, card) {
       ['Admin Decision', card.promotionDecision || 'Not recorded'],
     ];
     const cols = 4; const cw = width / cols; const rh = 22;
-    ensure(doc, state, rh * 3 + 7);
+    ensure(doc, state, rh * 2 + 7);
     fields.forEach(([label, value], i) => {
       const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
       if ((row + col) % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, yy, cw, rh).fill().restore(); }
@@ -207,7 +207,7 @@ function drawCard(doc, school, report, card) {
       txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 7.4, bold: true, color: DARK, pad: 4 });
       if (col > 0) doc.moveTo(xx, yy + 3).lineTo(xx, yy + rh - 3).lineWidth(.4).strokeColor(LINE).stroke();
     });
-    setY(y() + rh * 3 + 8);
+    setY(y() + rh * 2 + 8);
   }
 
   // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
