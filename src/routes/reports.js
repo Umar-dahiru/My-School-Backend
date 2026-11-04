@@ -522,13 +522,10 @@ router.put('/class/:classId/development', async (req, res) => {
     }
   }
 
-  const { rows: validStudents } = await query(
-    `select id from students
-      where id = any($1::uuid[]) and class_id = $2 and status = 'Active'`,
-    [studentIds, req.params.classId]
-  );
-  if (validStudents.length !== studentIds.length) {
-    throw httpError(400, 'One or more students are not active members of this class.');
+  const periodRoster = await findClassStudents(req.params.classId, input.year, input.term);
+  const rosterIds = new Set(periodRoster.map((student) => student.id));
+  if (studentIds.some((studentId) => !rosterIds.has(studentId))) {
+    throw httpError(400, 'One or more students do not belong to this class for the selected academic period.');
   }
 
   const snapshot = JSON.stringify(settings);
