@@ -26,6 +26,10 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+const languageSchema = z.object({
+  preferredLanguage: z.enum(['en', 'ar']),
+});
+
 const passwordSchema = z.object({
   currentPassword: z.string(),
   newPassword: z.string().min(8, 'Use at least 8 characters'),
@@ -61,6 +65,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     name: account.name,
     role: account.role,
     email: account.email,
+    preferredLanguage: account.preferred_language || 'en',
   };
 
   await logActivity(user, 'Login', 'Signed in');
@@ -77,6 +82,18 @@ router.post('/login', loginLimiter, async (req, res) => {
 
 router.get('/me', authenticate, (req, res) => {
   res.json({ user: req.user });
+});
+
+
+router.patch('/language', authenticate, async (req, res) => {
+  const { preferredLanguage } = languageSchema.parse(req.body);
+
+  await query(
+    'update users set preferred_language = $1 where id = $2',
+    [preferredLanguage, req.user.id]
+  );
+
+  res.json({ preferredLanguage });
 });
 
 
