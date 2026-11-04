@@ -816,4 +816,10 @@ alter table assessments
   alter column ca2 drop not null,
   alter column ca3 drop not null,
   alter column exam drop not null;
-
+-- When an existing numeric score is changed to missing during a resubmission,
+-- the audit record must be able to store the new NULL value.
+alter table result_corrections
+  alter column new_ca1 drop not null,
+  alter column new_ca2 drop not null,
+  alter column new_ca3 drop not null,
+  alter column new_exam drop not null;
