@@ -4,7 +4,7 @@
  * Status of a sheet:
  *   not_started  nothing saved yet (no sheet record)
  *   draft        a teacher is still working, scores can be incomplete
- *   submitted    complete and waiting for the administrator
+ *   submitted    submitted and waiting for the administrator
  *   approved     accepted, results are final
  *   returned     sent back to the teacher to fix
  */
@@ -33,8 +33,8 @@ export function isAwaitingCompletion(status) {
 
 
 /**
- * Status after a submit. Administrators approve their own entries, and when the school
- * does not require approval every submission is approved straight away.
+ * Status after a submit. Administrators approve their own entries. Incomplete teacher
+ * submissions are forced into the administrator review queue by the caller.
  */
 export function statusAfterSubmit({ role, requireApproval }) {
   return role === 'admin' || !requireApproval ? 'approved' : 'submitted';
