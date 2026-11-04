@@ -11,8 +11,6 @@ import { saveOfficialScores } from '../utils/resultsStore.js';
 import {
   SCORE_FIELDS,
   STATUS_LABELS,
-  describeNames,
-  findIncomplete,
   isAwaitingCompletion,
   isOpenForEntry,
   statusAfterSubmit,
@@ -48,6 +46,15 @@ const fullRecord = z.object({
   exam: scoreSchema(),
 });
 
+// Submitted sheets may contain missing components. NULL is not a score of zero.
+const submittedRecord = z.object({
+  studentId: z.string().uuid(),
+  ca1: scoreSchema().nullable(),
+  ca2: scoreSchema().nullable(),
+  ca3: scoreSchema().nullable(),
+  exam: scoreSchema().nullable(),
+});
+
 // Drafts may have empty boxes.
 const draftRecord = z.object({
   studentId: z.string().uuid(),
@@ -58,7 +65,7 @@ const draftRecord = z.object({
 });
 
 const draftSchema = z.object({ ...keyShape, records: z.array(draftRecord).min(1).max(500) });
-const submitSchema = z.object({ ...keyShape, records: z.array(fullRecord).min(1).max(500) });
+const submitSchema = z.object({ ...keyShape, records: z.array(submittedRecord).min(1).max(500) });
 
 const reviewSchema = z.object({
   ...keyShape,
@@ -241,7 +248,7 @@ router.post('/submit', async (req, res) => {
   assertNoDuplicates(input.records);
 
   const gradingConfig = await gradingConfigFor(input);
-  assertConfiguredScores(input.records, gradingConfig);
+  assertConfiguredScores(input.records, gradingConfig, { allowMissing: true });
 
   const students = await activeStudents(input.classId, input.subjectId);
   const allowed = new Set(students.map((student) => student.id));
@@ -250,17 +257,16 @@ router.post('/submit', async (req, res) => {
     throw httpError(400, 'Some students are not active members of this class.');
   }
 
-  const missing = findIncomplete(students, input.records);
-
-  if (missing.length > 0) {
-    throw httpError(
-      400,
-      `Scores are missing for: ${describeNames(missing)}. Every student needs all four scores (enter 0 for a student who was absent), or save a draft and finish later.`
-    );
-  }
+  const hasMissingScores = input.records.some((record) =>
+    SCORE_FIELDS.some((field) => record[field] == null)
+  );
 
   const settings = await queryOne('select require_approval as "requireApproval" from settings');
-  const status = statusAfterSubmit({ role: req.user.role, requireApproval: settings.requireApproval });
+  // Incomplete teacher submissions always require an administrator's explicit approval.
+  const status = statusAfterSubmit({
+    role: req.user.role,
+    requireApproval: settings.requireApproval || hasMissingScores,
+  });
 
   // Who gets credit for the scores: the assigned teacher (admins enter on their behalf).
   let teacherId = req.user.id;
