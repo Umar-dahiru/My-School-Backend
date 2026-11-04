@@ -55,7 +55,8 @@ export function findIncomplete(students, records) {
 
 /** Did any of the four scores change? `before` may be missing (a first entry). */
 export function scoresChanged(before, after) {
-  return Boolean(before) && SCORE_FIELDS.some((field) => Number(before[field]) !== Number(after[field]));
+  const value = (score) => score == null ? null : Number(score);
+  return Boolean(before) && SCORE_FIELDS.some((field) => value(before[field]) !== value(after[field]));
 }
 
 
