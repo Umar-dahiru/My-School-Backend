@@ -29,6 +29,31 @@ export async function loadSheetStatuses({ year, term, teacherId = null }) {
                join students st on st.id = a.student_id
               where a.subject_id = sub.id and a.academic_year = $1 and a.term = $2
                 and st.class_id = c.id and st.status = 'Active')::int as entered,
+            (select count(*) from assessments a
+               join students st on st.id = a.student_id
+              where a.class_id = c.id and a.subject_id = sub.id
+                and a.academic_year = $1 and a.term = $2
+                and st.class_id = c.id and st.status = 'Active'
+                and (a.ca1 is null or a.ca2 is null or a.ca3 is null or a.exam is null))::int as "incompleteStudents",
+            coalesce((select json_agg(
+                json_build_object(
+                  'studentName', st.full_name,
+                  'admissionNo', st.admission_no,
+                  'missing', array_remove(array[
+                    case when a.ca1 is null then 'CA1' end,
+                    case when a.ca2 is null then 'CA2' end,
+                    case when a.ca3 is null then 'CA3' end,
+                    case when a.exam is null then 'Exam' end
+                  ], null)
+                ) order by st.full_name
+              )
+               from assessments a
+               join students st on st.id = a.student_id
+              where a.class_id = c.id and a.subject_id = sub.id
+                and a.academic_year = $1 and a.term = $2
+                and st.class_id = c.id and st.status = 'Active'
+                and (a.ca1 is null or a.ca2 is null or a.ca3 is null or a.exam is null)
+            ), '[]'::json) as "incompleteDetails",
             (select count(*) from assessment_drafts d
                join students st on st.id = d.student_id
               where d.sheet_id = sh.id
