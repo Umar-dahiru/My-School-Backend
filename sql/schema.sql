@@ -15,6 +15,7 @@ create table if not exists users (
   qualification   text,
   employment_date date,
   status          text not null default 'active' check (status in ('active', 'disabled')),
+  preferred_language text not null default 'en' check (preferred_language in ('en', 'ar')),
   created_at      timestamptz not null default now()
 );
 
@@ -823,3 +824,21 @@ alter table result_corrections
   alter column new_ca2 drop not null,
   alter column new_ca3 drop not null,
   alter column new_exam drop not null;
+
+
+-- Per-user interface language. Existing accounts default safely to English.
+alter table users
+  add column if not exists preferred_language text not null default 'en';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'users_preferred_language_check'
+       and conrelid = 'users'::regclass
+  ) then
+    alter table users
+      add constraint users_preferred_language_check
+      check (preferred_language in ('en', 'ar'));
+  end if;
+end $$;
