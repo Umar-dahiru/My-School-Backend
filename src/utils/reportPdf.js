@@ -61,6 +61,7 @@ function panelTitle(doc, title, x, y, w, h = 19) {
 function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
   doc.save().fillColor(opts.fill || PALE2).rect(x, y, w, h).fill().restore();
   doc.rect(x, y, w, h).lineWidth(.5).strokeColor(LINE).stroke();
+  doc.moveTo(x + labelW, y).lineTo(x + labelW, y + h).lineWidth(.5).strokeColor(LINE).stroke();
   txt(doc, label, x, y, labelW, h, { size: opts.size || 8.3, color: MUTED, pad: 6 });
   txt(doc, value, x + labelW, y, w - labelW, h, { size: opts.size || 8.3, bold: opts.bold !== false, pad: 6, align: opts.align || 'left' });
 }
@@ -201,6 +202,7 @@ function drawCard(doc, school, report, card) {
     fields.forEach(([label, value], i) => {
       const row = Math.floor(i / cols); const col = i % cols; const xx = left + col * cw; const yy = y() + row * rh;
       if ((row + col) % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, yy, cw, rh).fill().restore(); }
+      doc.rect(xx, yy, cw, rh).lineWidth(.45).strokeColor(LINE).stroke();
       txt(doc, `${label}:`, xx, yy + 1, cw, 10, { size: 6.4, color: MUTED, pad: 4 });
       txt(doc, value || '-', xx, yy + 10, cw, 16, { size: 7.4, bold: true, color: DARK, pad: 4 });
       if (col > 0) doc.moveTo(xx, yy + 3).lineTo(xx, yy + rh - 3).lineWidth(.4).strokeColor(LINE).stroke();
@@ -360,7 +362,7 @@ function drawCard(doc, school, report, card) {
 
   if (layout.customFields?.some((field) => field.visible && field.label)) {
     const fields = layout.customFields.filter((field) => field.visible && field.label);
-    ensure(doc, state, 39);
+    ensure(doc, state, 19 + Math.ceil(fields.length / 2) * 19 + 8);
     panelTitle(doc, 'Additional School Information', left, y(), width, 19);
     setY(y() + 19);
     const cellW = width / Math.min(fields.length, 2);
