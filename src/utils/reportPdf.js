@@ -3,13 +3,13 @@ import { gradeKeyForConfig } from './gradingConfig.js';
 
 // Clean, borderless A4 report card. Section visibility is controlled per level
 // by report_level_layouts and passed in through report.extras.layout.
-const GREEN = '#087866';
-const DARK = '#07594f';
-const PALE = '#eaf5f2';
-const PALE2 = '#f5faf8';
-const LINE = '#b9d9d2';
-const TEXT = '#123d3a';
-const MUTED = '#52716d';
+const GREEN = '#4D927B';
+const DARK = '#356F5C';
+const PALE = '#EAF3ED';
+const PALE2 = '#F8FBF9';
+const LINE = '#9DB8A8';
+const TEXT = '#263F35';
+const MUTED = '#5D7468';
 const WHITE = '#ffffff';
 const PAGE = { top: 24, bottom: 24, left: 24, right: 24 };
 const GAP = 8;
@@ -60,7 +60,7 @@ function panelTitle(doc, title, x, y, w, h = 19) {
 }
 function softRow(doc, x, y, w, h, label, value, labelW = w * .48, opts = {}) {
   doc.save().fillColor(opts.fill || PALE2).rect(x, y, w, h).fill().restore();
-  doc.moveTo(x, y + h).lineTo(x + w, y + h).lineWidth(.35).strokeColor(LINE).stroke();
+  doc.rect(x, y, w, h).lineWidth(.5).strokeColor(LINE).stroke();
   txt(doc, label, x, y, labelW, h, { size: opts.size || 8.3, color: MUTED, pad: 6 });
   txt(doc, value, x + labelW, y, w - labelW, h, { size: opts.size || 8.3, bold: opts.bold !== false, pad: 6, align: opts.align || 'left' });
 }
@@ -83,7 +83,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
 
   if (layout.subjectResults) {
     const count = (card.records || []).length;
-    height += 20 + 25 + 16 + (count ? count * 18 : 27) + 8;
+    height += 20 + 24 + 16 + (count ? count * 20 : 27) + 8;
   }
 
   let maxPanelRows = 0;
@@ -220,15 +220,16 @@ function drawCard(doc, school, report, card) {
     ];
     const scale = width / cols.reduce((s, c) => s + c[1], 0);
     const widths = cols.map(c => c[1] * scale);
-    const rowH = 18;
+    const rowH = 20;
     const drawHead = () => {
       let xx = left;
       cols.forEach(([label,,align], i) => {
-        doc.save().fillColor(DARK).rect(xx, y(), widths[i], 25).fill().restore();
-        txt(doc, label, xx, y(), widths[i], 25, { size: 6.6, bold: true, color: WHITE, align, pad: 2 });
+        doc.save().fillColor(GREEN).rect(xx, y(), widths[i], 24).fill().restore();
+        doc.rect(xx, y(), widths[i], 24).lineWidth(.55).strokeColor(LINE).stroke();
+        txt(doc, label, xx, y(), widths[i], 24, { size: 7.6, bold: true, color: WHITE, align, pad: 2 });
         xx += widths[i];
       });
-      setY(y() + 25);
+      setY(y() + 24);
     };
     const drawMaximumRow = () => {
       const maximums = [
@@ -241,8 +242,8 @@ function drawCard(doc, school, report, card) {
       let xx = left;
       maximums.forEach((value, i) => {
         doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
-        doc.moveTo(xx, y() + 16).lineTo(xx + widths[i], y() + 16).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6 : 6.4, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
+        doc.rect(xx, y(), widths[i], 16).lineWidth(.5).strokeColor(LINE).stroke();
+        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6.8 : 7.2, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
         xx += widths[i];
       });
       setY(y() + 16);
@@ -262,8 +263,8 @@ function drawCard(doc, school, report, card) {
       let xx = left;
       values.forEach((v, i) => {
         if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
-        doc.moveTo(xx, y() + rowH).lineTo(xx + widths[i], y() + rowH).lineWidth(.35).strokeColor(LINE).stroke();
-        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 6.2 : 6.7, bold: i === 7 || i === 8, align: cols[i][2], pad: 2 });
+        doc.rect(xx, y(), widths[i], rowH).lineWidth(.5).strokeColor(LINE).stroke();
+        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 7.0 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 2 });
         xx += widths[i];
       });
       setY(y() + rowH);
@@ -297,7 +298,7 @@ function drawCard(doc, school, report, card) {
     panels.forEach((p, pi) => {
       const px = left + pi * (panelW + gap);
       panelTitle(doc, p.title, px, y(), panelW, headH);
-      p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 6.5 }));
+      p.rows.forEach(([label, value], ri) => softRow(doc, px, y() + headH + ri * rowH, panelW, rowH, label, value, panelW * (pi === 0 ? .62 : .48), { size: 7.0 }));
     });
     setY(y() + headH + maxRows * rowH + 8);
   }
