@@ -8,7 +8,7 @@ main branch are intentionally unchanged.
 - [x] Dedicated `cloudflare-migration` branch created from `main`.
 - [x] Worker entry point added at `src/worker.js`.
 - [x] Wrangler configuration added at `wrangler.jsonc`.
-- [ ] Upgrade `pg` to at least 8.16.3 and regenerate package-lock.json with npm.
+- [x] Confirm the lockfile resolves `pg` 8.23.1 (meets Cloudflare's 8.16.3 minimum).
 - [ ] Create a Hyperdrive configuration connected to the Neon TEST database.
 - [ ] Replace the placeholder Hyperdrive ID in `wrangler.jsonc`.
 - [ ] Configure Worker secrets (JWT_SECRET, Brevo credentials, TextFlow token, etc.).
