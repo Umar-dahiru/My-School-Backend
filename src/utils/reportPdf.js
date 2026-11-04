@@ -176,6 +176,8 @@ function drawCard(doc, school, report, card) {
     setY(y() + 47);
   }
 
+  const staffTitle = String(layout.staffTitle || 'Class Teacher').trim() || 'Class Teacher';
+
   // Student particulars in a lightly shaded, open grid.
   if (layout.studentInfo) {
     const student = card.student || {};
@@ -192,7 +194,7 @@ function drawCard(doc, school, report, card) {
       ['Student Name', student.name], ['Admission No.', student.admissionNo], ['Gender', student.gender],
       ['Date of Birth', student.dateOfBirth || '-'], ['Age', student.age == null ? '-' : `${student.age} years`],
       ['Class / Section', report.class?.name], ['Education Level', report.class?.level],
-      ['Parent / Guardian', student.parentName || '-'], ['Class Teacher', card.classTeacherName || report.class?.classTeacherName || '-'],
+      ['Parent / Guardian', student.parentName || '-'], [staffTitle, card.classTeacherName || report.class?.classTeacherName || '-'],
       ['Class Position', positionText],
       ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
       ['Admin Decision', card.promotionDecision || 'Not recorded'],
@@ -392,11 +394,11 @@ function drawCard(doc, school, report, card) {
   // included; the remaining panels automatically expand to use the available width.
   const comments = [];
   if (layout.classTeacherComment) comments.push({
-    title: "Class Teacher's Comment",
+    title: `${staffTitle}'s Comment`,
     body: card.teacherComment || '',
     name: card.classTeacherName || '',
     signature: card.classTeacherSignature || '',
-    role: 'Class Teacher',
+    role: staffTitle,
   });
   if (layout.headTeacherComment) comments.push({
     title: "Head Teacher's Comment",
