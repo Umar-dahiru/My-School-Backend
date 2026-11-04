@@ -55,6 +55,7 @@ const sheetSchema = z.object({
 
 
 function withGrade(row, config = null) {
+  if (row.total == null) return { ...row, grade: '-', remark: '-' };
   return { ...row, ...(config ? gradeForConfig(row.total, config) : gradeFor(row.total)) };
 }
 
