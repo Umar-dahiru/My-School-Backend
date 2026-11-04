@@ -805,3 +805,22 @@ alter table student_class_history
 alter table student_class_history
   add constraint student_class_history_action_check
   check (action in ('Promoted', 'Graduated', 'Repeated')) not valid;
+
+-- =====================================================================
+-- Allow approved assessment sheets to retain missing score components.
+-- NULL means "not entered"; the generated total is NULL if any component
+-- is missing, so incomplete results cannot be mistaken for a zero score.
+-- =====================================================================
+alter table assessments
+  alter column ca1 drop not null,
+  alter column ca2 drop not null,
+  alter column ca3 drop not null,
+  alter column exam drop not null;
+
+-- A resubmission may clear a previously entered score. Keep that change
+-- auditable without requiring the new value to be numeric.
+alter table result_corrections
+  alter column new_ca1 drop not null,
+  alter column new_ca2 drop not null,
+  alter column new_ca3 drop not null,
+  alter column new_exam drop not null;
