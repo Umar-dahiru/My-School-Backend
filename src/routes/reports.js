@@ -57,19 +57,6 @@ const developmentInputSchema = z.object({
  *   - were moved out of that class (class history) in that session, or
  *   - are in that class right now and the session is the current one.
  */
-function ageAt(dateOfBirth, referenceDate) {
-  if (!dateOfBirth) return null;
-  const dob = new Date(`${dateOfBirth}T12:00:00`);
-  const ref = new Date(`${referenceDate}T12:00:00`);
-  if (Number.isNaN(dob.getTime()) || Number.isNaN(ref.getTime()) || dob > ref) return null;
-  let age = ref.getFullYear() - dob.getFullYear();
-  const beforeBirthday = ref.getMonth() < dob.getMonth() ||
-    (ref.getMonth() === dob.getMonth() && ref.getDate() < dob.getDate());
-  if (beforeBirthday) age -= 1;
-  return age;
-}
-
-
 /**
  * Produce an individual Head Teacher comment from the student's result.
  * Uses the configured overall grade plus the strongest/weakest recorded subjects.
@@ -113,8 +100,6 @@ async function findClassStudents(classId, year, term = null) {
             s.admission_no as "admissionNo",
             s.full_name as name,
             s.gender,
-            s.dob::text as "dateOfBirth",
-            s.guardian_name as "parentName",
             s.elective_subject_id as "electiveSubjectId"
        from students s
       where s.id in (select student_id from assessments
@@ -329,10 +314,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       row.development = developmentByStudent.get(row.student.id) || null;
     });
 
-    const ageReference = extras.period.schoolCloses || new Date().toISOString().slice(0, 10);
     rows.forEach((row) => {
       row.attendance = extras.attendance[row.student.id] || null;
-      row.student.age = ageAt(row.student.dateOfBirth, ageReference);
     });
 
     // Promotion is a session-level recommendation, so it is only finalised on Third Term cards.
