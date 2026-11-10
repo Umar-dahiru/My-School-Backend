@@ -195,7 +195,7 @@ function drawCard(doc, school, report, card) {
       ['Gender', student.gender], ['Class / Section', report.class?.name],
       ['Education Level', report.class?.level], ['Class Position', positionText],
       ['Promotion Recommendation', recommendationLabels[card.promotionRecommendation] || card.promotionRecommendation || 'Not available'],
-      ['Admin Decision', card.promotionDecision || 'Not recorded'],
+      ['Total Students in Class', card.totalStudents ?? card.of ?? 0],
     ];
     const cols = 4; const cw = width / cols; const rh = 22;
     ensure(doc, state, rh * 2 + 7);
@@ -213,8 +213,8 @@ function drawCard(doc, school, report, card) {
   // Subject results table. The layout remains legible on A4 and keeps all existing score fields.
   if (layout.subjectResults) {
     const cols = [
-      ['No.', 24, 'center'], ['Subject', 111, 'left'], ['Max Score', 38, 'center'], ['CA1', 32, 'center'], ['CA2', 32, 'center'],
-      ['CA3', 32, 'center'], ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 82, 'left'],
+      ['No.', 24, 'center'], ['Subject', 149, 'left'], ['CA1', 32, 'center'], ['CA2', 32, 'center'],
+      ['CA3', 32, 'center'], ['Exam', 36, 'center'], ['Total', 36, 'center'], ['Grade', 34, 'center'], ['Remark', 106, 'left'],
     ];
     const scale = width / cols.reduce((s, c) => s + c[1], 0);
     const widths = cols.map(c => c[1] * scale);
@@ -229,26 +229,9 @@ function drawCard(doc, school, report, card) {
       });
       setY(y() + 24);
     };
-    const drawMaximumRow = () => {
-      const maximums = [
-        'Maximum marks', '', 100,
-        gradingConfig.caCount >= 1 ? gradingConfig.caMarks[0] : '—',
-        gradingConfig.caCount >= 2 ? gradingConfig.caMarks[1] : '—',
-        gradingConfig.caCount >= 3 ? gradingConfig.caMarks[2] : '—',
-        gradingConfig.examMarks, 100, '', '',
-      ];
-      let xx = left;
-      maximums.forEach((value, i) => {
-        doc.save().fillColor(PALE).rect(xx, y(), widths[i], 16).fill().restore();
-        doc.rect(xx, y(), widths[i], 16).lineWidth(.5).strokeColor(LINE).stroke();
-        txt(doc, value, xx, y(), widths[i], 16, { size: i === 1 ? 6.8 : 7.2, bold: i === 0 || i === 2, align: cols[i][2], pad: 2 });
-        xx += widths[i];
-      });
-      setY(y() + 16);
-    };
-    ensure(doc, state, 61);
-    panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead(); drawMaximumRow();
-    const records = card.records || [];
+    const drawMaximumRow     ensure(doc, state, 45);
+    panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead();
+records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
       const previousY = y();
@@ -259,7 +242,7 @@ function drawCard(doc, school, report, card) {
         drawHead();
       }
       const values = [
-        index + 1, r.subject, 100,
+        index + 1, r.subject,
         gradingConfig.caCount >= 1 ? r.ca1 : '—',
         gradingConfig.caCount >= 2 ? r.ca2 : '—',
         gradingConfig.caCount >= 3 ? r.ca3 : '—',
