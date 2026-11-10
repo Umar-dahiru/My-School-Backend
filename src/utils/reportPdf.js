@@ -20,6 +20,13 @@ function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd']; const v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 }
+function formatPosition(card) {
+  if (card.position) {
+    const classSize = card.totalStudents ?? card.of;
+    return classSize ? `${ordinal(card.position)} out of ${classSize} students` : ordinal(card.position);
+  }
+  return card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
+}
 function longDate(value) {
   if (!value) return '-';
   return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -181,9 +188,7 @@ function drawCard(doc, school, report, card) {
   // Student particulars in a lightly shaded, open grid.
   if (layout.studentInfo) {
     const student = card.student || {};
-    const positionText = card.position
-      ? `${ordinal(card.position)} of ${card.of}`
-      : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
+    const positionText = formatPosition(card);
     const recommendationLabels = {
       promote: 'Recommend promotion',
       review: 'Needs review',
@@ -322,7 +327,7 @@ function drawCard(doc, school, report, card) {
     ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => r.total != null && Number(r.total) >= passMark).length],
     ['Subjects failed', (card.records || []).filter(r => r.total != null && Number(r.total) < passMark).length], ['Overall total', card.total == null ? 'Pending — incomplete results' : `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
     ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
-    ['Position in class', card.position ? `${ordinal(card.position)} of ${card.of}` : card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked'],
+    ['Position in class', formatPosition(card)],
   ] });
   if (layout.attendanceSummary) {
     const a = card.attendance;
