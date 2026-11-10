@@ -247,6 +247,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
     return {
       student,
+      totalStudents: students.length,
       records,
       subjectsCount: enrolled.size,
       total,
