@@ -229,9 +229,11 @@ function drawCard(doc, school, report, card) {
       });
       setY(y() + 24);
     };
-    const drawMaximumRow     ensure(doc, state, 45);
-    panelTitle(doc, 'Subject Results', left, y(), width, 20); setY(y() + 20); drawHead();
-records || [];
+    ensure(doc, state, 45);
+    panelTitle(doc, 'Subject Results', left, y(), width, 20);
+    setY(y() + 20);
+    drawHead();
+    const records = card.records || [];
     if (!records.length) { txt(doc, 'No assessment records for this term yet.', left, y(), width, 27, { size: 9, italic: true, color: MUTED, align: 'center' }); setY(y() + 27); }
     records.forEach((r, index) => {
       const previousY = y();
@@ -252,7 +254,7 @@ records || [];
       values.forEach((v, i) => {
         if (index % 2 === 0) { doc.save().fillColor(PALE2).rect(xx, y(), widths[i], rowH).fill().restore(); }
         doc.rect(xx, y(), widths[i], rowH).lineWidth(.5).strokeColor(LINE).stroke();
-        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 9 ? 7.0 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 2 });
+        txt(doc, v ?? '-', xx, y(), widths[i], rowH, { size: i === 8 ? 7.0 : 7.5, bold: i === 7 || i === 8, align: cols[i][2], pad: 2 });
         xx += widths[i];
       });
       setY(y() + rowH);
