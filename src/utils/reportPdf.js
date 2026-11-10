@@ -27,6 +27,13 @@ function formatPosition(card) {
   }
   return card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
 }
+function formatSummaryPosition(card) {
+  if (card.position) {
+    const classSize = card.totalStudents ?? card.of;
+    return classSize ? `${ordinal(card.position)} of ${classSize}` : ordinal(card.position);
+  }
+  return card.rankingStatus === 'Pending' ? 'Pending — incomplete results' : 'Not ranked';
+}
 function longDate(value) {
   if (!value) return '-';
   return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -327,7 +334,7 @@ function drawCard(doc, school, report, card) {
     ['Total subjects', card.subjectsCount], ['Subjects passed', (card.records || []).filter(r => r.total != null && Number(r.total) >= passMark).length],
     ['Subjects failed', (card.records || []).filter(r => r.total != null && Number(r.total) < passMark).length], ['Overall total', card.total == null ? 'Pending — incomplete results' : `${card.total} / ${Number(card.subjectsCount || 0) * 100}`],
     ['Average', card.average == null ? '-' : Number(card.average).toFixed(1)], ['Grade', card.grade || '-'],
-    ['Position in class', formatPosition(card)],
+    ['Position in class', formatSummaryPosition(card)],
   ] });
   if (layout.attendanceSummary) {
     const a = card.attendance;
