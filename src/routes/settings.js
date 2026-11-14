@@ -68,10 +68,10 @@ const settingsSchema = z.object({
     SSS: z.object({ electivesEnabled: z.boolean() }).strict(),
   }).strict().optional(),
   admissionSectionPrefixes: z.object({
-    Nursery: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
-    Primary: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
-    JSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
-    SSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
+    Nursery: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
+    Primary: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
+    JSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
+    SSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
   }).strict().optional(),
   // undefined = keep, "" or null = clear the date
   nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
