@@ -141,9 +141,16 @@ async function validateElective(classId, electiveSubjectId) {
   return electiveSubjectId;
 }
 
-async function loadPrefix() {
-  const settings = await queryOne('select admission_prefix from settings');
+async function loadPrefix(level = null) {
+  if (level) {
+    const section = await queryOne(
+      'select prefix from admission_level_settings where level = $1',
+      [level]
+    );
+    if (section) return section.prefix || '';
+  }
 
+  const settings = await queryOne('select admission_prefix from settings');
   return settings.admission_prefix || '';
 }
 
@@ -216,8 +223,12 @@ router.get('/', async (req, res) => {
 
 // The highest admission number used with the current prefix, so the admin
 // knows where to continue from. (Must stay above the "/:id" route.)
-router.get('/last-admission', adminOnly, async (_req, res) => {
-  const prefix = await loadPrefix();
+router.get('/last-admission', adminOnly, async (req, res) => {
+  const classRow = req.query.classId
+    ? await queryOne('select level from classes where id = $1', [req.query.classId])
+    : null;
+  if (req.query.classId && !classRow) throw httpError(404, 'Class not found.');
+  const prefix = await loadPrefix(classRow?.level || null);
 
   const last = await queryOne(
     `select admission_no as "admissionNo",
@@ -260,10 +271,12 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', adminOnly, async (req, res) => {
   const student = createSchema.parse(req.body);
-  // A number typed with a slash (2026/2027/0001) is already complete; otherwise add the prefix.
+  // Keep the existing admission-number format; select only the prefix by the student's class section.
+  const classRow = await queryOne('select level from classes where id = $1', [student.classId]);
+  if (!classRow) throw httpError(404, 'Class not found.');
   const admissionNo = student.admissionNumber.includes('/')
     ? student.admissionNumber
-    : `${await loadPrefix()}${student.admissionNumber}`;
+    : `${await loadPrefix(classRow.level)}${student.admissionNumber}`;
 
   await assertAdmissionFree(admissionNo);
   await validateElective(student.classId, student.electiveSubjectId || null);
@@ -323,8 +336,10 @@ router.delete('/:id', adminOnly, async (req, res) => {
 // Bulk import. The browser reads the Excel file and sends the rows as JSON.
 router.post('/import', adminOnly, async (req, res) => {
   const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
-  const prefix = await loadPrefix();
-
+  const defaultPrefix = await loadPrefix();
+  const { rows: configuredPrefixes } = await query('select level, prefix from admission_level_settings');
+  const prefixByLevel = Object.fromEntries(configuredPrefixes.map((row) => [row.level, row.prefix]));
+  
   const classRows = (await query('select id, name, level from classes')).rows;
   const classByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c]));
   const educationSections = await getEducationLevelSettings();
@@ -347,11 +362,12 @@ router.post('/import', adminOnly, async (req, res) => {
         problems.push(`${issue.path.join('.')}: ${issue.message}`);
       });
     } else {
-      // "0001" gets the school prefix; a number with a slash is used as it is.
+      // "0001" gets the prefix configured for the selected class section.
       const entered = parsed.data.admissionNo;
-      const admissionNo = entered.includes('/') ? entered : `${prefix}${entered}`;
       const classInfo = classByName.get(parsed.data.className.toLowerCase());
       const classId = classInfo?.id || null;
+      const prefix = classInfo ? (prefixByLevel[classInfo.level] ?? defaultPrefix) : defaultPrefix;
+      const admissionNo = entered.includes('/') ? entered : `${prefix}${entered}`;
 
       if (!classInfo) {
         problems.push(`className: class "${parsed.data.className}" not found`);
