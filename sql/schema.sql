@@ -842,3 +842,23 @@ begin
       check (preferred_language in ('en', 'ar'));
   end if;
 end $$;
+
+-- =====================================================================
+-- Section-specific admission prefixes.
+-- Preserve the existing admission format by copying the current global
+-- prefix into all four sections on first migration. Existing student
+-- admission numbers are never rewritten.
+-- =====================================================================
+create table if not exists admission_level_settings (
+  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  prefix      text not null default '',
+  updated_at  timestamptz not null default now()
+);
+
+insert into admission_level_settings (level, prefix)
+select levels.level, coalesce(settings.admission_prefix, '')
+  from unnest(array['Nursery', 'Primary', 'JSS', 'SSS']::text[]) as levels(level)
+ cross join settings
+on conflict (level) do nothing;
+
+alter table admission_level_settings enable row level security;
