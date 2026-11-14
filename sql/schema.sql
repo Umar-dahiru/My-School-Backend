@@ -856,9 +856,9 @@ create table if not exists admission_level_settings (
 );
 
 insert into admission_level_settings (level, prefix)
-select levels.level, coalesce(settings.admission_prefix, '')
+select levels.level,
+       coalesce((select admission_prefix from settings limit 1), '')
   from unnest(array['Nursery', 'Primary', 'JSS', 'SSS']::text[]) as levels(level)
- cross join settings
 on conflict (level) do nothing;
 
 alter table admission_level_settings enable row level security;
