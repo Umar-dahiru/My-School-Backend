@@ -8,6 +8,13 @@ import { getEducationLevelSettings, EDUCATION_LEVELS } from '../utils/educationS
 
 const router = Router();
 
+async function getAdmissionSectionPrefixes() {
+  const { rows } = await query('select level, prefix from admission_level_settings');
+  const saved = Object.fromEntries(rows.map((row) => [row.level, row.prefix]));
+  const legacy = (await queryOne('select admission_prefix from settings'))?.admission_prefix || '';
+  return Object.fromEntries(EDUCATION_LEVELS.map((level) => [level, saved[level] ?? legacy]));
+}
+
 
 // The logo is not included here because it is large. The sidebar and login
 // page get it from /api/public/branding instead.
@@ -60,6 +67,12 @@ const settingsSchema = z.object({
     JSS: z.object({ electivesEnabled: z.boolean() }).strict(),
     SSS: z.object({ electivesEnabled: z.boolean() }).strict(),
   }).strict().optional(),
+  admissionSectionPrefixes: z.object({
+    Nursery: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
+    Primary: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
+    JSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
+    SSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/\\- ]*$/, 'Use letters, numbers, / or - only'),
+  }).strict().optional(),
   // undefined = keep, "" or null = clear the date
   nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
 });
@@ -68,6 +81,7 @@ const settingsSchema = z.object({
 router.get('/', async (_req, res) => {
   const settings = await queryOne(SELECT_SETTINGS);
   settings.educationSections = await getEducationLevelSettings();
+  settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes();
   res.json(settings);
 });
 
@@ -138,6 +152,18 @@ router.put('/', adminOnly, async (req, res) => {
         ]
       );
 
+    if (input.admissionSectionPrefixes) {
+      for (const level of EDUCATION_LEVELS) {
+        await client.query(
+          `insert into admission_level_settings (level, prefix)
+           values ($1, $2)
+           on conflict (level) do update
+             set prefix = excluded.prefix, updated_at = now()`,
+          [level, input.admissionSectionPrefixes[level]]
+        );
+      }
+    }
+
     if (input.educationSections) {
       for (const level of EDUCATION_LEVELS) {
         await client.query(
@@ -153,7 +179,7 @@ router.put('/', adminOnly, async (req, res) => {
     await logActivity(
       req.user,
       'Settings updated',
-      `${input.shortName}, ${input.academicYear}, ${input.currentTerm}${input.educationSections ? ', education section policies updated' : ''}`,
+      `${input.shortName}, ${input.academicYear}, ${input.currentTerm}${input.educationSections ? ', education section policies updated' : ''}${input.admissionSectionPrefixes ? ', admission prefixes updated by section' : ''}`,
       client
     );
   });
@@ -161,6 +187,7 @@ router.put('/', adminOnly, async (req, res) => {
   return res.json({
     ...(await queryOne(SELECT_SETTINGS)),
     educationSections: await getEducationLevelSettings(),
+    admissionSectionPrefixes: await getAdmissionSectionPrefixes(),
   });
 });
 
