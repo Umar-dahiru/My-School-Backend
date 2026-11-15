@@ -21,7 +21,7 @@ export const DEFAULT_HEADER = {
  * header settings, term dates, next term's fees for this level, the principal's
  * signature for this level, and each student's attendance for the term.
  */
-export async function loadReportExtras({ level, year, term, studentIds }) {
+export async function loadReportExtras({ classId, level, year, term, studentIds }) {
   const levelKey = canonicalLevel(level);
 
   const header = (await queryOne(
@@ -115,8 +115,9 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
          from attendance
         where student_id = any($1)
           and attendance_date between $2::date and $3::date
+          and class_id = $4
         group by student_id`,
-      [studentIds, period.termBegins, to]
+      [studentIds, period.termBegins, to, classId]
     );
 
     rows.forEach((row) => {
