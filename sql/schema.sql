@@ -862,3 +862,188 @@ select levels.level,
 on conflict (level) do nothing;
 
 alter table admission_level_settings enable row level security;
+
+
+
+-- =====================================================================
+-- Fees and Financial Management module. Additive and safe to rerun.
+-- Does not modify report_fees or existing academic records.
+-- =====================================================================
+
+do $$
+declare item record;
+begin
+  for item in
+    select conname from pg_constraint
+     where conrelid = 'users'::regclass
+       and contype = 'c'
+       and pg_get_constraintdef(oid) ilike '%role%'
+  loop
+    execute format('alter table users drop constraint %I', item.conname);
+  end loop;
+end $$;
+
+alter table users add constraint users_role_check
+  check (role in ('admin', 'teacher', 'bursar', 'cashier')) not valid;
+
+create table if not exists fee_categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  description text not null default '',
+  allow_installments boolean not null default true,
+  is_active boolean not null default true,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists fee_structures (
+  id uuid primary key default gen_random_uuid(),
+  level text not null check (level in ('Nursery','Primary','JSS','SSS')),
+  academic_year text not null,
+  term text not null check (term in ('First Term','Second Term','Third Term')),
+  title text not null,
+  status text not null default 'draft' check (status in ('draft','published','archived')),
+  due_date date,
+  created_by uuid references users(id) on delete set null,
+  published_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(level, academic_year, term)
+);
+
+create table if not exists fee_structure_items (
+  id uuid primary key default gen_random_uuid(),
+  structure_id uuid not null references fee_structures(id) on delete cascade,
+  category_id uuid not null references fee_categories(id) on delete restrict,
+  description text not null default '',
+  amount numeric(12,2) not null check (amount > 0),
+  allow_installments boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique(structure_id, category_id)
+);
+
+create table if not exists student_invoices (
+  id uuid primary key default gen_random_uuid(),
+  invoice_no text not null unique,
+  student_id uuid not null references students(id) on delete restrict,
+  structure_id uuid references fee_structures(id) on delete set null,
+  education_level text not null check (education_level in ('Nursery','Primary','JSS','SSS')),
+  academic_year text not null,
+  term text not null check (term in ('First Term','Second Term','Third Term')),
+  status text not null default 'issued' check (status in ('issued','partially_paid','paid','overdue','cancelled')),
+  subtotal numeric(12,2) not null check (subtotal >= 0),
+  discount_total numeric(12,2) not null default 0 check (discount_total >= 0),
+  total_amount numeric(12,2) not null check (total_amount >= 0),
+  amount_paid numeric(12,2) not null default 0 check (amount_paid >= 0),
+  balance numeric(12,2) not null check (balance >= 0),
+  due_date date,
+  fee_snapshot jsonb not null default '[]'::jsonb,
+  issued_by uuid references users(id) on delete set null,
+  issued_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(student_id, academic_year, term)
+);
+
+create index if not exists student_invoices_period_idx
+  on student_invoices(academic_year, term, education_level, status);
+create index if not exists student_invoices_student_idx
+  on student_invoices(student_id, issued_at desc);
+
+create table if not exists invoice_items (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references student_invoices(id) on delete restrict,
+  category_id uuid references fee_categories(id) on delete set null,
+  category_name text not null,
+  description text not null default '',
+  amount numeric(12,2) not null check (amount >= 0),
+  allow_installments boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists payments (
+  id uuid primary key default gen_random_uuid(),
+  receipt_no text not null unique,
+  student_id uuid not null references students(id) on delete restrict,
+  amount numeric(12,2) not null check (amount > 0),
+  unallocated_amount numeric(12,2) not null default 0 check (unallocated_amount >= 0),
+  method text not null check (method in ('Cash','Bank transfer','POS','Cheque','Other')),
+  reference text not null default '',
+  notes text not null default '',
+  status text not null default 'posted' check (status in ('posted','reversed')),
+  received_by uuid references users(id) on delete set null,
+  paid_at timestamptz not null default now(),
+  idempotency_key text unique,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists payments_student_idx on payments(student_id, paid_at desc);
+create index if not exists payments_date_idx on payments(paid_at desc);
+
+create table if not exists payment_allocations (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null references payments(id) on delete restrict,
+  invoice_id uuid not null references student_invoices(id) on delete restrict,
+  amount numeric(12,2) not null check (amount > 0),
+  allocated_by uuid references users(id) on delete set null,
+  allocated_at timestamptz not null default now()
+);
+
+create index if not exists payment_allocations_invoice_idx on payment_allocations(invoice_id);
+
+create table if not exists payment_reversals (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null unique references payments(id) on delete restrict,
+  reason text not null,
+  reversed_by uuid references users(id) on delete set null,
+  reversed_at timestamptz not null default now()
+);
+
+create table if not exists financial_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references student_invoices(id) on delete restrict,
+  adjustment_type text not null check (adjustment_type in ('discount','waiver','charge')),
+  description text not null,
+  amount numeric(12,2) not null check (amount > 0),
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  requested_by uuid references users(id) on delete set null,
+  approved_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+
+create table if not exists finance_settings (
+  id integer primary key default 1 check (id = 1),
+  arrears_policy text not null default 'manual_review'
+    check (arrears_policy in ('carry_forward','manual_review','block_new_invoice')),
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+insert into finance_settings(id) values (1) on conflict(id) do nothing;
+
+create table if not exists financial_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references users(id) on delete set null,
+  user_name text not null,
+  role text not null,
+  action text not null,
+  entity_type text not null,
+  entity_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists financial_audit_logs_created_idx
+  on financial_audit_logs(created_at desc);
+
+alter table fee_categories enable row level security;
+alter table fee_structures enable row level security;
+alter table fee_structure_items enable row level security;
+alter table student_invoices enable row level security;
+alter table invoice_items enable row level security;
+alter table payments enable row level security;
+alter table payment_allocations enable row level security;
+alter table payment_reversals enable row level security;
+alter table financial_adjustments enable row level security;
+alter table finance_settings enable row level security;
+alter table financial_audit_logs enable row level security;
