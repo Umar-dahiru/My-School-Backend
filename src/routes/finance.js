@@ -205,18 +205,21 @@ router.post('/invoices/generate', managers, async (req,res) => {
   const body = z.object({ level:z.enum(levels), ...period, classId:z.string().uuid().optional() }).parse(req.body);
   const result = await transaction(async (db) => {
     const structure = await db.query(
-      `select f.*,coalesce(json_agg(json_build_object(
-        'categoryId',i.category_id,'categoryName',c.name,'description',i.description,
-        'amount',i.amount,'allowInstallments',i.allow_installments
-      ) order by i.sort_order) filter(where i.id is not null),'[]') as items
-       from fee_structures f left join fee_structure_items i on i.structure_id=f.id
-       left join fee_categories c on c.id=i.category_id
-       where f.level=$1 and f.academic_year=$2 and f.term=$3 and f.status='published'
-       group by f.id for update of f`,
+      `select * from fee_structures
+       where level=$1 and academic_year=$2 and term=$3 and status='published'
+       for update`,
       [body.level,body.academicYear,body.term]
     );
     if (!structure.rows[0]) throw httpError(409,'Publish a fee structure for this section and term before generating invoices.');
     const fee = structure.rows[0];
+    fee.items = (await db.query(
+      `select i.category_id as "categoryId",c.name as "categoryName",i.description,
+              i.amount,i.allow_installments as "allowInstallments"
+         from fee_structure_items i join fee_categories c on c.id=i.category_id
+        where i.structure_id=$1 order by i.sort_order`,
+      [fee.id]
+    )).rows;
+    if (!fee.items.length) throw httpError(409,'The published fee structure has no charge items.');
     const policy = (await db.query('select arrears_policy from finance_settings where id=1')).rows[0]?.arrears_policy;
     if (policy === 'block_new_invoice') {
       const arrears = await db.query(
