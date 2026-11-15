@@ -31,6 +31,7 @@ import resultsRoutes from './routes/results.js';
 import messagingRoutes from './routes/messaging.js';
 import smsRoutes from './routes/sms.js';
 import overviewRoutes from './routes/overview.js';
+import financeRoutes from './routes/finance.js';
 
 
 const app = express();
@@ -90,6 +91,7 @@ app.use('/api/exam-papers', examRoutes);
 app.use('/api/school-report', schoolReportRoutes);
 app.use('/api/results', resultsRoutes);
 app.use('/api/overview', overviewRoutes);
+app.use('/api/finance', financeRoutes);
 
 
 // ---------- Errors ----------
