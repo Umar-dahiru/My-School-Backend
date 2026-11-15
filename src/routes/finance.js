@@ -217,6 +217,22 @@ router.post('/invoices/generate', managers, async (req,res) => {
     );
     if (!structure.rows[0]) throw httpError(409,'Publish a fee structure for this section and term before generating invoices.');
     const fee = structure.rows[0];
+    const policy = (await db.query('select arrears_policy from finance_settings where id=1')).rows[0]?.arrears_policy;
+    if (policy === 'block_new_invoice') {
+      const arrears = await db.query(
+        `select count(*)::int as count from student_invoices
+          where balance > 0 and status <> 'cancelled'
+            and (academic_year < $1 or (academic_year = $1 and
+              case term when 'First Term' then 1 when 'Second Term' then 2 else 3 end <
+              case $2 when 'First Term' then 1 when 'Second Term' then 2 else 3 end))
+            and student_id in (
+              select s.id from students s join classes c on c.id=s.class_id
+               where c.level=$3 and s.status='Active' and ($4::uuid is null or s.class_id=$4)
+            )`,
+        [body.academicYear,body.term,body.level,body.classId || null]
+      );
+      if (arrears.rows[0].count > 0) throw httpError(409, `Invoice generation blocked: ${arrears.rows[0].count} student(s) have unpaid earlier-term balances. Review arrears first.`);
+    }
     const students = await db.query(
       `select s.id from students s join classes c on c.id=s.class_id
        where c.level=$1 and s.status='Active' and ($2::uuid is null or s.class_id=$2)
@@ -253,7 +269,7 @@ router.post('/invoices/generate', managers, async (req,res) => {
 
 router.get('/invoices', async (req,res) => {
   const {rows}=await query(
-    `select i.id,i.invoice_no as "invoiceNo",i.academic_year as "academicYear",i.term,
+    `select i.id,i.student_id as "studentId",i.invoice_no as "invoiceNo",i.academic_year as "academicYear",i.term,
       i.education_level as level,i.total_amount as "totalAmount",i.amount_paid as "amountPaid",
       i.balance,i.status,i.due_date as "dueDate",s.full_name as "studentName",
       s.admission_no as "admissionNo",c.name as "className"
@@ -277,13 +293,15 @@ router.get('/invoices/:id', async (req,res) => {
      where i.id=$1`,[req.params.id]
   );
   if(!invoice) throw httpError(404,'Invoice not found.');
-  const [items,payments]=await Promise.all([
+  const [items,payments,adjustments]=await Promise.all([
     query('select category_name as "categoryName",description,amount,allow_installments as "allowInstallments" from invoice_items where invoice_id=$1 order by created_at',[req.params.id]),
     query(`select p.receipt_no as "receiptNo",p.amount,p.method,p.paid_at as "paidAt",a.amount as "allocatedAmount"
       from payment_allocations a join payments p on p.id=a.payment_id
-      where a.invoice_id=$1 and p.status='posted' order by p.paid_at`,[req.params.id])
+      where a.invoice_id=$1 and p.status='posted' order by p.paid_at`,[req.params.id]),
+    query(`select id,adjustment_type as "adjustmentType",description,amount,status,created_at as "createdAt"
+      from financial_adjustments where invoice_id=$1 order by created_at desc`,[req.params.id])
   ]);
-  res.json({invoice,items:items.rows,payments:payments.rows});
+  res.json({invoice,items:items.rows,payments:payments.rows,adjustments:adjustments.rows});
 });
 
 router.post('/payments', financeRoles, async (req,res) => {
@@ -383,6 +401,62 @@ router.get('/students/:id/statement',async(req,res)=>{
   ]);
   const credit=payments.rows.filter(p=>p.status==='posted').reduce((n,p)=>n+Number(p.unallocatedAmount),0);
   res.json({student,invoices:invoices.rows,payments:payments.rows,unallocatedCredit:Number(credit.toFixed(2))});
+});
+
+
+router.post('/invoices/:id/adjustments', managers, async(req,res)=>{
+  const body=z.object({
+    adjustmentType:z.enum(['discount','waiver','charge']),
+    description:z.string().trim().min(4).max(250),
+    amount:money,
+  }).parse(req.body);
+  const row=await transaction(async(db)=>{
+    const invoice=(await db.query('select * from student_invoices where id=$1 for update',[req.params.id])).rows[0];
+    if(!invoice) throw httpError(404,'Invoice not found.');
+    if(Number(invoice.amount_paid)>0) throw httpError(409,'Adjustments must be approved before payments are allocated. Contact the administrator for a reviewed correction.');
+    if(body.adjustmentType!=='charge' && body.amount>Number(invoice.total_amount)) throw httpError(400,'Discount or waiver cannot exceed the invoice total.');
+    const result=await db.query(
+      `insert into financial_adjustments(invoice_id,adjustment_type,description,amount,requested_by)
+       values($1,$2,$3,$4,$5) returning id,status`,
+      [invoice.id,body.adjustmentType,body.description,body.amount,req.user.id]
+    );
+    await audit(db,req.user,'adjustment.requested','invoice',invoice.id,body);
+    return result.rows[0];
+  });
+  await logActivity(req.user,'Financial adjustment requested',body.description);
+  res.status(201).json(row);
+});
+
+router.patch('/adjustments/:id/decision', admins, async(req,res)=>{
+  const body=z.object({decision:z.enum(['approved','rejected'])}).parse(req.body);
+  await transaction(async(db)=>{
+    const adjustment=(await db.query('select * from financial_adjustments where id=$1 for update',[req.params.id])).rows[0];
+    if(!adjustment) throw httpError(404,'Adjustment not found.');
+    if(adjustment.status!=='pending') throw httpError(409,'This adjustment has already been decided.');
+    await db.query(
+      `update financial_adjustments set status=$1,approved_by=$2,decided_at=now() where id=$3`,
+      [body.decision,req.user.id,adjustment.id]
+    );
+    if(body.decision==='approved'){
+      const sums=(await db.query(
+        `select coalesce(sum(amount) filter(where adjustment_type='charge'),0) as charges,
+                coalesce(sum(amount) filter(where adjustment_type in ('discount','waiver')),0) as discounts
+           from financial_adjustments where invoice_id=$1 and status='approved'`,
+        [adjustment.invoice_id]
+      )).rows[0];
+      await db.query(
+        `update student_invoices set discount_total=$1,total_amount=greatest(subtotal+$2-$1,0),
+          balance=greatest(subtotal+$2-$1-amount_paid,0),
+          status=case when greatest(subtotal+$2-$1,0)<=amount_paid then 'paid'
+                      when amount_paid>0 then 'partially_paid' else 'issued' end,
+          updated_at=now() where id=$3`,
+        [sums.discounts,sums.charges,adjustment.invoice_id]
+      );
+    }
+    await audit(db,req.user,'adjustment.'+body.decision,'invoice',adjustment.invoice_id,{adjustmentId:adjustment.id});
+  });
+  await logActivity(req.user,'Financial adjustment '+body.decision,req.params.id);
+  res.json({ok:true});
 });
 
 router.get('/settings',async(_req,res)=>{
