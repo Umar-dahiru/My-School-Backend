@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
@@ -26,7 +27,7 @@ async function audit(db, user, action, entityType, entityId, details = {}) {
 
 function ref(prefix) {
   const stamp = new Date().toISOString().slice(0,10).replaceAll('-','');
-  return `${prefix}-${stamp}-${crypto.randomUUID().slice(0,8).toUpperCase()}`;
+  return `${prefix}-${stamp}-${randomUUID().slice(0,8).toUpperCase()}`;
 }
 
 async function refreshInvoice(db, invoiceId) {
