@@ -153,7 +153,9 @@ router.get('/sheet', async (req, res) => {
             a.status
        from students s
        left join attendance a
-              on a.student_id = s.id and a.attendance_date = $2
+              on a.student_id = s.id
+             and a.class_id = $1
+             and a.attendance_date = $2
       where s.class_id = $1 and s.status = 'Active'
       order by s.full_name`,
     [classId, date]
@@ -256,7 +258,9 @@ router.get('/summary', async (req, res) => {
             count(*) filter (where a.status = 'excused')::int as excused
        from students s
        left join attendance a
-              on a.student_id = s.id and a.attendance_date between $2 and $3
+              on a.student_id = s.id
+             and a.class_id = $1
+             and a.attendance_date between $2 and $3
       where s.class_id = $1 and s.status = 'Active'
       group by s.id
       order by s.full_name`,
