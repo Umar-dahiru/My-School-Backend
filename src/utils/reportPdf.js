@@ -131,6 +131,8 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
 
   const commentCount = Number(Boolean(layout.classTeacherComment))
     + Number(Boolean(layout.headTeacherComment))
+    + Number(Boolean(layout.formMasterComment))
+    + Number(Boolean(layout.formMistressComment))
     + Number(Boolean(layout.principalComment));
   if (commentCount) height += 88 + 8;
   else if (layout.principalSignature) height += 62;
@@ -189,8 +191,6 @@ function drawCard(doc, school, report, card) {
     txt(doc, `${report.term}   |   ${report.year} Session`, left + 5, y() + 21, width - 10, 15, { size: 9.5, bold: true, color: WHITE, align: 'center' });
     setY(y() + 47);
   }
-
-  const staffTitle = String(layout.staffTitle || 'Class Teacher').trim() || 'Class Teacher';
 
   // Student particulars in a lightly shaded, open grid.
   if (layout.studentInfo) {
@@ -390,12 +390,15 @@ function drawCard(doc, school, report, card) {
   // Class Teacher / Head Teacher / Principal panels. Only enabled sections are
   // included; the remaining panels automatically expand to use the available width.
   const comments = [];
+  const classTeacherComment = card.teacherComment || card.development?.teacherComment || '';
+  const classTeacherName = card.classTeacherName || '';
+  const classTeacherSignature = card.classTeacherSignature || '';
   if (layout.classTeacherComment) comments.push({
-    title: `${staffTitle}'s Comment`,
-    body: card.teacherComment || '',
-    name: card.classTeacherName || '',
-    signature: card.classTeacherSignature || '',
-    role: staffTitle,
+    title: "Class Teacher's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Class Teacher',
   });
   if (layout.headTeacherComment) comments.push({
     title: "Head Teacher's Comment",
@@ -403,6 +406,20 @@ function drawCard(doc, school, report, card) {
     name: card.headTeacherName || '',
     signature: card.headTeacherSignature || '',
     role: 'Head Teacher',
+  });
+  if (layout.formMasterComment) comments.push({
+    title: "Form Master's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Form Master',
+  });
+  if (layout.formMistressComment) comments.push({
+    title: "Form Mistress's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Form Mistress',
   });
   if (layout.principalComment) comments.push({
     title: "Principal's Comment",
