@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { queryOne } from '../db.js';
 import { httpError } from './errors.js';
+import { isRoleAllowed, isTokenVersionCurrent } from '../utils/security.js';
 
 
 /**
@@ -26,12 +27,16 @@ export async function authenticate(req, _res, next) {
   }
 
   const user = await queryOne(
-    'select id, role, name, email, status, preferred_language as "preferredLanguage" from users where id = $1',
+    'select id, role, name, email, status, token_version as "tokenVersion", preferred_language as "preferredLanguage" from users where id = $1',
     [payload.sub]
   );
 
   if (!user || user.status !== 'active') {
     throw httpError(401, 'This account is unavailable.');
+  }
+
+  if (!isTokenVersionCurrent(payload.tokenVersion, user.tokenVersion)) {
+    throw httpError(401, 'This session has been signed out. Please sign in again.');
   }
 
   req.user = user;
@@ -44,7 +49,7 @@ export async function authenticate(req, _res, next) {
  */
 export function requireRole(...roles) {
   return (req, _res, next) => {
-    if (roles.includes(req.user.role)) {
+    if (isRoleAllowed(req.user.role, roles)) {
       return next();
     }
 

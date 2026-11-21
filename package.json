@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "db:check": "node src/scripts/check.js",
+    "test": "node --test",
     "migrate": "node src/scripts/migrate.js",
     "seed": "node src/scripts/seed.js",
     "db:setup": "node src/scripts/migrate.js && node src/scripts/seed.js",

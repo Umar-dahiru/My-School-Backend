@@ -71,7 +71,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   await logActivity(user, 'Login', 'Signed in');
 
   const token = jwt.sign(
-    { sub: account.id, role: account.role },
+    { sub: account.id, role: account.role, tokenVersion: Number(account.token_version ?? 0) },
     config.jwtSecret,
     { expiresIn: config.jwtExpires }
   );
@@ -98,6 +98,8 @@ router.patch('/language', authenticate, async (req, res) => {
 
 
 router.post('/logout', authenticate, async (req, res) => {
+  // Revoke all previously issued tokens across restarts and server instances.
+  await query('update users set token_version = token_version + 1 where id = $1', [req.user.id]);
   await logActivity(req.user, 'Logout', 'Signed out');
 
   res.json({ ok: true });
@@ -120,7 +122,8 @@ router.post('/change-password', authenticate, async (req, res) => {
 
   const newHash = await bcrypt.hash(newPassword, 10);
 
-  await query('update users set password_hash = $1 where id = $2', [newHash, req.user.id]);
+  // A password change ends all existing sessions on every device.
+  await query('update users set password_hash = $1, token_version = token_version + 1 where id = $2', [newHash, req.user.id]);
   await logActivity(req.user, 'Password changed');
 
   res.json({ ok: true });

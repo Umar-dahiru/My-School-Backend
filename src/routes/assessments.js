@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { httpError } from '../middleware/errors.js';
+import { requireRole } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
 import { gradeFor } from '../utils/grading.js';
@@ -82,7 +83,7 @@ function limitToTeacher(filter, user) {
 // ---------------------------------------------------------------
 // Browse saved assessments
 // ---------------------------------------------------------------
-router.get('/', async (req, res) => {
+router.get('/', requireRole('admin', 'teacher'), async (req, res) => {
   const { page, limit, offset } = getPagination(req);
   const { year, term, classId, subjectId, teacherId } = req.query;
   const filter = new SqlFilter();

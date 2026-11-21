@@ -16,8 +16,11 @@ create table if not exists users (
   employment_date date,
   status          text not null default 'active' check (status in ('active', 'disabled')),
   preferred_language text not null default 'en' check (preferred_language in ('en', 'ar')),
+  token_version   integer not null default 0 check (token_version >= 0),
   created_at      timestamptz not null default now()
 );
+
+alter table users add column if not exists token_version integer not null default 0;
 
 create unique index if not exists users_email_unique on users (lower(email));
 

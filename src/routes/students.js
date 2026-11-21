@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
@@ -178,7 +178,7 @@ async function assertAdmissionFree(admissionNo, exceptStudentId = null) {
 // ---------------------------------------------------------------
 
 // List students. Teachers only see students in their own classes.
-router.get('/', async (req, res) => {
+router.get('/', requireRole('admin', 'teacher'), async (req, res) => {
   const { page, limit, offset } = getPagination(req, 2000);
   const { q: search, classId, level, status } = req.query;
   const filter = new SqlFilter();

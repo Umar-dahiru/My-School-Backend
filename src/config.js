@@ -52,7 +52,8 @@ export const config = {
     .split(',')
     .map((origin) => origin.trim()),
 
-  defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
+  // Optional fallback; must be a private random secret of at least 16 characters.
+  defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || '',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
 
   // The public address of this API (for example https://my-school.onrender.com). Optional.
