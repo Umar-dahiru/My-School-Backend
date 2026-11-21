@@ -163,7 +163,8 @@ function drawCard(doc, school, report, card) {
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, schoolSummary: true,
-    classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
+    classTeacherComment: true, headTeacherComment: false, formMasterComment: false, formMistressComment: false,
+    principalComment: true, principalSignature: true,
     affectiveAssessment: false, psychomotorAssessment: false, developmentComment: false,
     ...(extras.layout || {}),
   };
