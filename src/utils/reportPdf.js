@@ -131,8 +131,10 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
 
   const commentCount = Number(Boolean(layout.classTeacherComment))
     + Number(Boolean(layout.headTeacherComment))
+    + Number(Boolean(layout.formMasterComment))
+    + Number(Boolean(layout.formMistressComment))
     + Number(Boolean(layout.principalComment));
-  if (commentCount) height += 88 + 8;
+  if (commentCount) height += Math.ceil(commentCount / 3) * 96;
   else if (layout.principalSignature) height += 62;
 
   if (report.pendingSubjects?.length) height += 18;
@@ -161,7 +163,8 @@ function drawCard(doc, school, report, card) {
   const layout = {
     header: true, studentInfo: true, subjectResults: true, subjectSummary: true,
     attendanceSummary: true, gradeKey: true, schoolSummary: true,
-    classTeacherComment: true, headTeacherComment: false, principalComment: true, principalSignature: true,
+    classTeacherComment: true, headTeacherComment: false, formMasterComment: false, formMistressComment: false,
+    principalComment: true, principalSignature: true,
     affectiveAssessment: false, psychomotorAssessment: false, developmentComment: false,
     ...(extras.layout || {}),
   };
@@ -189,8 +192,6 @@ function drawCard(doc, school, report, card) {
     txt(doc, `${report.term}   |   ${report.year} Session`, left + 5, y() + 21, width - 10, 15, { size: 9.5, bold: true, color: WHITE, align: 'center' });
     setY(y() + 47);
   }
-
-  const staffTitle = String(layout.staffTitle || 'Class Teacher').trim() || 'Class Teacher';
 
   // Student particulars in a lightly shaded, open grid.
   if (layout.studentInfo) {
@@ -390,12 +391,15 @@ function drawCard(doc, school, report, card) {
   // Class Teacher / Head Teacher / Principal panels. Only enabled sections are
   // included; the remaining panels automatically expand to use the available width.
   const comments = [];
+  const classTeacherComment = card.teacherComment || card.development?.teacherComment || '';
+  const classTeacherName = card.classTeacherName || '';
+  const classTeacherSignature = card.classTeacherSignature || '';
   if (layout.classTeacherComment) comments.push({
-    title: `${staffTitle}'s Comment`,
-    body: card.teacherComment || '',
-    name: card.classTeacherName || '',
-    signature: card.classTeacherSignature || '',
-    role: staffTitle,
+    title: "Class Teacher's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Class Teacher',
   });
   if (layout.headTeacherComment) comments.push({
     title: "Head Teacher's Comment",
@@ -403,6 +407,20 @@ function drawCard(doc, school, report, card) {
     name: card.headTeacherName || '',
     signature: card.headTeacherSignature || '',
     role: 'Head Teacher',
+  });
+  if (layout.formMasterComment) comments.push({
+    title: "Form Master's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Form Master',
+  });
+  if (layout.formMistressComment) comments.push({
+    title: "Form Mistress's Comment",
+    body: classTeacherComment,
+    name: classTeacherName,
+    signature: classTeacherSignature,
+    role: 'Form Mistress',
   });
   if (layout.principalComment) comments.push({
     title: "Principal's Comment",
@@ -412,35 +430,42 @@ function drawCard(doc, school, report, card) {
     role: 'Principal',
   });
   if (comments.length) {
-    const gap = 6;
-    const cw = (width - gap * (comments.length - 1)) / comments.length;
+    const gap = 8;
+    const columns = Math.min(3, comments.length);
+    const cw = (width - gap * (columns - 1)) / columns;
     const ch = 88;
-    ensure(doc, state, ch + 8);
+    const rows = Math.ceil(comments.length / columns);
+    const baseY = y();
+    ensure(doc, state, rows * ch + (rows - 1) * gap + 8);
+    const panelY = y();
     comments.forEach((c, i) => {
-      const x = left + i * (cw + gap);
-      panelTitle(doc, c.title, x, y(), cw, 20);
-      txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
+      const col = i % columns;
+      const row = Math.floor(i / columns);
+      const x = left + col * (cw + gap);
+      const top = panelY + row * (ch + gap);
+      panelTitle(doc, c.title, x, top, cw, 20);
+      txt(doc, c.body || 'Comment: __________________________', x + 3, top + 22, cw - 6, 29, {
         size: 6.3, color: TEXT, valign: 'top', pad: 3,
       });
-      txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
+      txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, top + 51, cw - 6, 12, {
         size: 6.5, color: MUTED, pad: 3,
       });
       if (c.signature) {
         try {
           const b = Buffer.from(c.signature.split(',')[1], 'base64');
-          doc.image(b, x + cw - 76, y() + 42, { fit: [70, 24] });
+          doc.image(b, x + cw - 76, top + 42, { fit: [70, 24] });
         } catch { /* leave a signing line */ }
       }
-      doc.moveTo(x + 5, y() + 69).lineTo(x + cw - 5, y() + 69)
+      doc.moveTo(x + 5, top + 69).lineTo(x + cw - 5, top + 69)
         .lineWidth(.5).strokeColor(LINE).stroke();
-      txt(doc, 'Signature: __________________', x + 3, y() + 69, cw - 6, 10, {
+      txt(doc, 'Signature: __________________', x + 3, top + 69, cw - 6, 10, {
         size: 6.2, color: MUTED, pad: 3,
       });
-      txt(doc, 'Date: __________________', x + 3, y() + 78, cw - 6, 9, {
+      txt(doc, 'Date: __________________', x + 3, top + 78, cw - 6, 9, {
         size: 6.8, color: MUTED, pad: 4,
       });
     });
-    setY(y() + ch + 8);
+    setY(panelY + rows * ch + (rows - 1) * gap + 8);
   } else if (layout.principalSignature) {
     ensure(doc, state, 60);
     const sw = 190; const sx = left + width - sw;
