@@ -134,7 +134,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
     + Number(Boolean(layout.formMasterComment))
     + Number(Boolean(layout.formMistressComment))
     + Number(Boolean(layout.principalComment));
-  if (commentCount) height += 88 + 8;
+  if (commentCount) height += Math.ceil(commentCount / 3) * 96;
   else if (layout.principalSignature) height += 62;
 
   if (report.pendingSubjects?.length) height += 18;
@@ -430,35 +430,42 @@ function drawCard(doc, school, report, card) {
     role: 'Principal',
   });
   if (comments.length) {
-    const gap = 6;
-    const cw = (width - gap * (comments.length - 1)) / comments.length;
+    const gap = 8;
+    const columns = Math.min(3, comments.length);
+    const cw = (width - gap * (columns - 1)) / columns;
     const ch = 88;
-    ensure(doc, state, ch + 8);
+    const rows = Math.ceil(comments.length / columns);
+    const baseY = y();
+    ensure(doc, state, rows * ch + (rows - 1) * gap + 8);
+    const panelY = y();
     comments.forEach((c, i) => {
-      const x = left + i * (cw + gap);
-      panelTitle(doc, c.title, x, y(), cw, 20);
-      txt(doc, c.body || 'Comment: __________________________', x + 3, y() + 22, cw - 6, 29, {
+      const col = i % columns;
+      const row = Math.floor(i / columns);
+      const x = left + col * (cw + gap);
+      const top = panelY + row * (ch + gap);
+      panelTitle(doc, c.title, x, top, cw, 20);
+      txt(doc, c.body || 'Comment: __________________________', x + 3, top + 22, cw - 6, 29, {
         size: 6.3, color: TEXT, valign: 'top', pad: 3,
       });
-      txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, y() + 51, cw - 6, 12, {
+      txt(doc, c.name ? `Name: ${c.name}` : 'Name: __________________', x + 3, top + 51, cw - 6, 12, {
         size: 6.5, color: MUTED, pad: 3,
       });
       if (c.signature) {
         try {
           const b = Buffer.from(c.signature.split(',')[1], 'base64');
-          doc.image(b, x + cw - 76, y() + 42, { fit: [70, 24] });
+          doc.image(b, x + cw - 76, top + 42, { fit: [70, 24] });
         } catch { /* leave a signing line */ }
       }
-      doc.moveTo(x + 5, y() + 69).lineTo(x + cw - 5, y() + 69)
+      doc.moveTo(x + 5, top + 69).lineTo(x + cw - 5, top + 69)
         .lineWidth(.5).strokeColor(LINE).stroke();
-      txt(doc, 'Signature: __________________', x + 3, y() + 69, cw - 6, 10, {
+      txt(doc, 'Signature: __________________', x + 3, top + 69, cw - 6, 10, {
         size: 6.2, color: MUTED, pad: 3,
       });
-      txt(doc, 'Date: __________________', x + 3, y() + 78, cw - 6, 9, {
+      txt(doc, 'Date: __________________', x + 3, top + 78, cw - 6, 9, {
         size: 6.8, color: MUTED, pad: 4,
       });
     });
-    setY(y() + ch + 8);
+    setY(panelY + rows * ch + (rows - 1) * gap + 8);
   } else if (layout.principalSignature) {
     ensure(doc, state, 60);
     const sw = 190; const sx = left + width - sw;
