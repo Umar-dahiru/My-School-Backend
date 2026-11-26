@@ -259,7 +259,7 @@ alter table students alter column full_name set not null;
 
 
 -- School branding and admission number prefix
-alter table settings add column if not exists short_name text not null default 'Ibnu Abbas';
+alter table settings add column if not exists short_name text not null default 'SmartSchool';
 alter table settings add column if not exists logo text not null default '';
 
 do $$
@@ -271,10 +271,6 @@ begin
     update settings set admission_prefix = academic_year || '/';
   end if;
 end $$;
-
-update settings
-   set school_name = 'Ibnu Abbas Center for Arabic and Islamic Education Yola'
- where school_name = 'SmartSchool Islamic Academy';
 
 
 
