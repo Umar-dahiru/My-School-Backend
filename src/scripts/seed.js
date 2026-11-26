@@ -100,8 +100,8 @@ export async function seedDatabase(client) {
 
   await client.query(
     `insert into settings (id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
-     values (1, 'Ibnu Abbas Center for Arabic and Islamic Education Yola', 'Ibnu Abbas',
-             'Yola, Adamawa State, Nigeria', $1, 'First Term', 'The Principal', $2)`,
+     values (1, 'SmartSchool', 'SmartSchool',
+             '', $1, 'First Term', 'The Principal', $2)`,
     [session, `${session}/`]
   );
 
