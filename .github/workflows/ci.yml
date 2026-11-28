@@ -1,0 +1,40 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, testing-environment]
+  pull_request:
+    branches: [main, testing-environment]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-and-syntax:
+    name: Install and JavaScript syntax validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check application JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find src -type f -name '*.js' -print | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No JavaScript files found in src/."
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done
