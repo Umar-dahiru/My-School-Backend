@@ -7,7 +7,6 @@ import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { SqlFilter, emptyToNull } from '../utils/filters.js';
-import { resolveTeacherInitialPassword } from '../utils/security.js';
 
 const router = Router();
 
@@ -116,12 +115,8 @@ router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
 
   const teacher = teacherSchema.parse(profile);
-  const plainPassword = resolveTeacherInitialPassword(password, config.defaultTeacherPassword);
-  if (!plainPassword) {
-    throw httpError(400, 'Provide an initial password (at least 8 characters), or configure DEFAULT_TEACHER_PASSWORD with a private random secret of at least 16 characters.');
-  }
-  const validatedPassword = passwordSchema.parse(plainPassword);
-  const passwordHash = await bcrypt.hash(validatedPassword, 10);
+  const plainPassword = passwordSchema.default(config.defaultTeacherPassword).parse(password || undefined);
+  const passwordHash = await bcrypt.hash(plainPassword, 10);
 
   const created = await queryOne(
     `insert into users (role, name, email, password_hash, phone, gender,

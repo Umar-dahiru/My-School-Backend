@@ -88,12 +88,3 @@ For an existing database, apply `sql/migrations/20261029_general_elective_subjec
 Administrators can now choose which report-card sections appear for Nursery, Primary, JSS and SSS independently. Open **Reports → Report card settings → Report card sections by education level**, select the sections for a level, and save that level's layout. The settings affect generated report-card PDFs for both class and individual students. Existing installations default to showing every section.
 
 Apply the updated database schema with `npm run migrate` from the backend directory before using this feature. This command runs `sql/schema.sql`; it does not seed or reset school data. Do not run `npm run seed` or `npm run db:setup` against a production database.
-
-
-## Security hardening (2026-11-21)
-
-- Logout and password changes revoke existing JWT sessions by incrementing `users.token_version`.
-- Apply `sql/migrations/20261121_add_token_version.sql` to the intended database before deploying this code. This migration only adds a defaulted integer column; it does not delete or rewrite school records.
-- Teacher creation requires an explicit initial password, unless `DEFAULT_TEACHER_PASSWORD` is configured as a private random secret of at least 16 characters. The insecure built-in `teacher123` fallback has been removed.
-- Student-list and assessment-list endpoints are explicitly limited to administrators and teachers. Teacher class/subject scoping remains in place.
-- Run regression tests with `npm test`.

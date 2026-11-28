@@ -18,7 +18,7 @@ const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'formMasterComment', 'formMistressComment', 'principalComment', 'principalSignature',
+  'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
   'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
 ];
 const DEFAULT_LAYOUT = {
@@ -31,8 +31,6 @@ const DEFAULT_LAYOUT = {
   schoolSummary: true,
   classTeacherComment: true,
   headTeacherComment: false,
-  formMasterComment: false,
-  formMistressComment: false,
   principalComment: true,
   principalSignature: true,
   affectiveAssessment: false,
