@@ -78,8 +78,31 @@ const settingsSchema = z.object({
 });
 
 
+function defaultAcademicYear() {
+  const now = new Date();
+  const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}/${start + 1}`;
+}
+
 router.get('/', async (_req, res) => {
-  const settings = await queryOne(SELECT_SETTINGS);
+  // A newly initialized database may have an admin account but no settings row.
+  // Return safe defaults without inserting or changing any database records.
+  const settings = (await queryOne(SELECT_SETTINGS)) || {
+    schoolName: 'SmartSchool',
+    shortName: 'SmartSchool',
+    address: '',
+    academicYear: defaultAcademicYear(),
+    currentTerm: 'First Term',
+    principal: 'The Principal',
+    admissionPrefix: '',
+    hasLogo: false,
+    requireApproval: true,
+    nextTermBegins: null,
+    attendanceEditDays: 3,
+    promotionPassMark: 40,
+    promotionMinAttendance: 0,
+  };
+
   settings.educationSections = await getEducationLevelSettings();
   settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes();
   res.json(settings);
@@ -97,6 +120,15 @@ router.put('/', adminOnly, async (req, res) => {
   }
 
   await transaction(async (client) => {
+    // Create the settings row only when an administrator explicitly saves settings.
+    // This keeps GET requests read-only and supports databases initialized with an admin only.
+    await client.query(
+      `insert into settings (id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
+       values (1, $1, $2, '', $3, 'First Term', 'The Principal', $4)
+       on conflict (id) do nothing`,
+      [input.schoolName, input.shortName, input.academicYear, input.admissionPrefix]
+    );
+
     if (input.educationSections) {
       const disabledLevels = EDUCATION_LEVELS.filter(
         (level) => !input.educationSections[level].electivesEnabled
