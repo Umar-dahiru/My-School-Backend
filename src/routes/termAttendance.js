@@ -150,8 +150,8 @@ router.patch('/review', adminOnly, async (req, res) => {
         set status = $4, reviewed_by = $5, reviewed_at = now(),
             review_note = $6, updated_at = now()
       where class_id = $1 and academic_year = $2 and term = $3
-        and (( $8::text = 'approve' and status = 'submitted')
-          or ($8::text = 'reopen' and status in ('submitted', 'approved')))
+        and (( $7::text = 'approve' and status = 'submitted')
+          or ($7::text = 'reopen' and status in ('submitted', 'approved')))
       returning id`,
     [input.classId, input.year, input.term, status, req.user.id, input.note,
       input.decision]
