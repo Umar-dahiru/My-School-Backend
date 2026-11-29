@@ -111,7 +111,7 @@ function estimateCardHeight({ school, report, card, layout, header, period, fee 
 
   let maxPanelRows = 0;
   if (layout.subjectSummary) maxPanelRows = Math.max(maxPanelRows, 7);
-  if (layout.attendanceSummary) maxPanelRows = Math.max(maxPanelRows, 6);
+  if (layout.attendanceSummary) maxPanelRows = Math.max(maxPanelRows, 7);
   if (layout.gradeKey) maxPanelRows = Math.max(maxPanelRows, (report.gradingConfig?.grades || []).length || 6);
   if (maxPanelRows) {
     const rowH = Math.max(13, Math.min(18, 83 / maxPanelRows));
@@ -340,7 +340,7 @@ function drawCard(doc, school, report, card) {
     const a = card.attendance;
     panels.push({ title: 'Attendance Summary', rows: [
       ['Days school opened', a ? a.opened : '-'], ['Days present', a ? a.present : '-'], ['Days late', a ? a.late : '-'],
-      ['Days absent', a ? a.absent : '-'], ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
+      ['Days absent', a ? a.absent : '-'], ['Days excused', a ? (a.excused ?? '-') : '-'], ['Attendance (%)', a?.percent == null ? '-' : `${a.percent}%`], ['Status', a?.percent == null ? 'Not available' : a.percent >= 75 ? 'Satisfactory' : 'Needs review'],
     ] });
   }
   if (layout.gradeKey) panels.push({
