@@ -21,7 +21,7 @@ export const DEFAULT_HEADER = {
  * header settings, term dates, next term's fees for this level, the principal's
  * signature for this level, and each student's attendance for the term.
  */
-export async function loadReportExtras({ level, year, term, studentIds }) {
+export async function loadReportExtras({ classId, level, year, term, studentIds }) {
   const levelKey = canonicalLevel(level);
 
   const header = (await queryOne(
@@ -111,7 +111,8 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
       `select student_id as "studentId",
               count(*) filter (where status = 'present')::int as present,
               count(*) filter (where status = 'late')::int    as late,
-              count(*) filter (where status = 'absent')::int   as absent
+              count(*) filter (where status = 'absent')::int   as absent,
+              count(*) filter (where status = 'excused')::int as excused
          from attendance
         where student_id = any($1)
           and attendance_date between $2::date and $3::date
@@ -120,7 +121,7 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     );
 
     rows.forEach((row) => {
-      const opened = row.present + row.late + row.absent;
+      const opened = row.present + row.late + row.absent + row.excused;
       const attended = row.present + row.late;
 
       attendance[row.studentId] = {
@@ -128,7 +129,30 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
         present: row.present,
         late: row.late,
         absent: row.absent,
+        excused: row.excused,
         percent: opened > 0 ? Math.round((attended / opened) * 100) : null,
+      };
+    });
+  }
+
+
+  // An approved manual term summary overrides the daily calculation for that student.
+  if (studentIds.length > 0) {
+    const { rows: manualRows } = await query(
+      `select r.student_id as "studentId", sh.total_school_days as opened,
+              r.present, r.absent, r.late, r.excused
+         from term_attendance_sheets sh
+         join term_attendance_records r on r.sheet_id = sh.id
+        where sh.academic_year = $1 and sh.term = $2
+          and sh.status = 'approved' and r.student_id = any($3::uuid[])
+          and sh.class_id = $4`,
+      [year, term, studentIds, classId]
+    );
+    manualRows.forEach((row) => {
+      attendance[row.studentId] = {
+        opened: row.opened, present: row.present, absent: row.absent,
+        late: row.late, excused: row.excused,
+        percent: row.opened > 0 ? Math.round(((row.present + row.late) / row.opened) * 100) : null,
       };
     });
   }

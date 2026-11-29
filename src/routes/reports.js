@@ -291,6 +291,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
   if (withExtras) {
     extras = await loadReportExtras({
+      classId,
       level: classRow.level,
       year,
       term,
