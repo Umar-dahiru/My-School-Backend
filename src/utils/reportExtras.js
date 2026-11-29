@@ -133,5 +133,26 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     });
   }
 
+
+  // An approved manual term summary overrides the daily calculation for that student.
+  if (studentIds.length > 0) {
+    const { rows: manualRows } = await query(
+      `select r.student_id as "studentId", sh.total_school_days as opened,
+              r.present, r.absent, r.late, r.excused
+         from term_attendance_sheets sh
+         join term_attendance_records r on r.sheet_id = sh.id
+        where sh.academic_year = $1 and sh.term = $2
+          and sh.status = 'approved' and r.student_id = any($3::uuid[])`,
+      [year, term, studentIds]
+    );
+    manualRows.forEach((row) => {
+      attendance[row.studentId] = {
+        opened: row.opened, present: row.present, absent: row.absent,
+        late: row.late, excused: row.excused,
+        percent: row.opened > 0 ? Math.round(((row.present + row.late) / row.opened) * 100) : null,
+      };
+    });
+  }
+
   return { header, period, fee, signature, attendance, layout };
 }
