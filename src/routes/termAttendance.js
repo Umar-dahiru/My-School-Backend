@@ -62,7 +62,7 @@ router.get('/sheet', async (req, res) => {
          or exists (select 1 from student_class_history h
                      where h.student_id = s.id and h.class_id = $1 and h.academic_year = $3)
       order by s.full_name`,
-    [input.classId, sheet?.id || null]
+    [input.classId, sheet?.id || null, input.year]
   );
 
   res.json({ sheet: sheet || null, data: rows });
