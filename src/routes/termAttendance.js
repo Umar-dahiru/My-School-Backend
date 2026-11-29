@@ -58,7 +58,9 @@ router.get('/sheet', async (req, res) => {
        from students s
        left join term_attendance_records r
          on r.student_id = s.id and r.sheet_id = $2
-      where s.class_id = $1 and s.status = 'Active'
+      where (s.class_id = $1 and s.status = 'Active')
+         or exists (select 1 from student_class_history h
+                     where h.student_id = s.id and h.class_id = $1 and h.academic_year = $3)
       order by s.full_name`,
     [input.classId, sheet?.id || null]
   );
@@ -85,7 +87,7 @@ router.get('/from-daily', async (req, res) => {
     `select count(distinct attendance_date)::int as total
        from attendance
       where class_id = $1 and attendance_date between $2::date and $3::date`,
-    [input.classId, period.termBegins, endDate]
+    [input.classId, period.termBegins, endDate, input.year]
   );
   if (!days.total) throw httpError(404, 'No daily attendance records were found for this term.');
   const { rows } = await query(
@@ -97,7 +99,9 @@ router.get('/from-daily', async (req, res) => {
        from students s
        left join attendance a on a.student_id = s.id and a.class_id = $1
         and a.attendance_date between $2::date and $3::date
-      where s.class_id = $1 and s.status = 'Active'
+      where (s.class_id = $1 and s.status = 'Active')
+         or exists (select 1 from student_class_history h
+                     where h.student_id = s.id and h.class_id = $1 and h.academic_year = $4)
       group by s.id
       order by s.full_name`,
     [input.classId, period.termBegins, endDate]
@@ -119,8 +123,11 @@ router.put('/sheet', async (req, res) => {
   }
 
   const { rows: students } = await query(
-    `select id from students where class_id = $1 and status = 'Active'`,
-    [input.classId]
+    `select s.id from students s
+      where (s.class_id = $1 and s.status = 'Active')
+         or exists (select 1 from student_class_history h
+                     where h.student_id = s.id and h.class_id = $1 and h.academic_year = $2)`,
+    [input.classId, input.year]
   );
   const expected = new Set(students.map((s) => s.id));
   if (students.length !== ids.length || ids.some((id) => !expected.has(id))) {
