@@ -66,6 +66,45 @@ router.get('/sheet', async (req, res) => {
   res.json({ sheet: sheet || null, data: rows });
 });
 
+
+router.get('/from-daily', async (req, res) => {
+  const input = periodSchema.parse(req.query);
+  if (!(await canManageClass(req.user, input.classId))) {
+    throw httpError(403, 'You cannot view daily attendance for this class.');
+  }
+  const period = await queryOne(
+    `select term_begins::text as "termBegins", school_closes::text as "schoolCloses"
+       from report_periods where academic_year = $1 and term = $2`,
+    [input.year, input.term]
+  );
+  if (!period?.termBegins) {
+    throw httpError(400, 'Set the term beginning date in Report Settings before importing daily attendance.');
+  }
+  const endDate = period.schoolCloses || new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+  const days = await queryOne(
+    `select count(distinct attendance_date)::int as total
+       from attendance
+      where class_id = $1 and attendance_date between $2::date and $3::date`,
+    [input.classId, period.termBegins, endDate]
+  );
+  if (!days.total) throw httpError(404, 'No daily attendance records were found for this term.');
+  const { rows } = await query(
+    `select s.id as "studentId",
+            count(a.id) filter (where a.status = 'present')::int as present,
+            count(a.id) filter (where a.status = 'absent')::int as absent,
+            count(a.id) filter (where a.status = 'late')::int as late,
+            count(a.id) filter (where a.status = 'excused')::int as excused
+       from students s
+       left join attendance a on a.student_id = s.id and a.class_id = $1
+        and a.attendance_date between $2::date and $3::date
+      where s.class_id = $1 and s.status = 'Active'
+      group by s.id
+      order by s.full_name`,
+    [input.classId, period.termBegins, endDate]
+  );
+  res.json({ totalSchoolDays: days.total, data: rows, from: period.termBegins, to: endDate });
+});
+
 router.put('/sheet', async (req, res) => {
   const input = sheetSchema.parse(req.body);
   if (!(await canManageClass(req.user, input.classId))) {
