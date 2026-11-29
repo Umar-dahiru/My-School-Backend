@@ -97,8 +97,8 @@ router.put('/sheet', async (req, res) => {
         where class_id = $1 and academic_year = $2 and term = $3 for update`,
       [input.classId, input.year, input.term]
     );
-    if (existing.rows[0]?.status === 'approved') {
-      throw httpError(409, 'Approved term attendance is locked. An administrator must reopen it before editing.');
+    if (existing.rows[0] && existing.rows[0].status !== 'draft') {
+      throw httpError(409, 'This term attendance sheet is submitted or approved. An administrator must reopen it before editing.');
     }
     const saved = await client.query(
       `insert into term_attendance_sheets
@@ -150,10 +150,11 @@ router.patch('/review', adminOnly, async (req, res) => {
         set status = $4, reviewed_by = $5, reviewed_at = now(),
             review_note = $6, updated_at = now()
       where class_id = $1 and academic_year = $2 and term = $3
-        and status = $7
+        and (( $8::text = 'approve' and status = 'submitted')
+          or ($8::text = 'reopen' and status in ('submitted', 'approved')))
       returning id`,
     [input.classId, input.year, input.term, status, req.user.id, input.note,
-      input.decision === 'approve' ? 'submitted' : 'approved']
+      input.decision]
   );
   if (!result.rowCount) throw httpError(409, 'The sheet is not in a state that can receive this decision.');
   res.json({ status });
