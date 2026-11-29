@@ -87,7 +87,7 @@ router.get('/from-daily', async (req, res) => {
     `select count(distinct attendance_date)::int as total
        from attendance
       where class_id = $1 and attendance_date between $2::date and $3::date`,
-    [input.classId, period.termBegins, endDate, input.year]
+    [input.classId, period.termBegins, endDate]
   );
   if (!days.total) throw httpError(404, 'No daily attendance records were found for this term.');
   const { rows } = await query(
@@ -104,7 +104,7 @@ router.get('/from-daily', async (req, res) => {
                      where h.student_id = s.id and h.class_id = $1 and h.academic_year = $4)
       group by s.id
       order by s.full_name`,
-    [input.classId, period.termBegins, endDate]
+    [input.classId, period.termBegins, endDate, input.year]
   );
   res.json({ totalSchoolDays: days.total, data: rows, from: period.termBegins, to: endDate });
 });
