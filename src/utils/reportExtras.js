@@ -21,7 +21,7 @@ export const DEFAULT_HEADER = {
  * header settings, term dates, next term's fees for this level, the principal's
  * signature for this level, and each student's attendance for the term.
  */
-export async function loadReportExtras({ level, year, term, studentIds }) {
+export async function loadReportExtras({ classId, level, year, term, studentIds }) {
   const levelKey = canonicalLevel(level);
 
   const header = (await queryOne(
@@ -142,8 +142,9 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
          from term_attendance_sheets sh
          join term_attendance_records r on r.sheet_id = sh.id
         where sh.academic_year = $1 and sh.term = $2
-          and sh.status = 'approved' and r.student_id = any($3::uuid[])`,
-      [year, term, studentIds]
+          and sh.status = 'approved' and r.student_id = any($3::uuid[])
+          and sh.class_id = $4`,
+      [year, term, studentIds, classId]
     );
     manualRows.forEach((row) => {
       attendance[row.studentId] = {
