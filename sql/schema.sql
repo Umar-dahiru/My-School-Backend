@@ -858,3 +858,35 @@ select levels.level,
 on conflict (level) do nothing;
 
 alter table admission_level_settings enable row level security;
+
+
+-- Term attendance summary (manual school-days and per-student totals).
+create table if not exists term_attendance_sheets (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  total_school_days integer not null check (total_school_days between 1 and 366),
+  status text not null default 'draft' check (status in ('draft', 'submitted', 'approved')),
+  created_by uuid references users (id) on delete set null,
+  reviewed_by uuid references users (id) on delete set null,
+  reviewed_at timestamptz,
+  review_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (class_id, academic_year, term)
+);
+
+create table if not exists term_attendance_records (
+  sheet_id uuid not null references term_attendance_sheets (id) on delete cascade,
+  student_id uuid not null references students (id) on delete cascade,
+  present integer not null default 0 check (present >= 0),
+  absent integer not null default 0 check (absent >= 0),
+  late integer not null default 0 check (late >= 0),
+  excused integer not null default 0 check (excused >= 0),
+  primary key (sheet_id, student_id)
+);
+
+create index if not exists term_attendance_records_student_idx on term_attendance_records (student_id);
+alter table term_attendance_sheets enable row level security;
+alter table term_attendance_records enable row level security;
