@@ -56,27 +56,6 @@ router.get('/sheet', async (req, res) => {
   res.json({ sheet: sheet || null, data: rows });
 });
 
-router.get('/from-daily', async (req, res) => {
-  const input = keySchema.parse(req.query);
-  if (!(await canAccessClass(req.user, input.classId))) throw httpError(403, 'You cannot view attendance for this class.');
-  const days = await queryOne(
-    'select count(distinct attendance_date)::int as total from attendance where class_id = $1',
-    [input.classId]
-  );
-  const { rows } = await query(
-    `select s.id as "studentId",
-            count(a.id) filter (where a.status = 'present')::int as present,
-            count(a.id) filter (where a.status = 'absent')::int as absent,
-            count(a.id) filter (where a.status = 'late')::int as late,
-            count(a.id) filter (where a.status = 'excused')::int as excused
-       from students s left join attendance a on a.student_id = s.id and a.class_id = $1
-      where s.class_id = $1 and s.status = 'Active'
-      group by s.id order by s.full_name`,
-    [input.classId]
-  );
-  res.json({ totalSchoolDays: days.total, data: rows });
-});
-
 router.put('/sheet', async (req, res) => {
   const input = saveSchema.parse(req.body);
   if (!(await canAccessClass(req.user, input.classId))) throw httpError(403, 'You cannot edit attendance for this class.');
