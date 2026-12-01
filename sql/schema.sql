@@ -858,3 +858,33 @@ select levels.level,
 on conflict (level) do nothing;
 
 alter table admission_level_settings enable row level security;
+
+
+-- Manual term attendance totals and approval workflow. Safe to run repeatedly.
+create table if not exists term_attendance_sheets (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes(id) on delete cascade,
+  academic_year text not null,
+  term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  total_school_days integer not null check (total_school_days between 1 and 366),
+  status text not null default 'draft' check (status in ('draft', 'submitted', 'approved')),
+  created_by uuid references users(id) on delete set null,
+  updated_by uuid references users(id) on delete set null,
+  approved_by uuid references users(id) on delete set null,
+  submitted_at timestamptz,
+  approved_at timestamptz,
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (class_id, academic_year, term)
+);
+create table if not exists term_attendance_records (
+  sheet_id uuid not null references term_attendance_sheets(id) on delete cascade,
+  student_id uuid not null references students(id) on delete cascade,
+  present integer not null default 0 check (present >= 0),
+  absent integer not null default 0 check (absent >= 0),
+  late integer not null default 0 check (late >= 0),
+  excused integer not null default 0 check (excused >= 0),
+  primary key (sheet_id, student_id)
+);
+create index if not exists term_attendance_sheets_class_idx on term_attendance_sheets(class_id, academic_year, term);
