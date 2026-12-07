@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { hasActiveFeature, requireFeature } from '../utils/featureAccess.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { config } from '../config.js';
 import { logActivity } from '../utils/activity.js';
@@ -98,6 +100,10 @@ router.post('/:id/send', adminOnly, async (req, res) => {
   const announcement = await loadAnnouncement(req.params.id);
   const result = {};
 
+  if (announcement.smsRequested && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
+    throw httpError(403, 'SMS messaging is not active for your school in the current term.');
+  }
+
   if (announcement.emailRequested) {
     if (!isEmailConfigured()) {
       throw httpError(409, 'Email is not set up yet. Fill in the email settings in .env and restart the server.');
@@ -127,7 +133,7 @@ router.post('/:id/send', adminOnly, async (req, res) => {
 
 
 // Send (or send again) the SMS messages that are waiting or failed.
-router.post('/:id/sms', adminOnly, async (req, res) => {
+router.post('/:id/sms', adminOnly, requireFeature(FEATURE_KEYS.SMS_MESSAGING), async (req, res) => {
   const announcement = await loadAnnouncement(req.params.id);
 
   if (!PARENT_AUDIENCES.includes(announcement.audience)) {
@@ -201,7 +207,7 @@ const smsTextFor = (announcement) =>
 
 
 // Who would be texted, with the text and what it would cost (nothing is sent).
-router.get('/:id/sms-fallback', adminOnly, async (req, res) => {
+router.get('/:id/sms-fallback', adminOnly, requireFeature(FEATURE_KEYS.SMS_MESSAGING), async (req, res) => {
   const announcement = await loadAnnouncement(req.params.id);
 
   if (!PARENT_AUDIENCES.includes(announcement.audience)) {
@@ -242,7 +248,7 @@ router.get('/:id/sms-fallback', adminOnly, async (req, res) => {
 
 
 // Send it. Body: { text?, phone? }  (phone = just that one parent)
-router.post('/:id/sms-fallback', adminOnly, async (req, res) => {
+router.post('/:id/sms-fallback', adminOnly, requireFeature(FEATURE_KEYS.SMS_MESSAGING), async (req, res) => {
   const input = z.object({
     text: z.string().trim().max(MAX_SMS_CHARS).optional(),
     phone: z.string().optional(),
@@ -316,7 +322,7 @@ router.post('/:id/sms-fallback', adminOnly, async (req, res) => {
 
 
 // What TextFlow says about each SMS batch that was sent.
-router.get('/:id/sms-status', adminOnly, async (req, res) => {
+router.get('/:id/sms-status', adminOnly, requireFeature(FEATURE_KEYS.SMS_MESSAGING), async (req, res) => {
   const { rows } = await query(
     `select provider_ref as ref, count(*)::int as phones, coalesce(sum(cost), 0)::float as cost
        from announcement_sms
