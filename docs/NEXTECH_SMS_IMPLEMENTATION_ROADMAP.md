@@ -251,3 +251,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added an HTTP API test confirming the lock is requested before the existing-order/revision lookup.
 - GitHub Actions run 363 passed syntax validation and the full test suite: 48 passed, 0 failed.
 - The test verifies lock-key construction and query order, not real concurrent PostgreSQL lock behaviour. Validate that behaviour on a disposable PostgreSQL database before release.
+
+
+## Academic optional-module entitlement API tests — 7 December 2026
+
+- Refactored the examination papers, attendance, and school analytics routers into dependency-injected factories while preserving their default PostgreSQL-backed exports.
+- Added HTTP-level allow/deny tests for all three route groups, verifying each router checks its canonical feature key before route handling.
+- GitHub Actions run 372 completed successfully: JavaScript syntax validation passed and `npm test` reported 54 passed, 0 failed.
+- These tests validate middleware wiring and route-level denial/allowance with injected gates; they do not query live subscriptions or verify PostgreSQL RLS. The entitlement lookup remains covered separately by middleware tests.
