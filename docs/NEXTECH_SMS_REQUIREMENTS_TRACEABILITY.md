@@ -24,7 +24,7 @@
 | NXT-017 | Document designer | Validated versioned templates and safe data bindings | Master Project Documentation | Requirements documented; implementation not evidenced |
 | NXT-018 | PDF renderer | Puppeteer/Chromium renderer with PDFKit fallback | Master Project Documentation | PDFKit exists; new renderer not evidenced |
 | NXT-019 | AI comments | AI drafts report comments; teacher reviews and approves | Master Project Documentation; School Admin Guide | Requirements documented; implementation not evidenced |
-| NXT-020 | Messaging | Tenant-specific announcements, email, SMS, attachments | Tenant Isolation Audit; API Reference | Legacy workflows exist; background job and public branding gaps remain |
+| NXT-020 | Messaging | Tenant-specific announcements, email, SMS, attachments | Tenant Isolation Audit; API Reference | In-app announcements remain core; separate `email_messaging` and `sms_messaging` entitlement checks now protect external delivery actions; background-job tenant propagation and delivery integration tests remain outstanding |
 | NXT-021 | Security audit | Audit sensitive actions and platform operations | Master Project Documentation; Operations Runbook | Activity logging exists; coverage and retention review incomplete |
 | NXT-022 | Data preservation | Preserve IDs, scores, attendance, reports, and history | Operations Runbook; Implementation Status | Migration is staged only; no validation executed |
 | NXT-023 | Environment separation | Keep Sava1, Sava2, and Cloudflare DB separate | Operations Runbook; Environment Configuration | Rules documented; no DB operations performed |
