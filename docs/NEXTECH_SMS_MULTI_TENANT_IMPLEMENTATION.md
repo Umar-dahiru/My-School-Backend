@@ -303,3 +303,16 @@ Changes committed to `main`:
 - The staged migration and legacy uniqueness constraints remain unvalidated. Do not treat this work as proof of complete tenant isolation or deployment readiness.
 - The older results-route audit notes above are superseded for the listed `results.js` workflows; remaining result-related background jobs, exports, and broader integration tests still require review.
 
+## Implementation progress — tenant-scoped attendance
+
+- `src/routes/attendance.js` now resolves the authenticated school context for attendance access checks, class lists, student sheets, bulk attendance validation/writes, date-range summaries, and school-day totals.
+- Attendance inserts include `school_id`; attendance reads and updates use explicit tenant predicates. Student/class joins are constrained to the same school.
+- Attendance edit-day settings, permission-request lookup/creation/listing, and administrator decision updates are also school-scoped. Request-to-class joins require matching tenant IDs.
+- Teacher attendance access checks now validate class and active teacher assignments within the current school.
+
+### Review and validation status
+
+- Static inspection confirmed the new school parameter is included in attendance bulk-insert arrays, date-range summary joins, permission-request filters, and approval updates.
+- No automated tests, PostgreSQL queries, migrations, seeds, resets, database connections, or deployments were run.
+- The attendance migration/table definitions and cross-tenant constraints remain unvalidated against a disposable legacy-schema copy. This source change is not a production-readiness or complete tenant-isolation certification.
+
