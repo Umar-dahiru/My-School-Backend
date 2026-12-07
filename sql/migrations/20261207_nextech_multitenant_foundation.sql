@@ -35,6 +35,23 @@ create table if not exists school_memberships (
 create index if not exists school_memberships_user_idx
   on school_memberships(user_id, status);
 
+-- Platform-wide audit trail for SaaS operator actions (not school-owned data).
+create table if not exists platform_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_user_id uuid references users(id) on delete set null,
+  action text not null,
+  entity_type text not null,
+  entity_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists platform_audit_logs_created_idx
+  on platform_audit_logs(created_at desc);
+
+create index if not exists platform_audit_logs_entity_idx
+  on platform_audit_logs(entity_type, entity_id, created_at desc);
+
 create table if not exists platform_admins (
   user_id uuid primary key references users(id) on delete cascade,
   status text not null default 'active'
