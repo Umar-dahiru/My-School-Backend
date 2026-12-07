@@ -575,7 +575,7 @@ Documentation is considered complete when it includes:
 - [x] Optional feature billing workflow.
 - [x] Document designer requirements.
 - [x] AI-assisted report comment workflow and human approval boundary.
-- [x] Environment/data safety rules.
+- [x] Environment/data safety rules and environment-variable reference.
 - [x] Migration and rollout gates.
 - [x] Current implementation snapshot and known blockers.
 - [x] Partial tenant-isolation audit with high-risk paths and a two-tenant test matrix.
