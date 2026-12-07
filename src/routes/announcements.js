@@ -437,7 +437,12 @@ router.post('/email-test', adminOnly, async (req, res) => {
     throw httpError(400, 'Your account has no email address to send the test to.');
   }
 
-  const school = await queryOne('select school_name, logo from settings where school_id = $1', [currentSchoolId()]);
+  const school = await queryOne(
+    `select s.school_name, s.logo, sc.school_code
+       from settings s join schools sc on sc.id = s.school_id
+      where s.school_id = $1`,
+    [currentSchoolId()]
+  );
   const logo = logoForEmail(school);
 
   const message = buildEmailMessage(
