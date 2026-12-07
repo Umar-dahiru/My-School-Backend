@@ -422,3 +422,10 @@ Changes committed to `main`:
 - Important remaining work: feature gates are not yet wired into optional modules; no automatic expiry/renewal job exists; payment-provider verification and file-upload handling are not integrated. Approval currently relies on a manually reviewed payment reference/evidence URL.
 - Static source review only. The new billing migration has not been executed, and no API, payment, PostgreSQL, seed, reset, or deployment tests were run.
 
+### Feature entitlement and expiry follow-up
+
+- Added `src/utils/featureAccess.js` with `hasActiveFeature(featureKey)` and `requireFeature(featureKey)`. Entitlement checks require the current tenant and match the current school academic year/term; expired subscriptions are denied even if an expiry sweep has not yet run.
+- School feature catalog/order/subscription requests now lazily mark overdue subscriptions as `expired` and append an `expired` order event. Subscription records are retained; no school data or historical billing records are deleted.
+- Order totals are calculated in integer cents, and payment submission/approval compare amounts to the cent.
+- Optional-module routes still need to adopt `requireFeature` as those modules are introduced. There is no independent scheduled expiry worker yet; expiry is also enforced by the entitlement helper.
+
