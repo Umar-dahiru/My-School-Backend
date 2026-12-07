@@ -762,6 +762,6 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 ## Latest implementation progress — shared billing money calculations
 
 - Added `src/utils/money.js` with shared conversion to integer minor units and cent-level amount comparison. It accepts PostgreSQL numeric strings and JSON numbers, and rejects negative or non-finite values.
-- School feature-order totals, school payment submissions, and SaaS Admin payment approval now use the same helper instead of duplicating rounding expressions.
+- School feature-order totals, school payment submissions, and SaaS Admin payment approval now use the same helper instead of duplicating rounding expressions. Payment input validation rejects values with more than two decimal places before conversion.
 - Added `test/money.test.js` for database-string conversion, zero values, exact matches, one-cent mismatches, and invalid inputs/precision. Decimal parsing is string-based to avoid binary floating-point rounding and rejects amounts with more than two decimal places.
 - The three focused money-helper tests were executed in an isolated Node.js test harness and passed. The full repository `npm test` suite and database-backed billing workflow tests were not run. This is source-level consistency work; the staged billing migration and database workflow remain unvalidated.
