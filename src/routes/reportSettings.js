@@ -84,7 +84,7 @@ const signatureSchema = z.object({
 
 const SELECT_HEADER = `
   select report_title as title, motto, phone, email, show_logo as "showLogo"
-    from report_header where id = 1
+    from report_header where school_id = $1
 `;
 
 
@@ -92,14 +92,14 @@ const SELECT_HEADER = `
 // Everything the report cards page needs for one session and term
 // ---------------------------------------------------------------
 router.get('/', async (req, res) => {
-  const settings = await queryOne('select academic_year as year, current_term as term from settings');
+  const settings = await queryOne('select academic_year as year, current_term as term from settings where school_id = $1', [req.user.schoolId]);
 
   const { year, term } = z.object({
     year: z.string().min(4).default(settings.year),
     term: z.enum(TERMS).default(settings.term),
   }).parse(req.query);
 
-  const header = await queryOne(SELECT_HEADER);
+  const header = await queryOne(SELECT_HEADER, [req.user.schoolId]);
 
   const period = (await queryOne(
     `select term_begins::text      as "termBegins",
@@ -107,27 +107,27 @@ router.get('/', async (req, res) => {
             next_term_begins::text as "nextTermBegins",
             notice
        from report_periods
-      where academic_year = $1 and term = $2`,
-    [year, term]
+      where school_id = $1 and academic_year = $2 and term = $3`,
+    [req.user.schoolId, year, term]
   )) || { termBegins: null, schoolCloses: null, nextTermBegins: null, notice: '' };
 
   // Without a saved date, the current term still shows the resumption date from Settings.
   if (!period.nextTermBegins && settings.year === year && settings.term === term) {
-    period.nextTermBegins = (await queryOne('select next_term_begins::text as d from settings'))?.d || null;
+    period.nextTermBegins = (await queryOne('select next_term_begins::text as d from settings where school_id = $1'[req.user.schoolId]))?.d || null;
   }
 
   const { rows: feeRows } = await query(
     `select level, amount::float8 as amount, note
        from report_fees
-      where academic_year = $1 and term = $2`,
-    [year, term]
+      where school_id = $1 and academic_year = $2 and term = $3`,
+    [req.user.schoolId, year, term]
   );
 
   const { rows: signatureRows } = await query(
-    'select level, principal_name as "principalName", signature from report_level_signatures'
+    'select level, principal_name as "principalName", signature from report_level_signatures where school_id = $1', [req.user.schoolId]
   );
   const { rows: layoutRows } = await query(
-    'select level, sections from report_level_layouts'
+    'select level, sections from report_level_layouts where school_id = $1', [req.user.schoolId]
   );
 
   const fees = {};
@@ -172,15 +172,17 @@ router.put('/header', async (req, res) => {
   const input = headerSchema.parse(req.body);
 
   await query(
-    `update report_header
-        set report_title = $1, motto = $2, phone = $3, email = $4, show_logo = $5
-      where id = 1`,
-    [input.title, input.motto, input.phone, input.email, input.showLogo]
+    `insert into report_header (school_id, report_title, motto, phone, email, show_logo)
+     values ($1, $2, $3, $4, $5, $6)
+     on conflict (school_id) do update
+       set report_title = excluded.report_title, motto = excluded.motto,
+           phone = excluded.phone, email = excluded.email, show_logo = excluded.show_logo`,
+    [req.user.schoolId, input.title, input.motto, input.phone, input.email, input.showLogo]
   );
 
   await logActivity(req.user, 'Report card header updated', input.title);
 
-  res.json(await queryOne(SELECT_HEADER));
+  res.json(await queryOne(SELECT_HEADER, [req.user.schoolId]));
 });
 
 
@@ -205,15 +207,15 @@ router.put('/period', async (req, res) => {
   await transaction(async (client) => {
     await client.query(
       `insert into report_periods
-              (academic_year, term, term_begins, school_closes, next_term_begins, notice, updated_at)
-       values ($1, $2, $3, $4, $5, $6, now())
-       on conflict (academic_year, term) do update
+              (school_id, academic_year, term, term_begins, school_closes, next_term_begins, notice, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, now())
+       on conflict (school_id, academic_year, term) do update
           set term_begins = excluded.term_begins,
               school_closes = excluded.school_closes,
               next_term_begins = excluded.next_term_begins,
               notice = excluded.notice,
               updated_at = now()`,
-      [input.year, input.term, begins, closes, resumes, input.notice]
+      [req.user.schoolId, input.year, input.term, begins, closes, resumes, input.notice]
     );
 
     for (const level of LEVELS) {
@@ -225,27 +227,27 @@ router.put('/period', async (req, res) => {
 
       if (amount === null && !fee.note) {
         await client.query(
-          'delete from report_fees where academic_year = $1 and term = $2 and level = $3',
-          [input.year, input.term, level]
+          'delete from report_fees where school_id = $1 and academic_year = $2 and term = $3 and level = $4',
+          [req.user.schoolId, input.year, input.term, level]
         );
 
         continue;
       }
 
       await client.query(
-        `insert into report_fees (academic_year, term, level, amount, note)
-         values ($1, $2, $3, $4, $5)
-         on conflict (academic_year, term, level) do update
+        `insert into report_fees (school_id, academic_year, term, level, amount, note)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (school_id, academic_year, term, level) do update
             set amount = excluded.amount, note = excluded.note`,
-        [input.year, input.term, level, amount, fee.note]
+        [req.user.schoolId, input.year, input.term, level, amount, fee.note]
       );
     }
 
     // Keep the resumption date in Settings in step when this is the current term.
     await client.query(
       `update settings set next_term_begins = $3::date
-        where academic_year = $1 and current_term = $2`,
-      [input.year, input.term, resumes]
+        where school_id = $1 and academic_year = $2 and current_term = $3`,
+      [req.user.schoolId, input.year, input.term, resumes]
     );
   });
 
@@ -270,13 +272,13 @@ router.put('/signature/:level', async (req, res) => {
   }
 
   await query(
-    `insert into report_level_signatures (level, principal_name, signature)
-     values ($1, $2, $3)
-     on conflict (level) do update
+    `insert into report_level_signatures (school_id, level, principal_name, signature)
+     values ($1, $2, $3, $4)
+     on conflict (school_id, level) do update
         set principal_name = excluded.principal_name,
             signature = case when $4::boolean then excluded.signature
                              else report_level_signatures.signature end`,
-    [level, input.principalName, newSignature, changeSignature]
+    [req.user.schoolId, level, input.principalName, newSignature, changeSignature]
   );
 
   await logActivity(
@@ -287,8 +289,8 @@ router.put('/signature/:level', async (req, res) => {
 
   const row = await queryOne(
     `select principal_name as "principalName", signature
-       from report_level_signatures where level = $1`,
-    [level]
+       from report_level_signatures where school_id = $1 and level = $2`,
+    [req.user.schoolId, level]
   );
 
   res.json({ level, ...row });
@@ -314,9 +316,9 @@ router.put('/layout/:level', async (req, res) => {
   const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
 
   await query(
-    `insert into report_level_layouts (level, sections) values ($1, $2::jsonb)
-     on conflict (level) do update set sections = excluded.sections, updated_at = now()`,
-    [level, JSON.stringify(sections)]
+    `insert into report_level_layouts (school_id, level, sections) values ($1, $2, $3::jsonb)
+     on conflict (school_id, level) do update set sections = excluded.sections, updated_at = now()`,
+    [req.user.schoolId, level, JSON.stringify(sections)]
   );
 
   await logActivity(req.user, 'Report card layout updated', level);
@@ -357,8 +359,8 @@ const developmentSettingsSchema = z.object({
 router.get('/development/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
   const row = await queryOne(
-    'select settings, version from report_level_development_settings where level = $1',
-    [level]
+    'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
+    [req.user.schoolId, level]
   );
   res.json({
     level,
@@ -371,15 +373,15 @@ router.put('/development/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
   const settings = developmentSettingsSchema.parse(req.body);
   const row = await queryOne(
-    `insert into report_level_development_settings (level, settings, version, updated_by)
-     values ($1, $2::jsonb, 1, $3)
-     on conflict (level) do update
+    `insert into report_level_development_settings (school_id, level, settings, version, updated_by)
+     values ($1, $2, $3::jsonb, 1, $4)
+     on conflict (school_id, level) do update
        set settings = excluded.settings,
            version = report_level_development_settings.version + 1,
            updated_by = excluded.updated_by,
            updated_at = now()
      returning settings, version`,
-    [level, JSON.stringify(settings), req.user.id]
+    [req.user.schoolId, level, JSON.stringify(settings), req.user.id]
   );
   await logActivity(req.user, 'Report development settings updated', level);
   res.json({ level, version: row.version, settings: row.settings });
