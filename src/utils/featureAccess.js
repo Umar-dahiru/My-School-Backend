@@ -38,17 +38,22 @@ export async function hasActiveFeature(featureKey, period = {}) {
   return Boolean(result?.active);
 }
 
-export function requireFeature(featureKey) {
-  if (!/^[a-z][a-z0-9_]{1,79}$/.test(featureKey)) {
-    throw new TypeError('Invalid feature key.');
-  }
+export function createRequireFeature(hasActiveFeatureCheck = hasActiveFeature) {
+  return function requireFeature(featureKey) {
+    if (!/^[a-z][a-z0-9_]{1,79}$/.test(featureKey)) {
+      throw new TypeError('Invalid feature key.');
+    }
 
-  return (_req, _res, next) => {
-    hasActiveFeature(featureKey)
-      .then((active) => {
-        if (!active) return next(httpError(403, 'This feature is not active for your school in the current term.'));
-        return next();
-      })
-      .catch(next);
+    return (_req, _res, next) => {
+      Promise.resolve()
+        .then(() => hasActiveFeatureCheck(featureKey))
+        .then((active) => {
+          if (!active) return next(httpError(403, 'This feature is not active for your school in the current term.'));
+          return next();
+        })
+        .catch(next);
+    };
   };
 }
+
+export const requireFeature = createRequireFeature();
