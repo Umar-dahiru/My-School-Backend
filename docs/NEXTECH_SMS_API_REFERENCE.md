@@ -230,3 +230,46 @@ Before publishing this as a stable external API contract, add exact request/resp
 ## 15. Multi-tenant implementation warning
 
 This is an inventory of routes present in the current source, not a certification that every endpoint is tenant-safe. Background workers, public branding, reports, messaging, and legacy academic routes still require explicit tenant and cross-tenant relationship audits. Do not deploy the intermediate multi-tenant branch as a production multi-tenant release.
+
+## 16. Request and error conventions
+
+### Authentication header
+
+Authenticated school routes use:
+
+```http
+Authorization: Bearer <school-membership-jwt>
+Content-Type: application/json
+```
+
+The school JWT is bound to a verified membership. Do not send a school ID as a substitute for a valid token.
+
+### Validation and common error responses
+
+The central error middleware in `src/middleware/errors.js` currently returns:
+
+| HTTP status | Condition | Response shape |
+|---|---|---|
+| 400 | Zod validation failure | `{ "error": "Validation failed.", "details": [{ "field": "...", "message": "..." }] }` |
+| 400 | Invalid JSON body | `{ "error": "Request body is not valid JSON." }` |
+| 400 | Invalid database value/date/UUID/check | `{ "error": "Invalid data supplied." }` |
+| 401 | Missing/invalid/expired token or inactive identity/membership | Error message object |
+| 403 | Authenticated identity lacks required school/role authority | Error message object |
+| 404 | Unknown route or tenant-scoped record not found | Error message object |
+| 409 | Duplicate key or foreign-key conflict | Error message object, sometimes with details |
+| 429 | Login rate limit exceeded | Rate-limit response |
+| 500 | Unexpected server error | `{ "error": "Something went wrong on the server." }` |
+
+Unexpected errors are logged by the API error handler. Do not expose stack traces or secrets to clients.
+
+### Pagination
+
+The shared pagination helper `getPagination(req, maxLimit)` reads `page` and `limit`, defaults to page 1 and limit 20, clamps page to at least 1, and clamps limit to the route's maximum. Each endpoint's actual pagination contract must be checked in its handler.
+
+### Duplicate and relationship conflicts
+
+The current error handler maps PostgreSQL unique violation (`23505`) to HTTP 409 and foreign-key violation (`23503`) to HTTP 409. Some legacy constraint names have friendly messages. Tenant-aware composite constraints may require new message mappings.
+
+### Contract limitations
+
+This section describes shared middleware behavior only. Individual routes may return additional response fields, status codes, or domain-specific errors. A complete OpenAPI specification still needs exact per-endpoint schemas, examples, security requirements, and response models.
