@@ -429,3 +429,10 @@ Changes committed to `main`:
 - Order totals are calculated in integer cents, and payment submission/approval compare amounts to the cent.
 - Optional-module routes still need to adopt `requireFeature` as those modules are introduced. There is no independent scheduled expiry worker yet; expiry is also enforced by the entitlement helper.
 
+### Immutable feature order revisions and history
+
+- Feature orders now carry a per-school, academic-year, and term revision number. Replacing a draft marks the old revision cancelled and creates a new revision; rejected revisions also remain intact.
+- Order items and their price/name/key snapshots are never deleted or overwritten when a school changes its selection. Payment submission is accepted only for the latest revision.
+- Schools can review all order revisions and the event history for each order. Platform review lists also expose revision numbers.
+- This preserves the audit trail for quoted prices and submitted/rejected payments. The migration remains staged and unexecuted.
+
