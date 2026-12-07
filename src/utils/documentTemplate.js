@@ -63,15 +63,7 @@ const textComponentSchema = z.object({
   binding: bindingSchema.optional(),
   style: styleSchema.optional(),
   visibleWhen: visibilitySchema.optional(),
-}).strict().superRefine((component, context) => {
-  if (component.text === undefined && component.binding === undefined) {
-    context.addIssue({
-      code: 'custom',
-      path: ['text'],
-      message: 'A text component must provide literal text or an approved data binding.',
-    });
-  }
-});
+}).strict();
 
 const imageComponentSchema = z.object({
   id: idSchema,
@@ -165,6 +157,13 @@ const documentTemplateSchema = z.object({
   }
 
   for (const component of components) {
+    if (component.type === 'text' && component.text === undefined && component.binding === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['sections'],
+        message: `Text component ${component.id} must provide literal text or an approved data binding.`,
+      });
+    }
     if (ids.has(component.id)) {
       context.addIssue({ code: 'custom', path: ['sections'], message: `Duplicate template element id: ${component.id}` });
     }
