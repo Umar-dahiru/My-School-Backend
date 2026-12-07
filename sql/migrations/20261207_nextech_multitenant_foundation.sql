@@ -154,6 +154,17 @@ begin
         'create index if not exists %I on %I (school_id)',
         table_name || '_school_id_idx', table_name
       );
+
+      -- Defense in depth. The application must still scope every query because
+      -- privileged PostgreSQL roles may have BYPASSRLS.
+      execute format('alter table %I enable row level security', table_name);
+      execute format('alter table %I force row level security', table_name);
+      execute format('drop policy if exists %I on %I',
+        table_name || '_school_tenant_isolation', table_name);
+      execute format(
+        'create policy %I on %I using (school_id = nullif(current_setting(''app.tenant_id'', true), '''')::uuid) with check (school_id = nullif(current_setting(''app.tenant_id'', true), '''')::uuid)',
+        table_name || '_school_tenant_isolation', table_name
+      );
     end if;
   end loop;
 end $$;
