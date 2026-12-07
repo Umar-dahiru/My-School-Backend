@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
+import { toMinorUnits, amountsMatchToMinorUnit } from '../utils/money.js';
 
 const router = Router();
 router.use(adminOnly);
@@ -173,7 +174,7 @@ router.put('/orders/current', async (req, res) => {
     }
 
     const currency = features[0].currency;
-    const totalCents = features.reduce((sum, feature) => sum + Math.round(Number(feature.price_per_term) * 100), 0);
+    const totalCents = features.reduce((sum, feature) => sum + toMinorUnits(feature.price_per_term), 0);
     const total = totalCents / 100;
     const revision = existing ? existing.revision + 1 : 1;
     if (existing && existing.status === 'draft') {
@@ -264,8 +265,8 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
     if (activeItems.rows[0].total !== itemCount.rows[0].total) {
       throw httpError(409, 'A selected feature is no longer available. Create a revised order before submitting payment.');
     }
-    const amountPaidCents = Math.round(input.amountPaid * 100);
-    if (Math.round(Number(order.total) * 100) !== amountPaidCents) {
+    const amountPaidCents = toMinorUnits(input.amountPaid);
+    if (!amountsMatchToMinorUnit(order.total, input.amountPaid)) {
       throw httpError(400, 'The submitted payment amount must match the order total.');
     }
 
