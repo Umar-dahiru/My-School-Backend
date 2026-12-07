@@ -2,6 +2,8 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { hasActiveFeature } from '../utils/featureAccess.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { getPagination } from '../utils/filters.js';
@@ -236,6 +238,10 @@ router.post('/', adminOnly, async (req, res) => {
 
   const wantsEmail = input.channels.email || input.sendEmail;
   const wantsSms = forParents && input.channels.sms;
+
+  if (wantsSms && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
+    throw httpError(403, 'SMS messaging is not active for your school in the current term.');
+  }
 
   if (input.audience === 'parents_class') {
     const classRow = await queryOne('select id from classes where school_id = $1 and id = $2', [currentSchoolId(), input.classId]);
