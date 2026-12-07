@@ -381,3 +381,9 @@ Changes committed to `main`:
 - Email branding now obtains the school code and supplies it to the public logo endpoint.
 - Static review only. No email/SMS provider requests, runtime tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
 
+## Implementation progress — school administrator and reset safety
+
+- School administrator membership status changes and removal now include explicit school predicates, in addition to membership ID checks.
+- The legacy global demo-reset endpoint has been disabled. A school administrator can no longer trigger a reset that could affect other tenants.
+- No reset or destructive database operation was executed. This was a code-level safety change only.
+
