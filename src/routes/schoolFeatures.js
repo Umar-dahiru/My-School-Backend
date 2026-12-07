@@ -228,7 +228,7 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
   const input = z.object({
     paymentReference: z.string().trim().min(3).max(160),
     amountPaid: z.number().finite().positive().refine(
-      (value) => /^\d+(?:\\.\d{1,2})?$/.test(String(value)),
+      (value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)),
       'Payment amount must have no more than two decimal places.'
     ),
     paymentEvidenceUrl: z.string().trim().url().refine((value) => value.startsWith('https://'), 'Use a secure HTTPS evidence link.').max(1000).optional(),
