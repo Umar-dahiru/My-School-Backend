@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(find src -type f -name '*.js' -print | sort)
+          mapfile -t files < <(find src test -type f -name '*.js' -print | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "No JavaScript files found in src/."
             exit 1
@@ -38,3 +38,8 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+      - name: Run automated tests without a database connection
+        env:
+          DATABASE_URL: postgresql://nextech-ci:ci-only@127.0.0.1:5432/nextech_test
+          JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
+        run: npm test
