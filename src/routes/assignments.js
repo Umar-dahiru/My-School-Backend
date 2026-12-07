@@ -75,8 +75,10 @@ router.post('/', adminOnly, async (req, res) => {
   const input = createSchema.parse(req.body);
 
   const teacher = await queryOne(
-    `select name, status from users where id = $1 and role = 'teacher'`,
-    [input.teacherId]
+    `select u.name, u.status from users u
+       join school_memberships sm on sm.user_id = u.id
+      where u.id = $1 and sm.school_id = $2 and sm.role = 'teacher' and sm.status = 'active'`,
+    [input.teacherId, req.user.schoolId]
   );
 
   if (!teacher) {
@@ -147,8 +149,10 @@ router.patch('/:id', adminOnly, async (req, res) => {
 
   if (changes.teacherId) {
     const teacher = await queryOne(
-      `select status from users where id = $1 and role = 'teacher'`,
-      [changes.teacherId]
+      `select u.status from users u
+         join school_memberships sm on sm.user_id = u.id
+        where u.id = $1 and sm.school_id = $2 and sm.role = 'teacher' and sm.status = 'active'`,
+      [changes.teacherId, req.user.schoolId]
     );
 
     if (!teacher) throw httpError(404, 'Teacher not found.');
