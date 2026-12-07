@@ -32,6 +32,7 @@ create table if not exists school_feature_orders (
   currency char(3) not null default 'NGN',
   subtotal numeric(12,2) not null default 0 check (subtotal >= 0),
   total numeric(12,2) not null default 0 check (total >= 0),
+  amount_paid numeric(12,2) not null default 0 check (amount_paid >= 0),
   payment_reference text not null default '',
   payment_evidence_url text not null default '',
   created_by uuid references users(id) on delete set null,
