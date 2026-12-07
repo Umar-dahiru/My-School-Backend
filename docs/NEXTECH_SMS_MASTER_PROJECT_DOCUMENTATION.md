@@ -518,15 +518,20 @@ Audit and convert every query, join, insert, update, delete, export, and aggrega
 
 ### Product features not yet evidenced as implemented
 
-- SaaS feature catalogue and configurable term prices.
-- School feature-selection and cumulative billing workflow.
-- Payment reference/evidence submission and SaaS admin approval.
-- Feature activation/expiry/renewal lifecycle.
+The following billing capabilities have partial backend implementation, but remain unvalidated because the billing migration is staged only and no runtime/database tests have been performed:
+
+- Feature catalogue and configurable term prices: platform API implemented.
+- School feature selection and server-calculated term totals: school API implemented.
+- Payment reference/evidence submission and SaaS Admin approval/rejection: backend workflow implemented; payment-provider verification is not implemented.
+- Subscription activation and expiry checks: backend records and tenant-aware entitlement helper implemented; optional academic modules are not yet wired to feature gates, and renewal automation is not implemented.
+
+The following product capabilities remain unimplemented or not yet evidenced in the backend:
+
 - Document designer and immutable template versioning.
 - Puppeteer/Chromium report renderer.
 - AI Report Card Comment Generator with teacher approval.
 - Parent/guardian and student portals.
-- Complete SaaS admin dashboard and tenant onboarding workflow.
+- Complete SaaS Admin dashboard and end-to-end tenant onboarding experience.
 
 ### Testing still required
 
@@ -540,7 +545,7 @@ Audit and convert every query, join, insert, update, delete, export, and aggrega
 - Test background job tenant separation.
 - Test legacy backfill counts and historical data preservation.
 - Test public branding resolution for multiple schools.
-- Test feature activation/payment approval/expiry once implemented.
+- Add route and integration tests for feature selection, payment submission, approval/rejection, subscription activation, expiry, and cross-tenant isolation after the staged billing schema is validated on a disposable database.
 
 ---
 
