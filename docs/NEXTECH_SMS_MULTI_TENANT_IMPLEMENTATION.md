@@ -487,3 +487,7 @@ Changes committed to `main`:
 - School payment amounts and SaaS feature catalogue prices now use the shared exact minor-unit parser to reject values with more than two decimal places before persistence. This keeps catalog pricing, order totals, payment submission, and approval comparisons on the same precision rule.
 - Executed 14 focused Node.js unit tests in an isolated harness covering feature-key mapping, school-code generation/validation, academic-period resolution, and money conversion/comparison. All 14 passed. This was not the repository-wide test suite; Express/Zod route integration and database-backed billing tests remain outstanding.
 - No database connection, migration, seed, deployment, or production-data operation was performed.
+
+## Feature catalogue identifier integrity
+
+- SaaS Admin feature updates now reject changes to an existing `featureKey`. Entitlement keys are integration identifiers used by backend route gates and copied into immutable order/subscription snapshots; renaming one in place could otherwise leave a paid feature disconnected from its protected routes. To introduce a different entitlement, create a separate catalogue entry and handle any route/key migration explicitly.
