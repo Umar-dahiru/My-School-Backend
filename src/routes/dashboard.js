@@ -110,7 +110,8 @@ router.get('/', async (req, res) => {
   const stats = await queryOne(
     `select
        (select count(*) from students where school_id = $1)::int as students,
-       (select count(*) from school_memberships where school_id = $1 and role = 'teacher' and status = 'active')::int as teachers,
+       (select count(*) from school_memberships sm join users u on u.id = sm.user_id
+         where sm.school_id = $1 and sm.role = 'teacher' and sm.status = 'active' and u.status = 'active')::int as teachers,
        (select count(*) from classes where school_id = $1)::int as classes,
        (select count(*) from subjects where school_id = $1)::int as subjects,
        (select count(*) from assessments where school_id = $1)::int as assessments`,
