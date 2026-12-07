@@ -100,3 +100,10 @@ export function requireRole(...roles) {
 }
 
 export const adminOnly = requireRole('admin');
+
+export function platformAdminOnly(req, _res, next) {
+  if (!req.user?.isPlatformAdmin || req.user?.role !== 'platform_admin') {
+    return next(httpError(403, 'Platform administrator access is required.'));
+  }
+  return next();
+}
