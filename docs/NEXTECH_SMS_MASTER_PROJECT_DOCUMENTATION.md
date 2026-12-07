@@ -605,3 +605,8 @@ This is a consolidated master reference, not a claim that every implementation d
 The repository documentation set now includes a master product reference, implementation status, API route inventory, legacy database table/column inventory, logical ER diagrams, draft role/permission matrix, operations runbook, and school/SaaS administrator guides. See `docs/README.md` for navigation.
 
 Documentation is consolidated but not formally final. The remaining items that cannot be truthfully certified from static repository inspection are: exact API request/response schemas for every endpoint, final database keys/constraints and verified ERD, product-owner approval of role permissions, and migration/rollback procedures validated against a disposable copy of the exact legacy schema.
+
+## Latest implementation progress — assessments
+
+- Assessment browse, score-sheet reads, bulk score validation, official score writes, and result-correction history now carry explicit school scope in the backend source.
+- This work is source-reviewed only; no tests or database migration have been executed. Results review/correction routes and assessment sheet lifecycle workflows remain open tenant-audit items.
