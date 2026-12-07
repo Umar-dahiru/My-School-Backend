@@ -137,6 +137,73 @@ router.get('/schools', async (req, res) => {
   res.json({ data: rows, total: count.total, page, limit });
 });
 
+const featureSchema = z.object({
+  featureKey: z.string().trim().regex(/^[a-z][a-z0-9_]{1,79}$/),
+  name: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(1000).default(''),
+  pricePerTerm: z.number().finite().min(0).max(100000000),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default('NGN'),
+  isActive: z.boolean().default(true),
+});
+
+router.get('/features', async (_req, res) => {
+  const { rows } = await query(
+    `select id, feature_key as "featureKey", name, description,
+            price_per_term::float as "pricePerTerm", currency,
+            is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"
+       from saas_features
+      order by name`
+  );
+  res.json({ data: rows });
+});
+
+router.post('/features', async (req, res) => {
+  const input = featureSchema.parse(req.body);
+  const feature = await transaction(async (client) => {
+    const result = await client.query(
+      `insert into saas_features
+         (feature_key, name, description, price_per_term, currency, is_active, created_by, updated_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $7)
+       returning id, feature_key as "featureKey", name, description,
+                 price_per_term::float as "pricePerTerm", currency, is_active as "isActive"`,
+      [input.featureKey, input.name, input.description, input.pricePerTerm, input.currency, input.isActive, req.user.id]
+    );
+    const row = result.rows[0];
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'feature.created', 'feature', $2, $3::jsonb)`,
+      [req.user.id, row.id, JSON.stringify(input)]
+    );
+    return row;
+  });
+  res.status(201).json(feature);
+});
+
+router.put('/features/:featureId', async (req, res) => {
+  const { featureId } = z.object({ featureId: z.string().uuid() }).parse(req.params);
+  const input = featureSchema.parse(req.body);
+  const feature = await transaction(async (client) => {
+    const result = await client.query(
+      `update saas_features
+          set feature_key = $1, name = $2, description = $3,
+              price_per_term = $4, currency = $5, is_active = $6,
+              updated_by = $7, updated_at = now()
+        where id = $8
+        returning id, feature_key as "featureKey", name, description,
+                  price_per_term::float as "pricePerTerm", currency, is_active as "isActive"`,
+      [input.featureKey, input.name, input.description, input.pricePerTerm, input.currency, input.isActive, req.user.id, featureId]
+    );
+    if (!result.rowCount) throw httpError(404, 'Feature not found.');
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'feature.updated', 'feature', $2, $3::jsonb)`,
+      [req.user.id, featureId, JSON.stringify(input)]
+    );
+    return result.rows[0];
+  });
+  res.json(feature);
+});
+
 router.patch('/schools/:schoolId/status', async (req, res) => {
   const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
   const input = z.object({
