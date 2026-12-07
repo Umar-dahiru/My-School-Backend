@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
@@ -298,8 +298,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     });
 
     const developmentSettingsRow = await queryOne(
-      'select settings, version from report_level_development_settings where level = $1',
-      [canonicalLevel(classRow.level)]
+      'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
+      [currentTenantId(), canonicalLevel(classRow.level)]
     );
     extras.developmentSettings = {
       version: developmentSettingsRow?.version || 1,
@@ -312,9 +312,9 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
               settings_version as "settingsVersion",
               settings_snapshot as "settingsSnapshot"
          from report_student_development_assessments
-        where class_id = $1 and academic_year = $2 and term = $3
-          and student_id = any($4::uuid[])`,
-      [classId, year, term, studentIds]
+        where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
+          and student_id = any($5::uuid[])`,
+      [currentTenantId(), classId, year, term, studentIds]
     ) : { rows: [] };
     const developmentByStudent = new Map(developmentRows.map((item) => [item.studentId, item]));
     rows.forEach((row) => {
@@ -408,20 +408,24 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
 
 
 async function loadSchool(withLogo = false) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to load school report details.');
   return queryOne(
     `select school_name as "schoolName",
             short_name  as "shortName",
             address,
             principal,
             ${withLogo ? 'logo' : "'' as logo"}
-       from settings`
+       from settings where school_id = $1`, [schoolId]
   );
 }
 
 
 // Printed report cards show only approved results when the school requires approval.
 async function approvalRequired() {
-  const row = await queryOne('select require_approval as "required" from settings');
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to load report approval settings.');
+  const row = await queryOne('select require_approval as "required" from settings where school_id = $1', [schoolId]);
 
   return Boolean(row?.required);
 }
@@ -452,8 +456,8 @@ router.get('/class/:classId/development', async (req, res) => {
   }
 
   const settingsRow = await queryOne(
-    'select settings, version from report_level_development_settings where level = $1',
-    [canonicalLevel(classRow.level)]
+    'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
+    [currentTenantId(), canonicalLevel(classRow.level)]
   );
   const { rows } = await query(
     `select student_id as "studentId", ratings,
@@ -461,8 +465,8 @@ router.get('/class/:classId/development', async (req, res) => {
             settings_version as "settingsVersion",
             settings_snapshot as "settingsSnapshot"
        from report_student_development_assessments
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [req.params.classId, year, term]
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+    [currentTenantId(), req.params.classId, year, term]
   );
 
   res.json({
@@ -522,10 +526,10 @@ router.put('/class/:classId/development', async (req, res) => {
     for (const record of input.records) {
       await client.query(
         `insert into report_student_development_assessments
-           (student_id, class_id, academic_year, term, level, ratings,
+           (school_id, student_id, class_id, academic_year, term, level, ratings,
             teacher_comment, settings_version, settings_snapshot, entered_by)
-         values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10)
-         on conflict (student_id, class_id, academic_year, term) do update
+         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10::jsonb, $11)
+         on conflict (school_id, student_id, class_id, academic_year, term) do update
            set ratings = excluded.ratings,
                teacher_comment = excluded.teacher_comment,
                settings_version = excluded.settings_version,
