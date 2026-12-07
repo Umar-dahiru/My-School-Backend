@@ -440,3 +440,8 @@ Changes committed to `main`:
 
 - Payment submission and platform approval both recheck that every selected feature remains active. If a feature was deactivated after selection, the order cannot be paid/activated until the school submits a revised selection.
 
+### Platform administrator bootstrap
+
+- Added `src/scripts/grantPlatformAdmin.js` and the `platform:grant-admin` npm command. It grants platform-admin access only to an existing active global user and records the grant in the platform audit log.
+- The script is an explicit manual operation; it is not part of startup, migration, seed, or deployment. It was not executed. Before anyone runs it, they must verify the intended database connection and obtain explicit authorization for that account.
+
