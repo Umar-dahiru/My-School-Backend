@@ -372,3 +372,12 @@ Changes committed to `main`:
 - Static review checked the school-first delivery query parameters, SMS bulk-send insert values, and school-aware background-resumer flow. No runtime jobs, provider sends, tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
 - The staged schema and background-worker behavior still require validation on a disposable migrated database before production use.
 
+## Implementation progress — school-scoped messaging and SMS administration
+
+- `src/routes/messaging.js` now loads announcements and delivery rows within the active school, and scopes fallback SMS retries, SMS text updates, and provider batch status.
+- `src/routes/sms.js` now scopes monthly/lifetime SMS statistics, history, message detail, retries, provider status, ad-hoc SMS announcement creation, and test-message branding to the school.
+- School membership records determine staff announcement recipients; global user roles are no longer used to build another school's recipient list.
+- Delivery queue stores and channel jobs require tenant context for all reads/writes. The scheduled resumer enumerates active schools and processes each tenant inside `runWithTenantContext`, rather than relying on a request context that does not exist in the scheduler.
+- Email branding now obtains the school code and supplies it to the public logo endpoint.
+- Static review only. No email/SMS provider requests, runtime tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
+
