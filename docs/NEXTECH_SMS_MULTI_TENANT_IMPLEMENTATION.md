@@ -454,3 +454,5 @@ Changes committed to `main`:
 
 - Background email/SMS jobs now check the owning school's active status before sending. Pending work for suspended/archived schools is left queued and can be resumed if the school is reactivated.
 
+- Payment rejection requires a recorded reason, and approval requires a future expiry date. These decisions are preserved in school order events and platform audit history.
+
