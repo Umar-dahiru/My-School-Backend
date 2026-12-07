@@ -140,7 +140,7 @@ Additional code committed to `main`:
 
 This branch is an intermediate migration state and must not be deployed or used against an existing database yet:
 - The new school-code login requires the staged migration to have created `schools`, `school_memberships`, and `platform_admins`.
-- The staged migration has not been executed. It now defines tenant-context RLS policies for the 37 school-owned tables, but those policies have not been validated against the actual database role and schema.
+- The staged migration has not been executed. It now defines tenant-context RLS policies for the 38 tenant-owned table entries (37 legacy school-owned tables plus the new teacher profile table), but those policies have not been validated against the actual database role and schema.
 - Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. Composite tenant foreign keys and school-scoped uniqueness constraints remain outstanding, so this is not yet a tenant-isolation guarantee.
 - Platform administration APIs, school onboarding/code rotation, school-scoped uniqueness and foreign-key constraints, and end-to-end tests remain outstanding.
 - No database was connected, no SQL was executed, and no deployment was performed.
@@ -237,3 +237,6 @@ The repository now includes the following supporting project documents:
 - `docs/NEXTECH_SMS_SCHOOL_ADMIN_GUIDE.md` and `docs/NEXTECH_SMS_SAAS_ADMIN_GUIDE.md`: product workflow guides; some workflows describe planned functionality not yet available in the application.
 
 Documentation is substantially consolidated but not yet complete: exact API schemas, final ER diagram/data dictionary, approved role matrix, validated migration/rollback runbook, and operational verification remain open.
+
+
+- `docs/NEXTECH_SMS_TENANT_ISOLATION_AUDIT.md` records the partial static audit. It identifies public branding, background delivery jobs, attendance helpers, legacy reset scripts, and several academic route families as outstanding high-risk work. The audit is not an isolation certification.
