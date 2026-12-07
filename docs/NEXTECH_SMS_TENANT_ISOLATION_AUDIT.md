@@ -39,6 +39,10 @@ This audit records the current known implementation state. "Scoped" means explic
 
 ## 2. Confirmed high-risk code paths
 
+### Teacher account default password
+
+`src/config.js` currently defaults `DEFAULT_TEACHER_PASSWORD` to `teacher123`. This is predictable and must not be used in production. Replace the fallback with one-time invitation or secure random credentials and forced password setup before production onboarding.
+
 ### Public branding
 
 `src/routes/branding.js` reads `settings` without a school selector. In a multi-school application, the public login/branding endpoint must resolve a tenant explicitly. A global settings row or fallback to the first school is not acceptable.
