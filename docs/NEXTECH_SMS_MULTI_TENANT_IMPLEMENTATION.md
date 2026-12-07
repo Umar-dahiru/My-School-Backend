@@ -331,3 +331,10 @@ Changes committed to `main`:
 - Static source review checked the school-first list filters and the placeholder ordering for paper creation, question bulk insertion, and paper updates.
 - No automated tests, PostgreSQL execution, migration, seed, reset, database connection, or deployment was performed. Migration and cross-tenant foreign-key/uniqueness validation remain outstanding.
 
+## Implementation progress — tenant-scoped whole-school reporting
+
+- `src/routes/schoolReport.js` now scopes school branding, overview counts, section/class breakdowns, grade distribution, class/subject averages, and recent attendance summaries to the authenticated school.
+- Teacher counts now use active school memberships rather than global `users.role`. Class-teacher labels prefer the school-specific profile name.
+- Assessment/class and attendance/class joins require tenant equality.
+- Static source review only; no automated tests, PostgreSQL validation, migration, seed, reset, database connection, or deployment was performed.
+
