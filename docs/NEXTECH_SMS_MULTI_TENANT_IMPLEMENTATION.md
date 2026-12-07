@@ -588,3 +588,11 @@ Changes committed to `main`:
 - Added six HTTP tests: inactive entitlement denial and active entitlement pass-through for each of the three route groups.
 - GitHub Actions run 372 passed syntax validation and all 54 repository tests.
 - This proves each router wires the expected canonical feature key into its middleware. It does not replace database-backed subscription lookup, route data-query testing, or cross-tenant PostgreSQL validation.
+
+
+## CI verification — academic optional-module route gates
+
+- GitHub Actions run 372 (3a61c1f8d3c6b2fe24ed06f6a4347a4cdb0abbcf) completed successfully.
+- JavaScript syntax checks passed and npm test reported 54 passed, 0 failed.
+- Six HTTP tests verify inactive denial and active pass-through for exam papers, attendance, and school analytics.
+- Real subscription lookup, PostgreSQL RLS, and two-school data isolation remain unverified.
