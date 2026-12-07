@@ -15,7 +15,7 @@ try {
 
 
 const server = app.listen(config.port, () => {
-  console.log(`SmartSchool API running on http://localhost:${config.port}`);
+  console.log(`Nextech SMS API running on http://localhost:${config.port}`);
 
   // Carry on with announcements that were waiting (daily email limit, busy provider).
   startResumer();
