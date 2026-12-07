@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, transaction } from '../db.js';
 import { config } from '../config.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
@@ -11,7 +11,6 @@ import { SqlFilter, emptyToNull } from '../utils/filters.js';
 const router = Router();
 
 router.use(adminOnly);
-
 
 const optionalDate = z.preprocess(
   (value) => (value === '' ? null : value),
@@ -32,56 +31,65 @@ const passwordSchema = z.string().min(8, 'Use at least 8 characters');
 
 const TEACHER_COLUMNS = `
   u.id,
-  u.name,
+  coalesce(stp.display_name, u.name) as name,
   u.email,
-  u.phone,
-  u.gender,
-  u.qualification,
-  u.employment_date as "employmentDate",
-  u.status
+  coalesce(stp.phone, u.phone) as phone,
+  coalesce(stp.gender, u.gender) as gender,
+  coalesce(stp.qualification, u.qualification) as qualification,
+  coalesce(stp.employment_date, u.employment_date) as "employmentDate",
+  case when u.status = 'active' then sm.status else 'disabled' end as status,
+  sm.id as "membershipId"
 `;
 
+const TEACHER_JOIN = `
+  from school_memberships sm
+  join users u on u.id = sm.user_id
+  left join school_teacher_profiles stp
+    on stp.school_id = sm.school_id and stp.user_id = sm.user_id
+`;
+
+async function getTeacher(schoolId, userId) {
+  return queryOne(
+    `select ${TEACHER_COLUMNS}
+       ${TEACHER_JOIN}
+      where sm.school_id = $1 and sm.user_id = $2 and sm.role = 'teacher'`,
+    [schoolId, userId]
+  );
+}
 
 router.get('/', async (req, res) => {
   const filter = new SqlFilter();
-
-  filter.add('u.role = ?', 'teacher');
+  filter.add("sm.school_id = ? and sm.role = 'teacher'", req.user.schoolId);
 
   if (req.query.q) {
-    filter.add('(u.name ilike ? or u.email ilike ?)', `%${req.query.q}%`);
+    filter.add('(coalesce(stp.display_name, u.name) ilike ? or u.email ilike ?)', `%${req.query.q}%`, `%${req.query.q}%`);
   }
 
   if (req.query.status) {
-    filter.add('u.status = ?', req.query.status);
+    filter.add("(case when u.status = 'active' then sm.status else 'disabled' end) = ?", req.query.status);
   }
 
   const { rows } = await query(
     `select ${TEACHER_COLUMNS},
             coalesce(array_agg(distinct c.name) filter (where c.name is not null), '{}') as classes,
             coalesce(array_agg(distinct s.name) filter (where s.name is not null), '{}') as subjects
-       from users u
-       left join teacher_assignments ta on ta.teacher_id = u.id
-       left join classes c on c.id = ta.class_id
-       left join subjects s on s.id = ta.subject_id
+       ${TEACHER_JOIN}
+       left join teacher_assignments ta
+         on ta.school_id = sm.school_id and ta.teacher_id = u.id
+       left join classes c on c.school_id = ta.school_id and c.id = ta.class_id
+       left join subjects s on s.school_id = ta.school_id and s.id = ta.subject_id
        ${filter.where}
-      group by u.id
-      order by u.name`,
+      group by u.id, sm.id, stp.school_id, stp.user_id
+      order by coalesce(stp.display_name, u.name)`,
     filter.params
   );
 
   res.json({ data: rows });
 });
 
-
 router.get('/:id', async (req, res) => {
-  const teacher = await queryOne(
-    `select ${TEACHER_COLUMNS} from users u where u.id = $1 and u.role = 'teacher'`,
-    [req.params.id]
-  );
-
-  if (!teacher) {
-    throw httpError(404, 'Teacher not found.');
-  }
+  const teacher = await getTeacher(req.user.schoolId, req.params.id);
+  if (!teacher) throw httpError(404, 'Teacher not found in this school.');
 
   const { rows: assignments } = await query(
     `select ta.id,
@@ -92,143 +100,179 @@ router.get('/:id', async (req, res) => {
             ta.academic_year  as "academicYear",
             ta.status
        from teacher_assignments ta
-       join classes c on c.id = ta.class_id
-       join subjects s on s.id = ta.subject_id
-      where ta.teacher_id = $1
+       join classes c on c.school_id = ta.school_id and c.id = ta.class_id
+       join subjects s on s.school_id = ta.school_id and s.id = ta.subject_id
+      where ta.school_id = $1 and ta.teacher_id = $2
       order by c.name, s.name`,
-    [teacher.id]
+    [req.user.schoolId, teacher.id]
   );
 
   const assessments = await queryOne(
     `select count(*)::int as submitted, max(updated_at) as "lastSubmission"
        from assessments
-      where teacher_id = $1`,
-    [teacher.id]
+      where school_id = $1 and teacher_id = $2`,
+    [req.user.schoolId, teacher.id]
   );
 
   res.json({ ...teacher, assignments, assessments });
 });
 
-
-// Creates the teacher AND their login account in one step.
+// A global identity may belong to several schools. Only the membership and
+// employment profile created here belong to the currently authenticated school.
 router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
-
   const teacher = teacherSchema.parse(profile);
   const plainPassword = passwordSchema.default(config.defaultTeacherPassword).parse(password || undefined);
   const passwordHash = await bcrypt.hash(plainPassword, 10);
 
-  const created = await queryOne(
-    `insert into users (role, name, email, password_hash, phone, gender,
-                        qualification, employment_date, status)
-     values ('teacher', $1, $2, $3, $4, $5, $6, $7, $8)
-     returning id`,
-    [
-      teacher.name,
-      teacher.email,
-      passwordHash,
-      teacher.phone,
-      teacher.gender || null,
-      teacher.qualification,
-      emptyToNull(teacher.employmentDate),
-      teacher.status,
-    ]
-  );
+  const saved = await transaction(async (client) => {
+    let user = (await client.query(
+      `select id, name, email, phone, status
+         from users
+        where lower(email) = lower($1)
+        limit 1
+        for update`,
+      [teacher.email]
+    )).rows[0];
 
-  await logActivity(req.user, 'Teacher created', teacher.name);
+    if (user && user.status !== 'active') {
+      throw httpError(409, 'This global user account is disabled. It must be reactivated through the account-level process before adding a school membership.');
+    }
 
-  const saved = await queryOne(`select ${TEACHER_COLUMNS} from users u where u.id = $1`, [created.id]);
+    if (!user) {
+      user = (await client.query(
+        `insert into users (role, name, email, password_hash, phone, status)
+         values ('teacher', $1, $2, $3, $4, 'active')
+         returning id, name, email, phone, status`,
+        [teacher.name, teacher.email, passwordHash, teacher.phone]
+      )).rows[0];
+    }
+
+    const existing = await client.query(
+      'select id from school_memberships where school_id = $1 and user_id = $2',
+      [req.user.schoolId, user.id]
+    );
+    if (existing.rowCount) throw httpError(409, 'This user already has a membership in your school.');
+
+    await client.query(
+      `insert into school_memberships (school_id, user_id, role, status)
+       values ($1, $2, 'teacher', $3)`,
+      [req.user.schoolId, user.id, teacher.status]
+    );
+
+    await client.query(
+      `insert into school_teacher_profiles
+         (school_id, user_id, display_name, phone, gender, qualification, employment_date)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        req.user.schoolId,
+        user.id,
+        teacher.name,
+        teacher.phone,
+        teacher.gender || null,
+        teacher.qualification,
+        emptyToNull(teacher.employmentDate),
+      ]
+    );
+
+    await logActivity(req.user, 'Teacher added to school', `${teacher.name} (${teacher.email})`, client);
+    return getTeacher(req.user.schoolId, user.id);
+  });
 
   res.status(201).json(saved);
 });
 
-
 router.put('/:id', async (req, res) => {
   const teacher = teacherSchema.parse(req.body);
 
-  const updated = await queryOne(
-    `update users
-        set name = $1, email = $2, phone = $3, gender = $4,
-            qualification = $5, employment_date = $6, status = $7
-      where id = $8 and role = 'teacher'
-      returning id`,
-    [
-      teacher.name,
-      teacher.email,
-      teacher.phone,
-      teacher.gender || null,
-      teacher.qualification,
-      emptyToNull(teacher.employmentDate),
-      teacher.status,
-      req.params.id,
-    ]
-  );
+  const saved = await transaction(async (client) => {
+    const existing = (await client.query(
+      `select u.email
+         from school_memberships sm
+         join users u on u.id = sm.user_id
+        where sm.school_id = $1 and sm.user_id = $2 and sm.role = 'teacher'
+        for update of sm`,
+      [req.user.schoolId, req.params.id]
+    )).rows[0];
 
-  if (!updated) {
-    throw httpError(404, 'Teacher not found.');
-  }
+    if (!existing) throw httpError(404, 'Teacher not found in this school.');
+    if (existing.email.toLowerCase() !== teacher.email) {
+      throw httpError(409, 'Email is a global sign-in identity and cannot be changed from one school profile.');
+    }
 
-  await logActivity(req.user, 'Teacher updated', teacher.name);
+    await client.query(
+      `insert into school_teacher_profiles
+         (school_id, user_id, display_name, phone, gender, qualification, employment_date)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (school_id, user_id) do update set
+         display_name = excluded.display_name,
+         phone = excluded.phone,
+         gender = excluded.gender,
+         qualification = excluded.qualification,
+         employment_date = excluded.employment_date,
+         updated_at = now()`,
+      [
+        req.user.schoolId,
+        req.params.id,
+        teacher.name,
+        teacher.phone,
+        teacher.gender || null,
+        teacher.qualification,
+        emptyToNull(teacher.employmentDate),
+      ]
+    );
 
-  const saved = await queryOne(`select ${TEACHER_COLUMNS} from users u where u.id = $1`, [updated.id]);
+    await client.query(
+      `update school_memberships
+          set status = $1, updated_at = now()
+        where school_id = $2 and user_id = $3 and role = 'teacher'`,
+      [teacher.status, req.user.schoolId, req.params.id]
+    );
 
-  res.json(saved);
+    await logActivity(req.user, 'Teacher school profile updated', teacher.name, client);
+    return true;
+  });
+
+  res.json(await getTeacher(req.user.schoolId, req.params.id));
 });
-
 
 router.patch('/:id/status', async (req, res) => {
   const { status } = z.object({ status: z.enum(['active', 'disabled']) }).parse(req.body);
-
-  const teacher = await queryOne(
-    `update users set status = $1 where id = $2 and role = 'teacher' returning name`,
-    [status, req.params.id]
+  const updated = await queryOne(
+    `update school_memberships
+        set status = $1, updated_at = now()
+      where school_id = $2 and user_id = $3 and role = 'teacher'
+      returning user_id`,
+    [status, req.user.schoolId, req.params.id]
   );
+  if (!updated) throw httpError(404, 'Teacher not found in this school.');
 
-  if (!teacher) {
-    throw httpError(404, 'Teacher not found.');
-  }
-
-  await logActivity(req.user, `Teacher ${status === 'active' ? 'enabled' : 'disabled'}`, teacher.name);
-
+  const teacher = await getTeacher(req.user.schoolId, req.params.id);
+  await logActivity(req.user, `Teacher membership ${status === 'active' ? 'enabled' : 'disabled'}`, teacher.name);
   res.json({ ok: true });
 });
 
-
+// Passwords belong to the global identity, not an individual school membership.
 router.post('/:id/reset-password', async (req, res) => {
-  const { password } = z.object({ password: passwordSchema }).parse(req.body);
-  const passwordHash = await bcrypt.hash(password, 10);
-
-  const teacher = await queryOne(
-    `update users set password_hash = $1 where id = $2 and role = 'teacher' returning name`,
-    [passwordHash, req.params.id]
-  );
-
-  if (!teacher) {
-    throw httpError(404, 'Teacher not found.');
-  }
-
-  await logActivity(req.user, 'Teacher password reset', teacher.name);
-
-  res.json({ ok: true });
+  throw httpError(409, 'A school administrator cannot reset a global password shared across school memberships. Use the account-level password recovery process.');
 });
 
-
-// Assignments are removed automatically. Past scores are kept
-// (their teacher becomes empty). The class teacher field is cleared.
+// Removing a teacher removes only this school's membership and employment profile.
+// The global identity and its memberships in other schools are preserved.
 router.delete('/:id', async (req, res) => {
-  const teacher = await queryOne(
-    `delete from users where id = $1 and role = 'teacher' returning name`,
-    [req.params.id]
-  );
+  const teacher = await getTeacher(req.user.schoolId, req.params.id);
+  if (!teacher) throw httpError(404, 'Teacher not found in this school.');
 
-  if (!teacher) {
-    throw httpError(404, 'Teacher not found.');
-  }
-
-  await logActivity(req.user, 'Teacher deleted', teacher.name);
+  await transaction(async (client) => {
+    await client.query(
+      `delete from school_memberships
+        where school_id = $1 and user_id = $2 and role = 'teacher'`,
+      [req.user.schoolId, req.params.id]
+    );
+    await logActivity(req.user, 'Teacher removed from school', teacher.name, client);
+  });
 
   res.json({ ok: true });
 });
-
 
 export default router;
