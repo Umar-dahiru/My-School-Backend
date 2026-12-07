@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -18,6 +18,12 @@ import {
 import { getLevelGradingConfig, validateScoreRecord } from '../utils/gradingConfig.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 
 // ---------------------------------------------------------------
@@ -87,19 +93,24 @@ const correctSchema = z.object({
 const SHEET_BY_KEY = `
   select id, status, review_note as "reviewNote", grading_config as "gradingConfig"
     from assessment_sheets
-   where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`;
+   where school_id = $1 and class_id = $2 and subject_id = $3
+     and academic_year = $4 and term = $5`;
 
-const keyParams = (input) => [input.classId, input.subjectId, input.year, input.term];
+const keyParams = (input, schoolId) => [schoolId, input.classId, input.subjectId, input.year, input.term];
 
 async function gradingConfigFor(input) {
   const sheet = await queryOne(
     `select grading_config as "gradingConfig"
        from assessment_sheets
-      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
-    keyParams(input)
+      where school_id = $1 and class_id = $2 and subject_id = $3
+        and academic_year = $4 and term = $5`,
+    keyParams(input, currentSchoolId())
   );
   if (sheet?.gradingConfig) return sheet.gradingConfig;
-  const classRow = await queryOne('select level from classes where id = $1', [input.classId]);
+  const classRow = await queryOne(
+    'select level from classes where school_id = $1 and id = $2',
+    [currentSchoolId(), input.classId]
+  );
   if (!classRow) throw httpError(404, 'Class not found.');
   return getLevelGradingConfig(classRow.level);
 }
@@ -127,35 +138,42 @@ function lockedMessage(status) {
     : 'These scores are waiting for approval. Ask an administrator to return the sheet if you need to change them.';
 }
 
-async function activeStudents(classId, subjectId, client = null) {
+async function activeStudents(classId, subjectId, schoolId, client = null) {
   const sql = `select s.id, s.full_name as name, s.admission_no as "admissionNo"
                  from students s
-                where s.class_id = $1 and s.status = 'Active'
-                  and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $2 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))
+                where s.school_id = $1 and s.class_id = $2 and s.status = 'Active'
+                  and exists (
+                    select 1 from class_subjects cs
+                     where cs.school_id = $1 and cs.class_id = $2 and cs.subject_id = $3
+                       and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)
+                  )
                 order by s.full_name`;
 
-  return client ? (await client.query(sql, [classId, subjectId])).rows : (await query(sql, [classId, subjectId])).rows;
+  return client
+    ? (await client.query(sql, [schoolId, classId, subjectId])).rows
+    : (await query(sql, [schoolId, classId, subjectId])).rows;
 }
 
 // Creates the sheet if needed, and locks its row until the transaction ends.
 async function openSheet(client, input, gradingConfig) {
   const { rows } = await client.query(
-    `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, grading_config)
-     values ($1, $2, $3, $4, 'draft', $5::jsonb)
+    `insert into assessment_sheets (school_id, class_id, subject_id, academic_year, term, status, grading_config)
+     values ($1, $2, $3, $4, $5, 'draft', $6::jsonb)
      on conflict (class_id, subject_id, academic_year, term)
      do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
                    updated_at = now()
      returning id, status, review_note as "reviewNote", grading_config as "gradingConfig"`,
-    [...keyParams(input), JSON.stringify(gradingConfig)]
+    [currentSchoolId(), ...keyParams(input), JSON.stringify(gradingConfig)]
   );
 
   return rows[0];
 }
 
 async function describeSheet(input) {
+  const schoolId = currentSchoolId();
   const [classRow, subjectRow] = await Promise.all([
-    queryOne('select name from classes where id = $1', [input.classId]),
-    queryOne('select name from subjects where id = $1', [input.subjectId]),
+    queryOne('select name from classes where school_id = $1 and id = $2', [schoolId, input.classId]),
+    queryOne('select name from subjects where school_id = $1 and id = $2', [schoolId, input.subjectId]),
   ]);
 
   return `${classRow?.name || 'Class'}, ${subjectRow?.name || 'Subject'}, ${input.term} ${input.year}`;
@@ -174,7 +192,7 @@ router.put('/draft', async (req, res) => {
   const gradingConfig = await gradingConfigFor(input);
   assertConfiguredScores(input.records, gradingConfig, { draft: true });
 
-  const students = await activeStudents(input.classId, input.subjectId);
+  const students = await activeStudents(input.classId, input.subjectId, currentSchoolId());
   const allowed = new Set(students.map((student) => student.id));
 
   if (input.records.some((record) => !allowed.has(record.studentId))) {
@@ -262,7 +280,10 @@ router.post('/submit', async (req, res) => {
     SCORE_FIELDS.some((field) => record[field] == null)
   );
 
-  const settings = await queryOne('select require_approval as "requireApproval" from settings');
+  const settings = await queryOne(
+    'select require_approval as "requireApproval" from settings where school_id = $1',
+    [currentSchoolId()]
+  );
   // Incomplete teacher submissions always require an administrator's explicit approval.
   const status = statusAfterSubmit({
     role: req.user.role,
@@ -275,9 +296,10 @@ router.post('/submit', async (req, res) => {
   if (req.user.role === 'admin') {
     const assigned = await queryOne(
       `select teacher_id from teacher_assignments
-        where class_id = $1 and subject_id = $2 and status = 'active' and academic_year = $3
+        where school_id = $1 and class_id = $2 and subject_id = $3
+          and status = 'active' and academic_year = $4
         limit 1`,
-      [input.classId, input.subjectId, input.year]
+      [currentSchoolId(), input.classId, input.subjectId, input.year]
     );
 
     teacherId = assigned?.teacher_id || null;
@@ -340,7 +362,7 @@ router.post('/review', adminOnly, async (req, res) => {
     throw httpError(400, 'Tell the teacher what to fix (at least 3 characters).');
   }
 
-  const sheet = await queryOne(SHEET_BY_KEY, keyParams(input));
+  const sheet = await queryOne(SHEET_BY_KEY, keyParams(input, currentSchoolId()));
 
   if (!sheet) {
     throw httpError(404, 'No scores have been saved for this class and subject yet.');
@@ -359,8 +381,8 @@ router.post('/review', adminOnly, async (req, res) => {
   await query(
     `update assessment_sheets
         set status = $2, reviewed_by = $3, reviewed_at = now(), review_note = $4, updated_at = now()
-      where id = $1`,
-    [sheet.id, status, req.user.id, input.note]
+      where school_id = $1 and id = $2`,
+    [currentSchoolId(), sheet.id, status, req.user.id, input.note]
   );
 
   await logActivity(
@@ -393,11 +415,12 @@ router.post('/correct', adminOnly, async (req, res) => {
 
   const { rows: allowedRows } = await query(
     `select id from students
-      where id = any($1)
-        and (class_id = $2
+      where school_id = $1 and id = any($2)
+        and (class_id = $3
              or id in (select student_id from assessments
-                        where subject_id = $3 and academic_year = $4 and term = $5))`,
-    [input.records.map((record) => record.studentId), input.classId, input.subjectId, input.year, input.term]
+                        where school_id = $1 and subject_id = $4
+                          and academic_year = $5 and term = $6))`,
+    [currentSchoolId(), input.records.map((record) => record.studentId), input.classId, input.subjectId, input.year, input.term]
   );
 
   if (allowedRows.length !== input.records.length) {
@@ -406,9 +429,10 @@ router.post('/correct', adminOnly, async (req, res) => {
 
   const assigned = await queryOne(
     `select teacher_id from teacher_assignments
-      where class_id = $1 and subject_id = $2 and status = 'active' and academic_year = $3
+      where school_id = $1 and class_id = $2 and subject_id = $3
+        and status = 'active' and academic_year = $4
       limit 1`,
-    [input.classId, input.subjectId, input.year]
+    [currentSchoolId(), input.classId, input.subjectId, input.year]
   );
 
   const result = await transaction(async (client) => {
@@ -423,7 +447,10 @@ router.post('/correct', adminOnly, async (req, res) => {
       throw httpError(400, 'No scores were changed.');
     }
 
-    await client.query('update assessment_sheets set updated_at = now() where id = $1', [sheet.id]);
+    await client.query(
+      'update assessment_sheets set updated_at = now() where school_id = $1 and id = $2',
+      [currentSchoolId(), sheet.id]
+    );
 
     await logActivity(
       req.user,
@@ -443,7 +470,10 @@ router.post('/correct', adminOnly, async (req, res) => {
 // Where every score sheet stands (admins see all, teachers see their own)
 // ---------------------------------------------------------------
 router.get('/status', async (req, res) => {
-  const settings = await queryOne('select academic_year as year, current_term as term from settings');
+  const settings = await queryOne(
+    'select academic_year as year, current_term as term from settings where school_id = $1',
+    [currentSchoolId()]
+  );
 
   const { year, term } = z.object({
     year: z.string().min(4).default(settings.year),
@@ -481,6 +511,7 @@ router.get('/corrections', adminOnly, async (req, res) => {
   const { year, term, classId, subjectId } = req.query;
 
   const filter = new SqlFilter();
+  filter.add('rc.school_id = ?', currentSchoolId());
 
   if (year) filter.add('rc.academic_year = ?', year);
   if (term) filter.add('rc.term = ?', term);
