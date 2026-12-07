@@ -634,3 +634,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - This remains a source-reviewed milestone only. Automated tests, PostgreSQL validation, migration execution, and two-school integration tests have not been performed.
 - Results exports/background processing and the remaining attendance, promotion, and examination route audits are still outstanding. The staged migration and tenant-aware uniqueness/foreign-key strategy remain unverified.
 
+## Latest implementation progress — attendance tenant scoping
+
+- Attendance sheets, bulk marking, summaries, school-day totals, teacher access checks, and attendance edit-permission workflows now carry explicit school scope in the backend source.
+- Attendance and permission-request writes include the tenant identifier; class joins and teacher assignment checks are school-constrained.
+- Source review only. Runtime tests, PostgreSQL validation, migration execution, and two-school isolation tests remain outstanding.
+
