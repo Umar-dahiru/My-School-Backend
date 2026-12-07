@@ -1,4 +1,4 @@
-import { query, queryOne } from '../db.js';
+import { query, queryOne, runWithTenantContext, currentTenantId } from '../db.js';
 import { config } from '../config.js';
 import { isEmailConfigured, sendBlock } from './email.js';
 import { buildAnnouncementEmail } from './emailTemplate.js';
@@ -34,7 +34,7 @@ export function logoForEmail(school) {
   if (!logo) return { options: {}, attachments: [] };
 
   if (config.publicUrl) {
-    return { options: { logoUrl: `${config.publicUrl}/api/public/logo` }, attachments: [] };
+    return { options: { logoUrl: `${config.publicUrl}/api/public/logo?schoolCode=${encodeURIComponent(school.school_code)}` }, attachments: [] };
   }
 
   if (config.email.provider === 'brevo') return { options: {}, attachments: [] };
@@ -56,7 +56,9 @@ export function buildEmailMessage(announcement, school, logoOptions = {}) {
 
 async function setNote(column, announcementId, note) {
   // column is one of two fixed names (never user input)
-  await query(`update announcements set ${column} = $2 where id = $1`, [announcementId, note.slice(0, 400)]);
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to update delivery status.');
+  await query(`update announcements set ${column} = $3 where school_id = $1 and id = $2`, [schoolId, announcementId, note.slice(0, 400)]);
 }
 
 
@@ -65,22 +67,27 @@ async function setNote(column, announcementId, note) {
 // ---------------------------------------------------------------
 async function sendPendingEmails(announcementId, options) {
   const announcement = await queryOne(
-    'select title, body, body_format as "bodyFormat" from announcements where id = $1',
-    [announcementId]
+    'select title, body, body_format as "bodyFormat" from announcements where school_id = $1 and id = $2',
+    [currentTenantId(), announcementId]
   );
 
   if (!announcement) return;
 
-  const school = await queryOne('select school_name, logo from settings');
+  const school = await queryOne(
+    `select s.school_name, s.logo, sc.school_code
+       from settings s join schools sc on sc.id = s.school_id
+      where s.school_id = $1`,
+    [currentTenantId()]
+  );
   const logo = logoForEmail(school);
   const message = buildEmailMessage(announcement, school, logo.options);
 
   const { rows: files } = await query(
     `select filename, content_type as "contentType", data as content
        from announcement_attachments
-      where announcement_id = $1
+      where school_id = $1 and announcement_id = $2
       order by created_at`,
-    [announcementId]
+    [currentTenantId(), announcementId]
   );
 
   const attachments = [...logo.attachments, ...files];
@@ -115,7 +122,7 @@ async function sendPendingEmails(announcementId, options) {
 // SMS job
 // ---------------------------------------------------------------
 async function sendPendingSms(announcementId, options) {
-  const announcement = await queryOne('select sms_text from announcements where id = $1', [announcementId]);
+  const announcement = await queryOne('select sms_text from announcements where school_id = $1 and id = $2', [currentTenantId(), announcementId]);
 
   if (!announcement || !announcement.sms_text) return;
 
@@ -164,26 +171,36 @@ export const startSmsJob = (announcementId, options = {}) =>
 // the server looks for them and carries on when sending is possible again.
 // ---------------------------------------------------------------
 export async function resumePending() {
-  if (isEmailConfigured() && (await emailQuotaLeft()) > 0) {
-    const { rows } = await query(
-      `select distinct d.announcement_id as id
-         from announcement_deliveries d
-         join announcements a on a.id = d.announcement_id
-        where d.status = 'pending' and a.email_requested`
-    );
+  // The periodic scheduler has no request tenant context. Enumerate active
+  // tenants from the global schools table, then process each tenant separately.
+  const { rows: schools } = await query("select id from schools where status = 'active'");
 
-    for (const { id } of rows) startEmailJob(id, { statuses: ['pending'] });
-  }
+  for (const school of schools) {
+    await runWithTenantContext(school.id, async () => {
+      if (isEmailConfigured() && (await emailQuotaLeft()) > 0) {
+        const { rows } = await query(
+          `select distinct d.announcement_id as id
+             from announcement_deliveries d
+             join announcements a on a.school_id = d.school_id and a.id = d.announcement_id
+            where d.school_id = $1 and d.status = 'pending' and a.email_requested`,
+          [school.id]
+        );
 
-  if (isSmsConfigured()) {
-    const { rows } = await query(
-      `select distinct s.announcement_id as id
-         from announcement_sms s
-         join announcements a on a.id = s.announcement_id
-        where s.status = 'pending' and a.sms_requested`
-    );
+        for (const { id } of rows) startEmailJob(id, { statuses: ['pending'] });
+      }
 
-    for (const { id } of rows) startSmsJob(id, { statuses: ['pending'] });
+      if (isSmsConfigured()) {
+        const { rows } = await query(
+          `select distinct s.announcement_id as id
+             from announcement_sms s
+             join announcements a on a.school_id = s.school_id and a.id = s.announcement_id
+            where s.school_id = $1 and s.status = 'pending' and a.sms_requested`,
+          [school.id]
+        );
+
+        for (const { id } of rows) startSmsJob(id, { statuses: ['pending'] });
+      }
+    });
   }
 }
 
