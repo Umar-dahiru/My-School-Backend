@@ -715,3 +715,8 @@ Documentation is consolidated but not formally final. The remaining items that c
 - SaaS Admin can approve or reject submitted orders. Approval creates school-specific feature subscriptions with an explicit expiry date; rejection does not activate features.
 - Price/name/key snapshots and order history are retained. The billing schema is staged only; module feature gates, automated expiry/renewal, payment-provider verification, and runtime/database tests remain outstanding.
 
+### Feature entitlement and expiry
+
+- Tenant-aware feature entitlement helpers now check active subscriptions for the current school term. Expired subscriptions are denied and lazily marked expired with an audit event; records are retained.
+- Billing totals and payment approval use cent-level amount matching. Optional modules still need to apply the feature gate when implemented.
+
