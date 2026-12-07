@@ -9,6 +9,8 @@ This directory contains the product, engineering, API, data, and operational ref
 
 ## Engineering references
 
+- [Requirements Traceability Matrix](NEXTECH_SMS_REQUIREMENTS_TRACEABILITY.md) — maps product requirements to documents, implementation evidence, and blockers.
+
 - [API Reference](NEXTECH_SMS_API_REFERENCE.md) — current Express route inventory. Request/response schemas and final authorization matrix are still pending.
 - [Database Dictionary](NEXTECH_SMS_DATABASE_DICTIONARY.md) — legacy SQL schema table and column inventory. Final constraints and ER model require validation against the migrated schema.
 - [Logical ER Diagram](NEXTECH_SMS_ERD.md) — logical relationship diagrams; final database constraints still require validation.
