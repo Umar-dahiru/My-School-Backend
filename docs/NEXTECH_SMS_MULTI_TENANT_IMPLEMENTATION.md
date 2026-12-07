@@ -498,3 +498,12 @@ Changes committed to `main`:
 - Added `test/featureBillingApi.test.js`, which starts an Express HTTP server and exercises school feature-order creation and server-side totals, incorrect and exact payment submissions, SaaS Admin approval and rejection, subscription activation, and approval-expiry validation.
 - The API tests use a deterministic in-memory database adapter and do not connect to PostgreSQL. They exercise the actual Express route handlers and HTTP validation/response paths, but do not prove SQL execution, transaction rollback behavior in PostgreSQL, RLS, or database constraints.
 - The test file has been authored but has not yet been executed in the repository environment. Run `npm test` in a safe local environment with no production database configuration before treating the tests as passing. Database-backed integration tests remain outstanding.
+
+
+## Implementation progress — SMS optional-feature integration
+
+- Added the canonical `sms_messaging` entitlement key to the feature registry, including its dedicated API and SMS announcement channel actions.
+- Protected the complete `/api/sms` router and SMS-specific announcement send, retry, fallback, and status actions with the entitlement. The combined announcement-send endpoint checks the entitlement only when SMS delivery is requested; creating an SMS-enabled announcement also checks the entitlement before saving or queuing it.
+- Ordinary in-app announcements and email-only announcement workflows remain available without an SMS subscription. This avoids making the core announcement feed dependent on SMS billing.
+- Added the SMS route mapping to `test/featureKeys.test.js`. No catalogue rows were seeded. A SaaS Admin must create an active `sms_messaging` catalogue entry before a school can order it.
+- Static source review only; the full test suite and entitlement/database integration tests have not been executed. Existing subscriptions and current deployments have not been changed.
