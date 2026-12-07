@@ -1,6 +1,6 @@
 # Nextech SMS Multi-Tenant Upgrade
 
-Status: architecture baseline; implementation and database migration are not yet complete.
+Status: Phase 1 foundation committed; authentication, complete tenant scoping, and rollout validation remain incomplete.
 Target branch: `main`.
 Product: Nextech SMS.
 
@@ -109,3 +109,19 @@ This branch must not be deployed and no database migration may be run until:
 - the production and test database targets are explicitly confirmed.
 
 A schema-only or login-only change is not a completed multi-tenant upgrade and must not be represented as production-ready.
+
+
+## Implementation progress — 7 December 2026
+
+Committed to `main`:
+- `src/utils/schoolCode.js`: normalizes and validates the `NXT-XXXXXX` school-code format and generates candidate codes. Database uniqueness must be enforced with a unique constraint and collision retry.
+- `test/schoolCode.test.js`: Node's built-in test-runner coverage for normalization, format validation, and generation.
+- `sql/migrations/20261207_nextech_multitenant_foundation.sql`: staged additive foundation for schools, memberships, platform administrators, school-code history, and legacy-school backfill across all 37 school-owned tables. The global `users` table remains the identity source.
+- `package.json`: package metadata renamed to Nextech SMS and `npm test` added using Node's built-in test runner.
+
+Safety and completion status:
+- The new SQL file is deliberately not wired into `npm run migrate`; it has not been executed.
+- The current API still uses the legacy single-school login and query model. Do not deploy this intermediate commit as a multi-tenant release.
+- Existing global uniqueness rules and singleton configuration keys still require tenant-aware conversion.
+- Composite tenant foreign keys, RLS policies, request-scoped database context, school-code login/JWT membership enforcement, all route/service query scoping, background-job isolation, and integration tests remain required.
+- No Neon database was accessed, no migration or seed was run, and no deployment was performed.
