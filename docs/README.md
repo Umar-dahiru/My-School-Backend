@@ -4,6 +4,8 @@ This directory contains the product, engineering, API, data, and operational ref
 
 ## Core project references
 
+- [Open Product Decisions](NEXTECH_SMS_OPEN_PRODUCT_DECISIONS.md) — unresolved product, billing, permission, identity, and future-scope decisions requiring owner review.
+
 - [Master Project Documentation](NEXTECH_SMS_MASTER_PROJECT_DOCUMENTATION.md) — product vision, ownership, architecture, modules, SaaS billing, document designer, AI boundaries, security, rollout gates, and definition of done.
 - [Multi-Tenant Implementation Status](NEXTECH_SMS_MULTI_TENANT_IMPLEMENTATION.md) — implementation progress, commits/features, technical blockers, and validation status.
 
