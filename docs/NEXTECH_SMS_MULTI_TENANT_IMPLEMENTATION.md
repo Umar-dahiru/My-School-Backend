@@ -452,3 +452,5 @@ Changes committed to `main`:
 
 - Feature catalog updates now store both previous and new pricing/configuration values in the platform audit log, in addition to immutable school order-item snapshots.
 
+- Background email/SMS jobs now check the owning school's active status before sending. Pending work for suspended/archived schools is left queued and can be resumed if the school is reactivated.
+
