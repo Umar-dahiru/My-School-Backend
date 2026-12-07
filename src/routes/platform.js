@@ -362,6 +362,9 @@ router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, r
   }).superRefine((value, ctx) => {
     if (value.decision === 'approve' && !value.expiresAt) {
       ctx.addIssue({ code: 'custom', path: ['expiresAt'], message: 'Set the feature access expiry date when approving payment.' });
+    } else if (value.decision === 'approve' && value.expiresAt &&
+      new Date(`${value.expiresAt}T23:59:59.999Z`).getTime() <= Date.now()) {
+      ctx.addIssue({ code: 'custom', path: ['expiresAt'], message: 'The feature access expiry date must be in the future.' });
     }
   }).parse(req.body);
 
