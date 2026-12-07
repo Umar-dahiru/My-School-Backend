@@ -22,14 +22,15 @@ const SUBJECT_COLUMNS = 'id, name, code, description, levels, status';
 
 router.get('/', async (req, res) => {
   const filter = new SqlFilter();
+  filter.add('school_id = ?', req.user.schoolId);
 
   if (req.query.q) filter.add('(name ilike ? or code ilike ?)', `%${req.query.q}%`);
   if (req.query.level) filter.add('? = any(levels)', req.query.level);
   if (req.query.status) filter.add('status = ?', req.query.status);
 
   const { rows } = await query(
-    `select ${SUBJECT_COLUMNS} from subjects where school_id = $1 ${filter.where} order by name`,
-    [req.user.schoolId, ...filter.params]
+    `select ${SUBJECT_COLUMNS} from subjects ${filter.where} order by name`,
+    filter.params
   );
 
   res.json({ data: rows });
