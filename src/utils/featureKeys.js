@@ -1,0 +1,30 @@
+/**
+ * Canonical backend feature keys used by school subscriptions.
+ * Keep these identifiers stable once schools have active subscriptions.
+ */
+export const FEATURE_KEYS = Object.freeze({
+  EXAM_PAPERS: 'exam_papers',
+  ATTENDANCE: 'attendance',
+  SCHOOL_ANALYTICS: 'school_analytics',
+});
+
+export const FEATURE_DEFINITIONS = Object.freeze([
+  Object.freeze({
+    key: FEATURE_KEYS.EXAM_PAPERS,
+    name: 'Examination Papers',
+    description: 'Create, submit, manage, and export examination papers.',
+    routes: Object.freeze(['/api/exam-papers']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.ATTENDANCE,
+    name: 'Attendance Management',
+    description: 'Manage daily attendance and term attendance summaries.',
+    routes: Object.freeze(['/api/attendance', '/api/term-attendance']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.SCHOOL_ANALYTICS,
+    name: 'School Analytics',
+    description: 'Access whole-school summary reports and analytics.',
+    routes: Object.freeze(['/api/school-report']),
+  }),
+]);
