@@ -436,3 +436,5 @@ Changes committed to `main`:
 - Schools can review all order revisions and the event history for each order. Platform review lists also expose revision numbers.
 - This preserves the audit trail for quoted prices and submitted/rejected payments. The migration remains staged and unexecuted.
 
+- Payment evidence links are restricted to HTTPS URLs. Payment submission and approval amounts are compared in integer cents, and approval plus platform audit logging is one transaction.
+
