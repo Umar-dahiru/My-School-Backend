@@ -674,3 +674,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Public branding and logo endpoints now require a school code and return branding only for that active school. There is no implicit legacy-school fallback.
 - Frontend login/logo requests must pass the school code. Backend source change only; frontend integration and migrated-database verification remain outstanding.
 
+## Latest implementation progress — messaging and notifications tenant isolation
+
+- Announcements, staff/parent recipient selection, email/SMS queues, delivery status, attachments, SMS history, and activity logs now use school-specific records.
+- Background delivery resumption runs within an explicit tenant context for each active school; email logo URLs resolve the correct school branding.
+- Static source review only. Provider sends, runtime tests, PostgreSQL validation, migration testing, and multi-tenant background-worker integration remain outstanding.
+
