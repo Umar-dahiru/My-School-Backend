@@ -223,3 +223,5 @@ No database was connected, no SQL or migration was executed, no seed/reset was r
 - The teacher list and assignment/class-teacher views now prefer the tenant-specific display name from `school_teacher_profiles`, while retaining the global identity name as a fallback.
 - `src/utils/filters.js`: corrected SQL filter parameter binding so a condition can safely reuse one value across repeated placeholders or bind multiple values left-to-right. This fixes multi-value filters such as school-and-teacher assignment checks, which previously ignored values after the first.
 - `test/filters.test.js`: added unit cases for repeated placeholders, multiple values, continued parameter numbering, and invalid value counts. The test suite has not yet been executed in this environment.
+
+- Teacher creation now reads the saved school profile only after the membership/profile transaction commits. This avoids a second pooled connection attempting to read rows that are still uncommitted on the writer connection.
