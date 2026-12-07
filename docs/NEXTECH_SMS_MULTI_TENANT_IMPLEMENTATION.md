@@ -497,7 +497,7 @@ Changes committed to `main`:
 - Refactored the school feature and platform routers to expose router factories with injectable database operations. Production exports continue to create the normal routers with the existing PostgreSQL helpers; the injection seam is used by isolated HTTP tests.
 - Added `test/featureBillingApi.test.js`, which starts an Express HTTP server and exercises school feature-order creation and server-side totals, incorrect and exact payment submissions, SaaS Admin approval and rejection, subscription activation, and approval-expiry validation.
 - The API tests use a deterministic in-memory database adapter and do not connect to PostgreSQL. They exercise the actual Express route handlers and HTTP validation/response paths, but do not prove SQL execution, transaction rollback behavior in PostgreSQL, RLS, or database constraints.
-- GitHub Actions run 314 completed successfully: source and test JavaScript syntax checks passed and all 23 Node tests passed, including five HTTP-level billing API tests. The tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction behavior remain unverified.
+- GitHub Actions run 323 completed successfully: source and test JavaScript syntax checks passed and all 25 Node tests passed, including five HTTP-level billing API tests and two background-job tenant-context tests. The tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction behavior remain unverified.
 
 
 ## Implementation progress — SMS optional-feature integration
@@ -506,7 +506,7 @@ Changes committed to `main`:
 - Protected the complete `/api/sms` router and SMS-specific announcement send, retry, fallback, and status actions with the entitlement. The combined announcement-send endpoint checks the entitlement only when SMS delivery is requested; creating an SMS-enabled announcement also checks the entitlement before saving or queuing it.
 - Ordinary in-app announcements and email-only announcement workflows remain available without an SMS subscription. This avoids making the core announcement feed dependent on SMS billing.
 - Added the SMS route mapping to `test/featureKeys.test.js`. No catalogue rows were seeded. A SaaS Admin must create an active `sms_messaging` catalogue entry before a school can order it.
-- Static source review only for the entitlement integration; GitHub Actions run 314 passed the feature registry tests, but no dedicated HTTP entitlement-denial test or database-backed entitlement test has been added. Existing subscriptions and current deployments have not been changed.
+- Static source review only for the entitlement integration; GitHub Actions run 323 passed the feature registry tests, but no dedicated HTTP entitlement-denial test or database-backed entitlement test has been added. Existing subscriptions and current deployments have not been changed.
 
 
 ## Implementation progress — optional email and SMS delivery entitlements
@@ -531,3 +531,10 @@ Changes committed to `main`:
 - The periodic resumer continues to enumerate active schools and schedule pending email/SMS work separately within each school's tenant context.
 - Added `test/channelJobsTenantContext.test.js` for context capture across asynchronous scheduling, school-specific running-job identity, and rejection of scheduling without tenant context.
 - This does not prove every delivery-store/provider callback query is tenant-safe. A complete worker query audit and concurrent two-school integration test remain outstanding.
+
+
+## CI verification — background delivery tenant context
+
+- GitHub Actions run 323 (`79bd144206597fe4179d9445ab6d187acaacc385`) completed successfully: JavaScript syntax checks passed and `npm test` reported 25 passed, 0 failed.
+- The two new tests verify that a scheduled delivery job captures and re-establishes its originating school context across asynchronous execution, that running-job identity is school-specific, and that jobs cannot be scheduled without a tenant context.
+- This is unit-level context verification, not a full concurrent two-school database test. Worker SQL, provider callbacks, RLS, and database integration remain release gates.
