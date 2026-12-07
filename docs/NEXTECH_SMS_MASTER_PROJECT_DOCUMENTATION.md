@@ -578,11 +578,11 @@ Documentation is considered complete when it includes:
 - [x] Environment/data safety rules.
 - [x] Migration and rollout gates.
 - [x] Current implementation snapshot and known blockers.
-- [ ] Complete endpoint/API reference with request/response schemas.
-- [ ] Complete database data dictionary and ER diagram verified against the final schema.
-- [ ] Final role-permission matrix approved by the product owner.
-- [ ] Operations runbook for backup, restore, monitoring, and incident response.
-- [ ] School onboarding and feature-billing user guides.
+- [x] API route inventory extracted from the current Express route registrations; full request/response schemas and a formal OpenAPI contract remain outstanding.
+- [x] Legacy table/column inventory and logical ER diagrams drafted; final data dictionary and ERD must be verified against a migrated schema.
+- [x] Role-permission matrix drafted; product-owner approval remains outstanding.
+- [x] Operations runbook drafted for backup, restore, monitoring, release, and incident response; operational verification remains outstanding.
+- [x] School administrator and SaaS administrator workflow guides drafted; screenshots and release-specific instructions remain outstanding.
 - [ ] Final migration and rollback runbook based on a validated migration.
 
 This is a consolidated master reference, not a claim that every implementation detail or operational manual is finished. The remaining documentation items must be completed from verified source code and approved product decisions.
@@ -597,3 +597,10 @@ This is a consolidated master reference, not a claim that every implementation d
 - Record migration assumptions and unverified constraints explicitly.
 - Do not remove unresolved blockers merely to make the project appear complete.
 - Do not change production data, environment configuration, or hosting without explicit authorization.
+
+
+## Documentation consolidation update — 7 December 2026
+
+The repository documentation set now includes a master product reference, implementation status, API route inventory, legacy database table/column inventory, logical ER diagrams, draft role/permission matrix, operations runbook, and school/SaaS administrator guides. See `docs/README.md` for navigation.
+
+Documentation is consolidated but not formally final. The remaining items that cannot be truthfully certified from static repository inspection are: exact API request/response schemas for every endpoint, final database keys/constraints and verified ERD, product-owner approval of role permissions, and migration/rollback procedures validated against a disposable copy of the exact legacy schema.
