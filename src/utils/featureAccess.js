@@ -38,10 +38,12 @@ export function requireFeature(featureKey) {
     throw new TypeError('Invalid feature key.');
   }
 
-  return async (_req, _res, next) => {
-    if (!(await hasActiveFeature(featureKey))) {
-      return next(httpError(403, 'This feature is not active for your school in the current term.'));
-    }
-    return next();
+  return (_req, _res, next) => {
+    hasActiveFeature(featureKey)
+      .then((active) => {
+        if (!active) return next(httpError(403, 'This feature is not active for your school in the current term.'));
+        return next();
+      })
+      .catch(next);
   };
 }
