@@ -199,3 +199,23 @@ Additional tenant-scoping work committed to `main`:
 - Several route changes are static code edits only. Tests and migration compatibility have not been verified.
 
 No database connection, SQL execution, migration, seed, reset, or deployment was performed.
+
+
+## Implementation progress — school-scoped teacher management
+
+Additional changes committed to `main`:
+- `src/routes/teachers.js`: teacher listing, detail, creation, updates, status changes, and removal now resolve teachers through the authenticated school's `school_memberships` records. Assignment and assessment summaries are filtered by the same school.
+- Teacher creation reuses an existing global identity when the email already exists, then creates only the new school's teacher membership. A new global identity is created only when needed.
+- Removing a teacher removes only that school's membership; it does not delete the global user or memberships in other schools.
+- Password reset from a school administrator route is blocked because credentials belong to the global identity and changing them in one school would affect every school membership.
+- `school_teacher_profiles` is added to the staged migration as a tenant-owned table. It stores school-specific display name, phone, gender, qualification, and employment date. Existing legacy teacher details are copied into the legacy school's profile during migration backfill.
+- The new profile table is included in the migration's tenant-column/RLS processing.
+
+### Remaining teacher-management cautions
+
+- The migration remains staged and has not been executed. The updated teacher routes require `school_teacher_profiles` and the tenant identity tables to exist; they are not compatible with the current legacy schema before migration.
+- Global identity name/email and password are intentionally not editable from one school's teacher profile. The API rejects a changed email on a school profile update; a separate account-level identity workflow is still needed.
+- Some other academic screens still join directly to the global `users.name` field rather than the school-specific display name. Those presentation joins should be audited for consistency.
+- Teacher route integration tests, migration validation against a disposable copy of the exact legacy schema, and full cross-tenant isolation tests remain outstanding.
+
+No database was connected, no SQL or migration was executed, no seed/reset was run, and no deployment was performed.
