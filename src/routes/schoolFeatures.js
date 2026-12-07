@@ -227,7 +227,7 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
   const input = z.object({
     paymentReference: z.string().trim().min(3).max(160),
     amountPaid: z.number().finite().positive(),
-    paymentEvidenceUrl: z.string().trim().url().max(1000).optional(),
+    paymentEvidenceUrl: z.string().trim().url().refine((value) => value.startsWith('https://'), 'Use a secure HTTPS evidence link.').max(1000).optional(),
   }).parse(req.body);
   const schoolId = currentSchoolId();
 
