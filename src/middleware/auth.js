@@ -1,56 +1,91 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { queryOne } from '../db.js';
+import { queryOne, runWithTenantContext } from '../db.js';
 import { httpError } from './errors.js';
 
-
 /**
- * Require a valid "Authorization: Bearer <token>" header.
- * The user is re-checked in the database on every request,
- * so a disabled account is blocked immediately.
+ * Revalidates the user and school membership on every request. The school ID
+ * comes from a signed token, never from a client-controlled request parameter.
  */
 export async function authenticate(req, _res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
 
-  if (!token) {
-    throw httpError(401, 'Sign in required.');
-  }
+  if (!token) throw httpError(401, 'Sign in required.');
 
   let payload;
-
   try {
     payload = jwt.verify(token, config.jwtSecret);
   } catch {
     throw httpError(401, 'Session expired. Sign in again.');
   }
 
-  const user = await queryOne(
-    'select id, role, name, email, status, preferred_language as "preferredLanguage" from users where id = $1',
-    [payload.sub]
-  );
+  if (payload.kind === 'platform_admin') {
+    const platformAdmin = await queryOne(
+      `select u.id, u.name, u.email, u.status,
+              pa.status as "platformStatus"
+         from users u
+         join platform_admins pa on pa.user_id = u.id
+        where u.id = $1`,
+      [payload.sub]
+    );
 
-  if (!user || user.status !== 'active') {
-    throw httpError(401, 'This account is unavailable.');
-  }
-
-  req.user = user;
-  next();
-}
-
-
-/**
- * Only allow the listed roles through.
- */
-export function requireRole(...roles) {
-  return (req, _res, next) => {
-    if (roles.includes(req.user.role)) {
-      return next();
+    if (!platformAdmin || platformAdmin.status !== 'active' || platformAdmin.platformStatus !== 'active') {
+      throw httpError(401, 'This platform account is unavailable.');
     }
 
+    req.user = { ...platformAdmin, role: 'platform_admin', isPlatformAdmin: true };
+    return next();
+  }
+
+  if (!payload.schoolId || !payload.membershipId) {
+    throw httpError(401, 'This session does not contain a valid school membership. Sign in again.');
+  }
+
+  const membership = await queryOne(
+    `select u.id, u.name, u.email, u.status,
+            u.preferred_language as "preferredLanguage",
+            sm.id as "membershipId", sm.school_id as "schoolId",
+            sm.role as "membershipRole", sm.status as "membershipStatus",
+            s.school_code as "schoolCode", s.name as "schoolName",
+            s.status as "schoolStatus"
+       from users u
+       join school_memberships sm on sm.user_id = u.id
+       join schools s on s.id = sm.school_id
+      where u.id = $1 and sm.id = $2 and sm.school_id = $3`,
+    [payload.sub, payload.membershipId, payload.schoolId]
+  );
+
+  if (!membership || membership.status !== 'active' ||
+      membership.membershipStatus !== 'active' || membership.schoolStatus !== 'active') {
+    throw httpError(401, 'Your school account or membership is unavailable.');
+  }
+
+  const user = {
+    id: membership.id,
+    name: membership.name,
+    email: membership.email,
+    role: membership.membershipRole === 'school_admin' ? 'admin' : membership.membershipRole,
+    membershipRole: membership.membershipRole,
+    membershipId: membership.membershipId,
+    schoolId: membership.schoolId,
+    schoolCode: membership.schoolCode,
+    schoolName: membership.schoolName,
+    preferredLanguage: membership.preferredLanguage || 'en',
+    isPlatformAdmin: false,
+  };
+
+  return runWithTenantContext(membership.schoolId, () => {
+    req.user = user;
+    return next();
+  });
+}
+
+export function requireRole(...roles) {
+  return (req, _res, next) => {
+    if (req.user?.isPlatformAdmin || roles.includes(req.user?.role)) return next();
     return next(httpError(403, 'You do not have permission to do this.'));
   };
 }
-
 
 export const adminOnly = requireRole('admin');
