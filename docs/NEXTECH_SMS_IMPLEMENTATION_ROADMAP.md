@@ -159,3 +159,10 @@ Exit criteria:
 8. Phase 7 — migration validation and rollout.
 
 Do not advance to rollout simply because the product features are complete. Tenant isolation and data recovery are release gates.
+
+## Latest billing API test milestone
+
+- Added HTTP-level Express tests for feature ordering, calculated totals, payment submission, SaaS Admin approval/rejection, and subscription activation using an injected in-memory database adapter.
+- The school and platform routers now expose dependency-injected factories for isolated tests; normal application imports retain their default PostgreSQL-backed routers.
+- The tests have not yet been run. Execute the complete repository test suite in a safe local environment, then add disposable-PostgreSQL integration coverage before relying on transaction, constraint, or RLS behavior.
+- Next integration work remains: complete optional-module entitlement mapping and enforcement, while preserving core report-card access and avoiding unapproved changes to existing school entitlements.
