@@ -27,6 +27,7 @@ create table if not exists school_feature_orders (
   school_id uuid not null references schools(id) on delete restrict,
   academic_year text not null,
   term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  revision integer not null default 1 check (revision > 0),
   status text not null default 'draft'
     check (status in ('draft', 'pending_review', 'approved', 'rejected', 'cancelled')),
   currency char(3) not null default 'NGN',
@@ -42,7 +43,7 @@ create table if not exists school_feature_orders (
   review_note text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (school_id, academic_year, term),
+  unique (school_id, academic_year, term, revision),
   unique (id, school_id)
 );
 
