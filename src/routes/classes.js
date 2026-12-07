@@ -28,7 +28,7 @@ const SELECT_CLASS = `
          c.class_teacher_id  as "classTeacherId",
          u.name              as "classTeacherName",
          c.status,
-         (select count(*)::int from students s where s.class_id = c.id) as "studentCount"
+         (select count(*)::int from students s where s.school_id = c.school_id and s.class_id = c.id) as "studentCount"
     from classes c
     left join users u on u.id = c.class_teacher_id
 `;
@@ -41,8 +41,9 @@ router.get('/', async (req, res) => {
     filter.add(
       `c.id in (
          select class_id from teacher_assignments
-          where teacher_id = ? and status = 'active'
+          where school_id = ? and teacher_id = ? and status = 'active'
        )`,
+      req.user.schoolId,
       req.user.id
     );
   }
@@ -62,7 +63,7 @@ router.get('/', async (req, res) => {
 
 
 router.get('/:id', async (req, res) => {
-  const classRow = await queryOne(`${SELECT_CLASS} where c.id = $1`, [req.params.id]);
+  const classRow = await queryOne(`${SELECT_CLASS} where c.school_id = $1 and c.id = $2`, [req.user.schoolId, req.params.id]);
 
   if (!classRow) {
     throw httpError(404, 'Class not found.');
@@ -79,9 +80,9 @@ router.get('/:id', async (req, res) => {
             gender,
             status
        from students
-      where class_id = $1
+      where school_id = $1 and class_id = $2
       order by full_name`,
-    [classRow.id]
+    [req.user.schoolId, classRow.id]
   );
 
   const { rows: teachers } = await query(
@@ -92,18 +93,18 @@ router.get('/:id', async (req, res) => {
        from teacher_assignments ta
        join users u on u.id = ta.teacher_id
        join subjects s on s.id = ta.subject_id
-      where ta.class_id = $1 and ta.status = 'active'
+      where ta.school_id = $1 and ta.class_id = $2 and ta.status = 'active'
       order by s.name`,
-    [classRow.id]
+    [req.user.schoolId, classRow.id]
   );
 
   const { rows: subjects } = await query(
     `select s.id, s.name, s.code, cs.subject_type as type
        from class_subjects cs
        join subjects s on s.id = cs.subject_id
-      where cs.class_id = $1
+      where cs.school_id = $1 and cs.class_id = $2
       order by s.name`,
-    [classRow.id]
+    [req.user.schoolId, classRow.id]
   );
 
   const electivesEnabled = await electivesEnabledForLevel(classRow.level);
@@ -115,15 +116,15 @@ router.post('/', adminOnly, async (req, res) => {
   const input = classSchema.parse(req.body);
 
   const created = await queryOne(
-    `insert into classes (name, level, class_teacher_id, status)
-     values ($1, $2, $3, $4)
+    `insert into classes (school_id, name, level, class_teacher_id, status)
+     values ($1, $2, $3, $4, $5)
      returning id`,
-    [input.name, input.level, input.classTeacherId || null, input.status]
+    [req.user.schoolId, input.name, input.level, input.classTeacherId || null, input.status]
   );
 
   await logActivity(req.user, 'Class created', input.name);
 
-  res.status(201).json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [created.id]));
+  res.status(201).json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [req.user.schoolId, created.id]));
 });
 
 
@@ -153,7 +154,7 @@ router.put('/:id', adminOnly, async (req, res) => {
 
   await logActivity(req.user, 'Class updated', input.name);
 
-  res.json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [updated.id]));
+  res.json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [req.user.schoolId, updated.id]));
 });
 
 
@@ -168,7 +169,7 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
   const ids = subjects.map((subject) => subject.subjectId);
   if (new Set(ids).size !== ids.length) throw httpError(400, 'A subject can only be selected once.');
 
-  const classRow = await queryOne('select name, level from classes where id = $1', [req.params.id]);
+  const classRow = await queryOne('select name, level from classes where school_id = $1 and id = $2', [req.params.id]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const electiveCount = subjects.filter((subject) => subject.type === 'elective').length;
@@ -186,7 +187,7 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
   await transaction(async (client) => {
     await client.query('delete from class_subjects where class_id = $1', [req.params.id]);
     for (const subject of subjects) {
-      await client.query('insert into class_subjects (class_id, subject_id, subject_type) values ($1, $2, $3)', [req.params.id, subject.subjectId, subject.type]);
+      await client.query('insert into class_subjects (school_id, class_id, subject_id, subject_type) values ($1, $2, $3, $4)', [req.params.id, subject.subjectId, subject.type]);
     }
   });
 
