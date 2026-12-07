@@ -231,7 +231,12 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
       (value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)),
       'Payment amount must have no more than two decimal places.'
     ),
-    paymentEvidenceUrl: z.string().trim().url().refine((value) => value.startsWith('https://'), 'Use a secure HTTPS evidence link.').max(1000).optional(),
+    paymentEvidenceUrl: z.preprocess(
+      (value) => value === '' ? undefined : value,
+      z.string().trim().max(1000).url()
+        .refine((value) => value.startsWith('https://'), 'Use a secure HTTPS evidence link.')
+        .optional()
+    ),
   }).parse(req.body);
   const schoolId = currentSchoolId();
 
