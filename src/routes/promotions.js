@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -8,6 +8,12 @@ import { approvedOnly } from '../utils/approval.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 // Only administrators can promote or graduate students.
 router.use(adminOnly);
@@ -120,7 +126,7 @@ async function sessionYear(override) {
     return override;
   }
 
-  const settings = await queryOne('select academic_year from settings');
+  const settings = await queryOne('select academic_year from settings where school_id = $1', [currentSchoolId()]);
 
   return settings.academic_year;
 }
@@ -134,11 +140,11 @@ async function lockActiveMembers(client, classId, studentIds) {
   const { rows } = await client.query(
     `select id
        from students
-      where class_id = $1
+      where school_id = $1 and class_id = $2
         and status = 'Active'
-        and id = any($2)
+        and id = any($3)
         for update`,
-    [classId, studentIds]
+    [currentSchoolId(), classId, studentIds]
   );
 
   if (rows.length !== studentIds.length) {
@@ -154,8 +160,8 @@ async function lockActiveMembers(client, classId, studentIds) {
 // Active students of a class, the level rules, and the suggested next class.
 router.get('/classes/:classId', async (req, res) => {
   const classRow = await queryOne(
-    'select id, name, level from classes where id = $1',
-    [req.params.classId]
+    'select id, name, level from classes where school_id = $1 and id = $2',
+    [currentSchoolId(), req.params.classId]
   );
 
   if (!classRow) {
@@ -168,15 +174,15 @@ router.get('/classes/:classId', async (req, res) => {
             full_name as name,
             gender
        from students
-      where class_id = $1 and status = 'Active'
+      where school_id = $1 and class_id = $2 and status = 'Active'
       order by full_name`,
-    [classRow.id]
+    [currentSchoolId(), classRow.id]
   );
 
   const suggestedName = suggestNextClassName(classRow.name);
 
   const suggestedClass = suggestedName
-    ? await queryOne('select id, name from classes where name = $1', [suggestedName])
+    ? await queryOne('select id, name from classes where school_id = $1 and name = $2', [currentSchoolId(), suggestedName])
     : null;
 
   // ----- Recommendation: average of the session's approved results, plus attendance -----
@@ -185,7 +191,9 @@ router.get('/classes/:classId', async (req, res) => {
             require_approval as "requireApproval",
             promotion_pass_mark as "passMark",
             promotion_min_attendance as "minAttendance"
-       from settings`
+       from settings
+      where school_id = $1`,
+    [currentSchoolId()]
   );
 
   const year = typeof req.query.year === 'string' && /^\d{4}\/\d{4}$/.test(req.query.year)
@@ -199,11 +207,11 @@ router.get('/classes/:classId', async (req, res) => {
             round(avg(a.total)::numeric, 1)::float as average,
             count(*)::int as subjects
        from assessments a
-      where a.student_id = any($1)
-        and a.academic_year = $2
-        and ${approvedOnly('a', '$3')}
+      where a.school_id = $1 and a.student_id = any($2)
+        and a.academic_year = $3
+        and ${approvedOnly('a', '$4')}
       group by a.student_id`,
-    [studentIds, year, rules.requireApproval]
+    [currentSchoolId(), studentIds, year, rules.requireApproval]
   );
 
   const dates = sessionDates(year);
@@ -214,10 +222,10 @@ router.get('/classes/:classId', async (req, res) => {
                 count(*) filter (where status in ('present', 'late'))::int as attended,
                 count(*) filter (where status in ('present', 'late', 'absent'))::int as counted
            from attendance
-          where student_id = any($1)
-            and attendance_date between $2::date and $3::date
+          where school_id = $1 and student_id = any($2)
+            and attendance_date between $3::date and $4::date
           group by student_id`,
-        [studentIds, dates.from, dates.to]
+        [currentSchoolId(), studentIds, dates.from, dates.to]
       ))
     : { rows: [] };
 
@@ -263,8 +271,8 @@ router.post('/promote', async (req, res) => {
   }
 
   const { rows } = await query(
-    'select id, name, level, status from classes where id = any($1)',
-    [[input.fromClassId, input.toClassId]]
+    'select id, name, level, status from classes where school_id = $1 and id = any($2)',
+    [currentSchoolId(), [input.fromClassId, input.toClassId]]
   );
 
   const fromClass = rows.find((row) => row.id === input.fromClassId);
@@ -292,8 +300,8 @@ router.post('/promote', async (req, res) => {
   await transaction(async (client) => {
     await lockActiveMembers(client, fromClass.id, studentIds);
     const { rows: activeMembers } = await client.query(
-      `select id from students where class_id = $1 and status = 'Active' for update`,
-      [fromClass.id]
+      `select id from students where school_id = $1 and class_id = $2 and status = 'Active' for update`,
+      [currentSchoolId(), fromClass.id]
     );
     const selected = new Set(studentIds);
     const repeatIds = activeMembers.map((student) => student.id).filter((id) => !selected.has(id));
@@ -301,22 +309,22 @@ router.post('/promote', async (req, res) => {
     // Remember which class each student was in for this session.
     await client.query(
       `insert into student_class_history
-              (student_id, class_id, academic_year, action, to_class_id, changed_by)
-       select unnest($1::uuid[]), $2::uuid, $3::text, 'Promoted', $4::uuid, $5::uuid`,
-      [studentIds, fromClass.id, year, toClass.id, req.user.id]
+              (school_id, student_id, class_id, academic_year, action, to_class_id, changed_by)
+       select $1::uuid, unnest($2::uuid[]), $3::uuid, $4::text, 'Promoted', $5::uuid, $6::uuid`,
+      [currentSchoolId(), studentIds, fromClass.id, year, toClass.id, req.user.id]
     );
 
     await client.query(
-      'update students set class_id = $1 where id = any($2)',
-      [toClass.id, studentIds]
+      'update students set class_id = $1 where school_id = $2 and id = any($3)',
+      [toClass.id, currentSchoolId(), studentIds]
     );
 
     if (repeatIds.length > 0) {
       await client.query(
         `insert into student_class_history
-                (student_id, class_id, academic_year, action, to_class_id, changed_by)
-         select unnest($1::uuid[]), $2::uuid, $3::text, 'Repeated', null, $4::uuid`,
-        [repeatIds, fromClass.id, year, req.user.id]
+                (school_id, student_id, class_id, academic_year, action, to_class_id, changed_by)
+         select $1::uuid, unnest($2::uuid[]), $3::uuid, $4::text, 'Repeated', null, $5::uuid`,
+        [currentSchoolId(), repeatIds, fromClass.id, year, req.user.id]
       );
     }
 
@@ -339,8 +347,8 @@ router.post('/graduate-level', async (req, res) => {
   const input = graduateSchema.parse(req.body);
 
   const fromClass = await queryOne(
-    'select id, name, level from classes where id = $1',
-    [input.fromClassId]
+    'select id, name, level from classes where school_id = $1 and id = $2',
+    [currentSchoolId(), input.fromClassId]
   );
 
   if (!fromClass) {
@@ -368,8 +376,8 @@ router.post('/graduate-level', async (req, res) => {
     }
 
     const { rows: targets } = await query(
-      'select id, name, level, status from classes where id = any($1)',
-      [targetIds]
+      'select id, name, level, status from classes where school_id = $1 and id = any($2)',
+      [currentSchoolId(), targetIds]
     );
 
     if (targets.length !== targetIds.length) {
@@ -395,8 +403,8 @@ router.post('/graduate-level', async (req, res) => {
   await transaction(async (client) => {
     await lockActiveMembers(client, fromClass.id, studentIds);
     const { rows: activeMembers } = await client.query(
-      `select id from students where class_id = $1 and status = 'Active' for update`,
-      [fromClass.id]
+      `select id from students where school_id = $1 and class_id = $2 and status = 'Active' for update`,
+      [currentSchoolId(), fromClass.id]
     );
     const selected = new Set(studentIds);
     const repeatIds = activeMembers.map((student) => student.id).filter((id) => !selected.has(id));
@@ -404,10 +412,10 @@ router.post('/graduate-level', async (req, res) => {
     // History: one row per selected student with where they went (empty = left school).
     await client.query(
       `insert into student_class_history
-              (student_id, class_id, academic_year, action, to_class_id, changed_by)
-       select s.student_id, $3::uuid, $4::text, 'Graduated', s.to_class_id, $5::uuid
-         from unnest($1::uuid[], $2::uuid[]) as s(student_id, to_class_id)`,
-      [studentIds, destinations, fromClass.id, year, req.user.id]
+              (school_id, student_id, class_id, academic_year, action, to_class_id, changed_by)
+       select $1::uuid, s.student_id, $4::uuid, $5::text, 'Graduated', s.to_class_id, $6::uuid
+         from unnest($2::uuid[], $3::uuid[]) as s(student_id, to_class_id)`,
+      [currentSchoolId(), studentIds, destinations, fromClass.id, year, req.user.id]
     );
 
     // Students continuing in the school join their new class.
@@ -415,25 +423,25 @@ router.post('/graduate-level', async (req, res) => {
       `update students
           set class_id = x.to_class_id
          from unnest($1::uuid[], $2::uuid[]) as x(student_id, to_class_id)
-        where students.id = x.student_id
+        where students.school_id = $3 and students.id = x.student_id
           and x.to_class_id is not null`,
-      [studentIds, destinations]
+      [studentIds, destinations, currentSchoolId()]
     );
 
     // Students leaving the school are marked Graduated.
     if (leavers.length > 0) {
       await client.query(
-        `update students set status = 'Graduated' where id = any($1)`,
-        [leavers]
+        `update students set status = 'Graduated' where school_id = $1 and id = any($2)`,
+        [currentSchoolId(), leavers]
       );
     }
 
     if (repeatIds.length > 0) {
       await client.query(
         `insert into student_class_history
-                (student_id, class_id, academic_year, action, to_class_id, changed_by)
-         select unnest($1::uuid[]), $2::uuid, $3::text, 'Repeated', null, $4::uuid`,
-        [repeatIds, fromClass.id, year, req.user.id]
+                (school_id, student_id, class_id, academic_year, action, to_class_id, changed_by)
+         select $1::uuid, unnest($2::uuid[]), $3::uuid, $4::text, 'Repeated', null, $5::uuid`,
+        [currentSchoolId(), repeatIds, fromClass.id, year, req.user.id]
       );
     }
 
