@@ -3,7 +3,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config.js';
-import { authenticate } from './middleware/auth.js';
+import { authenticate, requireSchoolMembership } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
@@ -54,7 +54,7 @@ if (!config.isProduction) {
 // ---------- Public routes ----------
 // A simple root response keeps generic uptime probes from receiving a 404.
 app.get('/', (_req, res) => {
-  res.json({ ok: true, service: 'SmartSchool API' });
+  res.json({ ok: true, service: 'Nextech SMS API' });
 });
 
 app.get('/api/health', (_req, res) => {
@@ -66,7 +66,7 @@ app.use('/api/public', brandingRoutes);
 
 
 // ---------- Everything below needs a valid login token ----------
-app.use('/api', authenticate);
+app.use('/api', authenticate, requireSchoolMembership);
 
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/students', studentRoutes);
