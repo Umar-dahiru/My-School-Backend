@@ -21,6 +21,19 @@ const classSchema = z.object({
   status: z.enum(['active', 'inactive']).default('active'),
 });
 
+async function validateClassTeacher(teacherId, schoolId) {
+  if (!teacherId) return;
+  const teacher = await queryOne(
+    `select 1
+       from school_memberships
+      where school_id = $1 and user_id = $2
+        and role = 'teacher' and status = 'active'`,
+    [schoolId, teacherId]
+  );
+  if (!teacher) throw httpError(400, 'The selected class teacher is not an active teacher in this school.');
+}
+
+
 const SELECT_CLASS = `
   select c.id,
          c.name,
@@ -115,6 +128,7 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', adminOnly, async (req, res) => {
   const input = classSchema.parse(req.body);
+  await validateClassTeacher(input.classTeacherId, req.user.schoolId);
 
   const created = await queryOne(
     `insert into classes (school_id, name, level, class_teacher_id, status)
@@ -131,6 +145,7 @@ router.post('/', adminOnly, async (req, res) => {
 
 router.put('/:id', adminOnly, async (req, res) => {
   const input = classSchema.parse(req.body);
+  await validateClassTeacher(input.classTeacherId, req.user.schoolId);
 
   const electiveAssignments = await queryOne(
     `select count(*)::int as total from class_subjects
