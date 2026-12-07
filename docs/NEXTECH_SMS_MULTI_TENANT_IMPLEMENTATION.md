@@ -346,3 +346,9 @@ Changes committed to `main`:
 - Static source review searched the report route's core school-owned table reads and found no remaining unscoped candidate query blocks. This is not a runtime SQL validation.
 - Automated tests, PostgreSQL execution, migration validation, seed/reset, database access, and deployment were not performed. Cross-tenant integration tests and the staged migration's composite constraints remain outstanding.
 
+## Implementation progress — tenant-scoped term attendance summaries
+
+- `src/routes/termAttendance.js` now scopes class access, historical student rosters, term-sheet lookup, sheet creation/update, per-student attendance records, submission, and administrator approval/reopening to the authenticated school.
+- Term attendance sheets and per-student records now include `school_id` on writes. The approval update's SQL placeholders were rechecked after adding the tenant parameter.
+- Static source inspection only. No tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
+
