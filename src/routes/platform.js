@@ -5,7 +5,7 @@ import { query, queryOne, transaction, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
-import { amountsMatchToMinorUnit } from '../utils/money.js';
+import { amountsMatchToMinorUnit, toMinorUnits } from '../utils/money.js';
 
 const router = Router();
 
@@ -149,7 +149,14 @@ const featureSchema = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(1000).default(''),
   pricePerTerm: z.number().finite().min(0).max(100000000).refine(
-    (value) => /^\\d+(?:\\.\\d{1,2})?$/.test(String(value)),
+    (value) => {
+      try {
+        toMinorUnits(value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     'Feature prices must have no more than two decimal places.'
   ),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default('NGN'),
