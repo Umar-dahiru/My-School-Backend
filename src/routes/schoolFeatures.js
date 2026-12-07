@@ -91,6 +91,41 @@ router.get('/catalog', async (req, res) => {
   res.json({ period, data: rows });
 });
 
+router.get('/orders', async (_req, res) => {
+  const schoolId = currentSchoolId();
+  const { rows } = await query(
+    `select id, academic_year as "academicYear", term, revision, status, currency,
+            subtotal::float as subtotal, total::float as total,
+            amount_paid::float as "amountPaid", submitted_at as "submittedAt",
+            reviewed_at as "reviewedAt", review_note as "reviewNote",
+            created_at as "createdAt"
+       from school_feature_orders
+      where school_id = $1
+      order by academic_year desc, term, revision desc`,
+    [schoolId]
+  );
+  res.json({ data: rows });
+});
+
+router.get('/orders/:orderId/events', async (req, res) => {
+  const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+  const schoolId = currentSchoolId();
+  const order = await queryOne(
+    'select id from school_feature_orders where school_id = $1 and id = $2',
+    [schoolId, orderId]
+  );
+  if (!order) throw httpError(404, 'Feature order not found.');
+  const { rows } = await query(
+    `select id, event_type as "eventType", actor_user_id as "actorUserId",
+            note, details, created_at as "createdAt"
+       from school_feature_order_events
+      where school_id = $1 and order_id = $2
+      order by created_at`,
+    [schoolId, orderId]
+  );
+  res.json({ data: rows });
+});
+
 router.get('/orders/current', async (req, res) => {
   const period = await currentPeriod(req.query);
   const order = await queryOne(
