@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
-import { requireFeature } from '../utils/featureAccess.js';
+import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { config } from '../config.js';
@@ -26,7 +26,9 @@ import {
   sendSms,
 } from '../services/textflow.js';
 
-const router = Router();
+export function createSmsRouter(dependencies = {}) {
+  const { requireFeature = defaultRequireFeature } = dependencies;
+  const router = Router();
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
@@ -378,4 +380,7 @@ router.post('/test', async (req, res) => {
 });
 
 
-export default router;
+  return router;
+}
+
+export default createSmsRouter();
