@@ -164,7 +164,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 - Added HTTP-level Express tests for feature ordering, calculated totals, payment submission, SaaS Admin approval/rejection, and subscription activation using an injected in-memory database adapter.
 - The school and platform routers now expose dependency-injected factories for isolated tests; normal application imports retain their default PostgreSQL-backed routers.
-- The tests have not yet been run. Execute the complete repository test suite in a safe local environment, then add disposable-PostgreSQL integration coverage before relying on transaction, constraint, or RLS behavior.
+- GitHub Actions run 331 completed successfully with 29 tests passing, including the five billing lifecycle HTTP tests. Add disposable-PostgreSQL integration coverage before relying on transaction, constraint, or RLS behavior.
 - Next integration work remains: complete optional-module entitlement mapping and enforcement, while preserving core report-card access and avoiding unapproved changes to existing school entitlements.
 
 
@@ -172,7 +172,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 - Integrated the new `sms_messaging` entitlement across the dedicated SMS API and SMS announcement delivery/retry paths.
 - Kept in-app announcements and email-only delivery outside the SMS entitlement gate. SMS-enabled announcement creation and the combined send endpoint enforce the subscription only when SMS is selected.
-- Added canonical feature-registry and route-mapping test coverage. Tests remain unexecuted; no database catalogue rows, migrations, or deployments were changed.
+- Added canonical feature-registry and route-mapping test coverage; GitHub Actions run 331 passed. No database catalogue rows, migrations, or deployments were changed.
 - Next: add API-level entitlement tests and continue with the next explicitly separable optional module after its route and product boundaries are audited.
 
 
@@ -194,12 +194,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 ## Latest background-processing safety milestone
 
 - Delivery jobs now capture the originating tenant ID and explicitly re-establish that school context when asynchronous work begins. Running-job keys are school-specific, and the periodic resumer processes each active school separately.
-- Added unit coverage for asynchronous tenant-context capture and isolation of running-job identity. The new tests are awaiting the next CI run.
+- Added unit coverage for asynchronous tenant-context capture and isolation of running-job identity; GitHub Actions run 323 passed.
 - Remaining: audit every delivery store/provider callback and validate concurrent jobs for two schools against a disposable PostgreSQL database.
 
 ## Optional-module access-control test coverage
 
-- Added HTTP tests for the entitlement middleware's allow/deny behavior and error propagation using an injected entitlement lookup.
+- Added HTTP tests for the entitlement middleware's allow/deny behavior and error propagation using an injected entitlement lookup; GitHub Actions run 331 passed.
 - These tests complement the billing lifecycle API tests; actual subscription lookup and route-level entitlement integration still require database-backed verification.
 
 
@@ -207,3 +207,20 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 - GitHub Actions run 331 passed all 29 tests, including four HTTP tests proving inactive-feature denial, active-feature allowance, lookup-error propagation, and invalid-key rejection.
 - Database-backed entitlement lookup, route-by-route subscription enforcement, and cross-tenant integration remain outstanding.
+
+
+## Latest communication entitlement API tests — 7 December 2026
+
+- Refactored the dedicated SMS and announcement routers to expose dependency-injected factories while retaining the existing production router exports.
+- Added HTTP tests proving the dedicated SMS account endpoint denies an inactive entitlement and reaches the handler when active.
+- Added HTTP tests proving announcement creation rejects SMS or email channel selection independently when the corresponding subscription is inactive, and checks both requested channels.
+- GitHub Actions run 338 completed successfully for the five communication entitlement API tests and the complete repository suite.
+- These tests do not verify live subscription SQL, provider delivery, retry execution, or concurrent cross-tenant delivery.
+
+## Initial document designer backend foundation — 7 December 2026
+
+- Added `src/utils/documentTemplate.js`, a strict schema-v1 validator for declarative templates.
+- Supported component types are text, image, table, divider, and spacer. Bindings, table fields, style tokens, visibility operators, IDs, asset references, and payload size are allowlisted/bounded.
+- Unknown properties and arbitrary HTML/CSS/JavaScript or data paths are rejected.
+- Added focused tests for valid templates, invalid bindings, unsupported components, unknown properties, asset allowlists, duplicate IDs, payload size, and visibility rules.
+- This is not a complete document designer: CRUD APIs, PostgreSQL persistence, immutable published versions, tenant-authorized asset loading, preview, and PDF rendering remain unfinished.
