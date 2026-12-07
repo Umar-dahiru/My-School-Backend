@@ -273,3 +273,18 @@ Changes committed to `main`:
 - `src/routes/dashboard.js` still contains global/unscoped aggregates and joins. This is a high-priority tenant-isolation task before multiple schools share the application.
 - `src/routes/results.js` still contains unscoped sheet, draft, settings, review, correction-validation, and status operations. The shared official-score persistence helper is tenant-aware, but this route needs its own complete update.
 - Public branding/logo resolution, SaaS/platform administration, and tenant-aware API authorization still require implementation and review.
+
+
+## Implementation progress — tenant-scoped dashboards and insights
+
+- `src/routes/dashboard.js`: recent assessments, activity feeds, grade distribution, teacher assignment summaries, teacher statistics, administrator counts, student breakdowns, and teacher counts now use the authenticated school's data.
+- Teacher counts now come from active `school_memberships` with the `teacher` role rather than counting global identities.
+- `src/routes/overview.js`: coverage summaries resolve the academic year from the current school's settings.
+- `src/utils/insights.js`: dashboard attention, assessment-sheet status, coverage, and pending attendance approval summaries require tenant context and use school-scoped queries.
+- Static source checks were performed for tenant predicates and key query shapes; no runtime tests or database execution were performed.
+
+### High-priority route audit still open
+
+- `src/routes/results.js`: sheet creation/review, drafts, approval state, correction validation, correction history, and sheet status still need complete tenant scoping. The shared official-score helper itself has already been made tenant-aware.
+- `src/routes/attendance.js`, `src/routes/promotions.js`, and `src/routes/exams.js`: identified unscoped SQL operations remain to be reviewed and corrected.
+- `src/routes/overview.js` and `src/routes/dashboard.js` were source-edited but not integration-tested.
