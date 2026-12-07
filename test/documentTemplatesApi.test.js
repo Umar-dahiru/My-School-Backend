@@ -34,7 +34,7 @@ function createState() {
 function createDatabase(state) {
   const client = {
     async query(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       state.statements.push({ statement, params });
 
       if (statement.startsWith('insert into document_templates')) {
@@ -45,11 +45,14 @@ function createDatabase(state) {
         return { rows: [{ id: TEMPLATE_ID, name: params[1], documentType: params[2], status: 'draft' }], rowCount: 1 };
       }
       if (statement.startsWith('insert into document_template_versions')) {
-        const versionNumber = Number(params[2]);
+        const initialVersion = statement.includes('values ($1, $2, 1, $3, $4::jsonb,');
+        const versionNumber = initialVersion ? 1 : Number(params[2]);
+        const schemaVersion = Number(params[initialVersion ? 2 : 3]);
+        const rawDefinition = params[initialVersion ? 3 : 4];
         const id = versionNumber === 1 ? VERSION_ONE_ID : VERSION_TWO_ID;
         const version = {
           id, templateId: params[1], schoolId: params[0], versionNumber,
-          schemaVersion: Number(params[3]), definition: typeof params[4] === 'string' ? JSON.parse(params[4]) : params[4],
+          schemaVersion, definition: typeof rawDefinition === 'string' ? JSON.parse(rawDefinition) : rawDefinition,
           status: 'draft', publishedAt: null,
         };
         state.versions.push(version);
@@ -96,7 +99,7 @@ function createDatabase(state) {
 
   return {
     async query(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       state.statements.push({ statement, params });
       if (statement.startsWith('update document_templates set updated_by')) {
         return { rows: [], rowCount: 1 };
@@ -117,7 +120,7 @@ function createDatabase(state) {
       throw new Error(`Unexpected document-template query: ${statement}`);
     },
     async queryOne(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       state.statements.push({ statement, params });
       if (statement.startsWith('select definition, status from document_template_versions')) {
         const version = state.versions.find((item) => item.schoolId === params[0] && item.templateId === params[1] && item.id === params[2]);
