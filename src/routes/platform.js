@@ -1,13 +1,108 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
 import { query, queryOne } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
+import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 
 const router = Router();
 
 // Read-only platform registry foundation. School creation, billing and lifecycle
 // mutations are separate milestones with dedicated audit controls.
+const provisionSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  schoolCode: z.string().trim().optional(),
+  academicYear: z.string().trim().min(4).max(20),
+  address: z.string().trim().max(500).default(''),
+  principal: z.string().trim().max(160).default('The Principal'),
+  adminName: z.string().trim().min(2).max(160),
+  adminEmail: z.string().trim().email().transform((value) => value.toLowerCase()),
+  adminPassword: z.string().min(12).max(128),
+});
+
+router.post('/schools', async (req, res) => {
+  const input = provisionSchema.parse(req.body);
+  const schoolCode = input.schoolCode
+    ? normalizeSchoolCode(input.schoolCode)
+    : generateSchoolCode();
+
+  if (!isValidSchoolCode(schoolCode)) {
+    throw httpError(400, 'School code must use the format NXT-XXXXXX.');
+  }
+
+  const passwordHash = await bcrypt.hash(input.adminPassword, 12);
+  const created = await transaction(async (client) => {
+    const school = (await client.query(
+      `insert into schools (name, school_code, status)
+       values ($1, $2, 'active')
+       returning id, name, school_code as "schoolCode", status, created_at as "createdAt"`,
+      [input.name, schoolCode]
+    )).rows[0];
+
+    // Establish the new tenant inside this transaction before touching RLS tables.
+    await client.query("select set_config('app.tenant_id', $1, true)", [school.id]);
+
+    let user = (await client.query(
+      `select id, name, email, status
+         from users
+        where lower(email) = $1
+        limit 1
+        for update`,
+      [input.adminEmail]
+    )).rows[0];
+
+    if (user && user.status !== 'active') {
+      throw httpError(409, 'The administrator email belongs to a disabled global account.');
+    }
+
+    if (user) {
+      const platformAccount = await client.query(
+        'select user_id from platform_admins where user_id = $1 and status = \'active\'',
+        [user.id]
+      );
+      if (platformAccount.rowCount) {
+        throw httpError(409, 'A platform administrator identity cannot be assigned as a school administrator.');
+      }
+      const membership = await client.query(
+        'select id from school_memberships where school_id = $1 and user_id = $2',
+        [school.id, user.id]
+      );
+      if (membership.rowCount) throw httpError(409, 'This administrator already has a membership in the new school.');
+    } else {
+      user = (await client.query(
+        `insert into users (role, name, email, password_hash, status)
+         values ('admin', $1, $2, $3, 'active')
+         returning id, name, email, status`,
+        [input.adminName, input.adminEmail, passwordHash]
+      )).rows[0];
+    }
+
+    const membership = (await client.query(
+      `insert into school_memberships (school_id, user_id, role, status)
+       values ($1, $2, 'school_admin', 'active')
+       returning id`,
+      [school.id, user.id]
+    )).rows[0];
+
+    await client.query(
+      `insert into settings (school_id, school_name, address, academic_year, principal)
+       values ($1, $2, $3, $4, $5)`,
+      [school.id, input.name, input.address, input.academicYear, input.principal]
+    );
+
+    await client.query(
+      `insert into school_code_history (school_id, previous_code, new_code, changed_by, reason)
+       values ($1, null, $2, $3, 'Initial school provisioning')`,
+      [school.id, schoolCode, req.user.id]
+    );
+
+    return { school, administrator: { id: user.id, name: user.name, email: user.email }, membershipId: membership.id };
+  });
+
+  res.status(201).json(created);
+});
+
 router.get('/schools', async (req, res) => {
   const { page, limit, offset } = getPagination(req, 50);
   const input = z.object({
