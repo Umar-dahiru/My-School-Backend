@@ -404,3 +404,11 @@ Changes committed to `main`:
 - The endpoint returns the generated school code and administrator identity metadata, but never returns the supplied password.
 - Static review only. This code has not been executed against PostgreSQL or tested with an existing global identity, duplicate school code, or a newly provisioned tenant. Do not use it for production provisioning until the staged migration and transaction behavior are validated on a disposable database.
 
+## Implementation progress — platform lifecycle and audit trail
+
+- Added platform-admin-only school status changes (`active`, `suspended`, `archived`) and school-code rotation. Code rotation records previous/new codes, actor, timestamp, and reason in `school_code_history`.
+- Added a platform-wide `platform_audit_logs` table to the staged migration and audit writes for school provisioning, status changes, and code rotation.
+- Added a paginated/filterable platform audit-log endpoint.
+- All lifecycle/code mutations and their audit entries execute in one transaction. No school or platform data was changed in a database; the migration remains unexecuted.
+- Static source review only. Unique-code collision behavior, transaction rollback, suspended-school login rejection, and audit retrieval remain to be verified on a disposable migrated database.
+
