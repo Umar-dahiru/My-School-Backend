@@ -242,3 +242,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Five HTTP-level tests cover template creation, draft validation/publication, published-version immutability, creation of the next draft version, feature-entitlement denial, and image-reference rejection before tenant asset storage exists.
 - The document-template SQL migration is staged only. No database connection, migration, seed, or deployment was performed.
 - Next document-designer milestones: tenant-scoped asset registry/upload, safe preview and approved binding resolution, then PDF rendering and generated-document history. Before rollout, validate the staged migration and trigger/RLS behaviour against an authorized disposable PostgreSQL copy.
+
+
+## Feature-order revision concurrency safeguard — 7 December 2026
+
+- School feature-order creation now obtains a transaction-scoped PostgreSQL advisory lock keyed by school ID, academic year, and term before reading the current revision.
+- This closes the empty-row race in which two first-time order requests could both calculate revision 1 before either insert became visible.
+- Added an HTTP API test confirming the lock is requested before the existing-order/revision lookup.
+- GitHub Actions run 363 passed syntax validation and the full test suite: 48 passed, 0 failed.
+- The test verifies lock-key construction and query order, not real concurrent PostgreSQL lock behaviour. Validate that behaviour on a disposable PostgreSQL database before release.
