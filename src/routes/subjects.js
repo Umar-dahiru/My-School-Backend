@@ -28,8 +28,8 @@ router.get('/', async (req, res) => {
   if (req.query.status) filter.add('status = ?', req.query.status);
 
   const { rows } = await query(
-    `select ${SUBJECT_COLUMNS} from subjects ${filter.where} order by name`,
-    filter.params
+    `select ${SUBJECT_COLUMNS} from subjects where school_id = $1 ${filter.where} order by name`,
+    [req.user.schoolId, ...filter.params]
   );
 
   res.json({ data: rows });
@@ -41,13 +41,13 @@ router.get('/:id/classes', async (req, res) => {
   const { rows } = await query(
     `select distinct c.id, c.name, c.level
        from classes c
-      where c.id in (
-              select class_id from class_subjects where subject_id = $1
+      where c.school_id = $1 and c.id in (
+              select class_id from class_subjects where school_id = $1 and subject_id = $2
               union
-              select class_id from teacher_assignments where subject_id = $1
+              select class_id from teacher_assignments where school_id = $1 and subject_id = $2
             )
       order by c.name`,
-    [req.params.id]
+    [req.user.schoolId, req.params.id]
   );
 
   res.json({ data: rows });
@@ -58,10 +58,10 @@ router.post('/', adminOnly, async (req, res) => {
   const subject = subjectSchema.parse(req.body);
 
   const created = await queryOne(
-    `insert into subjects (name, code, description, levels, status)
-     values ($1, $2, $3, $4, $5)
+    `insert into subjects (school_id, name, code, description, levels, status)
+     values ($1, $2, $3, $4, $5, $6)
      returning ${SUBJECT_COLUMNS}`,
-    [subject.name, subject.code, subject.description, subject.levels, subject.status]
+    [req.user.schoolId, subject.name, subject.code, subject.description, subject.levels, subject.status]
   );
 
   await logActivity(req.user, 'Subject created', subject.name);
@@ -76,9 +76,9 @@ router.put('/:id', adminOnly, async (req, res) => {
   const updated = await queryOne(
     `update subjects
         set name = $1, code = $2, description = $3, levels = $4, status = $5
-      where id = $6
+      where school_id = $6 and id = $7
       returning ${SUBJECT_COLUMNS}`,
-    [subject.name, subject.code, subject.description, subject.levels, subject.status, req.params.id]
+    [subject.name, subject.code, subject.description, subject.levels, subject.status, req.user.schoolId, req.params.id]
   );
 
   if (!updated) {
@@ -93,8 +93,8 @@ router.put('/:id', adminOnly, async (req, res) => {
 
 router.delete('/:id', adminOnly, async (req, res) => {
   const scores = await queryOne(
-    'select count(*)::int as total from assessments where subject_id = $1',
-    [req.params.id]
+    'select count(*)::int as total from assessments where school_id = $1 and subject_id = $2',
+    [req.user.schoolId, req.params.id]
   );
 
   if (scores.total > 0) {
@@ -104,7 +104,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
     );
   }
 
-  const removed = await queryOne('delete from subjects where id = $1 returning name', [req.params.id]);
+  const removed = await queryOne('delete from subjects where school_id = $1 and id = $2 returning name', [req.params.id]);
 
   if (!removed) {
     throw httpError(404, 'Subject not found.');
