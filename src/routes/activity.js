@@ -11,6 +11,7 @@ router.get('/', async (req, res) => {
   const { page, limit, offset } = getPagination(req);
   const { q: search, action, userId, from, to } = req.query;
   const filter = new SqlFilter();
+  filter.add('school_id = ?', req.user.schoolId);
 
   if (req.user.role === 'teacher') {
     filter.add('user_id = ?', req.user.id);
