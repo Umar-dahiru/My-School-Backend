@@ -1,0 +1,96 @@
+# Nextech SMS — Tenant Isolation Audit
+
+**Status:** Partial static source review  
+**Branch:** `main`  
+**Audit type:** Repository inspection only; no database connection, migration execution, integration test, or deployment.
+
+This audit records the current known implementation state. "Scoped" means explicit tenant-aware code has been added in the reviewed files; it does not mean cross-tenant isolation has been proven.
+
+## 1. Area-by-area status
+
+| Area | Current source status | Remaining work |
+|---|---|---|
+| School code utility | Implemented | Verify database uniqueness and collision retry in onboarding API |
+| School login | Membership-bound school code + email + password | Test inactive school/membership and multi-school same-email scenarios |
+| Platform login | Separate `platform_admins` lookup/token kind | Build dedicated platform APIs/dashboard and test authorization |
+| Authentication middleware | Revalidates user, membership, school | Add revocation strategy and integration tests |
+| Request tenant context | AsyncLocalStorage + transaction-local `app.tenant_id` | Audit direct pool/client use and concurrent request behavior |
+| School administrator management | Membership-scoped route operations | Route tests and migration compatibility |
+| Teacher management | Membership-scoped with school-specific profile | Migration and integration tests; global identity lifecycle remains separate |
+| Student routes | Explicit school scoping added | Review every import/update/delete placeholder and relationship; integration tests |
+| Class routes | Explicit school scoping and active class-teacher membership validation | Validate all joins, unique constraints, and route tests |
+| Subject routes | Explicit school scoping | Convert/verify school-aware uniqueness for subject code/name |
+| Assignment routes | Explicit school predicates and class/subject tenant-consistent joins | Revalidate teacher membership and composite foreign keys |
+| Settings/admission/grading | Tenant-scoped reads/writes and tenant-aware keys planned | Verify singleton keys, indexes, defaults, and migration compatibility |
+| Report settings/utilities | Configuration queries scoped | Report generation still requires full academic relationship audit |
+| Reports and PDF/ZIP exports | Several settings and development records scoped | Verify every student/class/score join and export path |
+| Assessments/results/exams | Not fully audited | Audit every read/write/submit/review/correction and tenant-consistent relationship |
+| Daily attendance | Not fully audited; visible queries use class/assignment IDs without explicit school predicates in some helpers | Scope all class/student/request queries and add cross-tenant tests |
+| Term attendance | Not fully audited | Verify sheet/record ownership and review operations |
+| Promotions/class history | Not fully audited | Scope source/destination classes, students, and history records |
+| Dashboard/overview/school reports | Not fully audited | Scope all aggregates and exported results |
+| Public branding/logo | Legacy global settings lookup | Resolve school explicitly from a validated code/domain; no global fallback |
+| Announcements/messaging/SMS | Not fully audited | Scope announcements, recipient resolution, delivery logs, attachments, provider stats |
+| Email/SMS background jobs | High-risk gap | Carry tenant ID in job payload; load tenant settings and assets; scope every worker query and retry |
+| Activity/audit logs | Tenant-aware write helper added | Audit list/filter/export routes and ensure log records cannot cross tenants |
+| Demo reset/seed | Legacy destructive behavior remains | Disable outside disposable development; redesign for tenant-safe fixtures |
+| Feature billing | Not yet implemented as a complete module | Build catalogue, price snapshots, request/payment review, activation, expiry, renewal |
+| Document designer/AI comments | Product requirements documented; not yet evidenced as implemented | Build safe template pipeline and teacher-approved AI workflow |
+
+## 2. Confirmed high-risk code paths
+
+### Public branding
+
+`src/routes/branding.js` reads `settings` without a school selector. In a multi-school application, the public login/branding endpoint must resolve a tenant explicitly. A global settings row or fallback to the first school is not acceptable.
+
+### Background email/SMS delivery
+
+`src/services/channelJobs.js` performs work after the originating HTTP request has completed. Its current queries load announcement/settings/attachment data by record ID and read global settings. Request-scoped AsyncLocalStorage context is not automatically a substitute for an explicit tenant identifier persisted in the queued job. Each job must carry `schoolId`, validate that the announcement belongs to that school, and load that school's branding and attachments.
+
+### Attendance helpers
+
+The current attendance route contains lookups by class ID, teacher ID, and attendance request fields that do not visibly include `school_id` in every query. These must be converted to tenant-scoped predicates and validated against same-school assignments before attendance is considered safe.
+
+### Demo reset
+
+`src/routes/admin.js` exposes a demo-reset handler guarded by configuration. The underlying seed/reset script contains destructive operations. It must remain disabled in production and must not be reused for tenant onboarding or normal data maintenance.
+
+## 3. Required query-review checklist
+
+For every SQL statement in a tenant-owned workflow, verify:
+
+- [ ] SELECT includes `school_id = authenticatedSchoolId` or joins through a tenant-owned parent with matching school ID.
+- [ ] JOIN predicates include tenant equality where both sides are school-owned.
+- [ ] INSERT includes the authenticated `school_id`.
+- [ ] UPDATE includes tenant scope in the WHERE clause.
+- [ ] DELETE includes tenant scope in the WHERE clause.
+- [ ] Subqueries and aggregates include tenant scope.
+- [ ] Exports, PDFs, ZIPs, and downloads enforce the same tenant checks.
+- [ ] IDs supplied by the client are validated as belonging to the same school.
+- [ ] Background jobs carry and validate tenant ID.
+- [ ] Any global identity lookup is intentionally global and does not expose school-owned profile data.
+- [ ] Transaction callbacks use the supplied client rather than a new pool connection.
+- [ ] RLS behavior is tested using the actual application DB role.
+
+## 4. Minimum cross-tenant test matrix
+
+Create two schools (A and B) with:
+- Different school admins.
+- One global user who has memberships in both schools.
+- Distinct teachers, classes, subjects, and students.
+- At least one same-email identity scenario across school memberships.
+- Distinct settings, reports, attendance, and announcements.
+
+For every endpoint family, prove:
+1. School A cannot list School B records.
+2. School A cannot fetch a School B record by guessed ID.
+3. School A cannot update/delete a School B record by guessed ID.
+4. School A cannot create a relationship to a School B class/student/subject.
+5. School A cannot download a School B report, attachment, logo, or export.
+6. A user switching from School A to School B receives the correct membership role and tenant context.
+7. A queued email/SMS job for School A cannot read or send School B content.
+8. Concurrent requests cannot leak tenant context through pooled connections.
+
+## 5. Audit limitations
+
+This is a partial static audit, not a complete proof. It does not inspect every SQL statement in every source file and does not validate database constraints. The audit must be updated after each route/service conversion and completed with automated two-tenant tests against a disposable migrated database.
