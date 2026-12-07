@@ -13,16 +13,17 @@ const GRADE_ORDER = ['A', 'B', 'C', 'D', 'E', 'F'];
  * Teachers only count their own scores. Uses the grading scale in
  * utils/grading.js, so changing the scale there changes this chart too.
  */
-async function loadGradeDistribution(teacherId = null) {
-  const params = teacherId ? [teacherId] : [];
+async function loadGradeDistribution(schoolId, teacherId = null) {
+  const params = teacherId ? [schoolId, teacherId] : [schoolId];
 
   const { rows } = await query(
     `select a.total, count(*)::int as count
        from assessments a
        join settings s
-         on s.academic_year = a.academic_year
+         on s.school_id = a.school_id
+        and s.academic_year = a.academic_year
         and s.current_term = a.term
-      ${teacherId ? 'where a.teacher_id = $1' : ''}
+      where a.school_id = $1 ${teacherId ? 'and a.teacher_id = $2' : ''}
       group by a.total`,
     params
   );
@@ -42,6 +43,7 @@ async function loadGradeDistribution(teacherId = null) {
 router.get('/', async (req, res) => {
   const isTeacher = req.user.role === 'teacher';
   const userId = req.user.id;
+  const schoolId = req.user.schoolId;
 
   // Recent score submissions (a teacher only sees their own)
   const { rows: recentAssessments } = await query(
@@ -52,22 +54,22 @@ router.get('/', async (req, res) => {
             a.total,
             a.updated_at  as "updatedAt"
        from assessments a
-       join students s   on s.id = a.student_id
-       join classes c    on c.id = a.class_id
-       join subjects sub on sub.id = a.subject_id
-       ${isTeacher ? 'where a.teacher_id = $1' : ''}
+       join students s   on s.id = a.student_id and s.school_id = a.school_id
+       join classes c    on c.id = a.class_id and c.school_id = a.school_id
+       join subjects sub on sub.id = a.subject_id and sub.school_id = a.school_id
+       where a.school_id = $1 ${isTeacher ? 'and a.teacher_id = $2' : ''}
       order by a.updated_at desc
       limit 6`,
-    isTeacher ? [userId] : []
+    isTeacher ? [schoolId, userId] : [schoolId]
   );
 
   const { rows: recentActivities } = await query(
     `select user_name as "userName", action, details, created_at as "createdAt"
        from activity_logs
-       ${isTeacher ? 'where user_id = $1' : ''}
+       where school_id = $1 ${isTeacher ? 'and user_id = $2' : ''}
       order by created_at desc
       limit 6`,
-    isTeacher ? [userId] : []
+    isTeacher ? [schoolId, userId] : [schoolId]
   );
 
   // ---------- Teacher dashboard ----------
@@ -75,30 +77,30 @@ router.get('/', async (req, res) => {
     const stats = await queryOne(
       `select
          (select count(distinct class_id)   from teacher_assignments
-           where teacher_id = $1 and status = 'active')::int as classes,
+           where school_id = $1 and teacher_id = $2 and status = 'active')::int as classes,
          (select count(distinct subject_id) from teacher_assignments
-           where teacher_id = $1 and status = 'active')::int as subjects,
+           where school_id = $1 and teacher_id = $2 and status = 'active')::int as subjects,
          (select count(*) from students
-           where class_id in (select class_id from teacher_assignments
-                               where teacher_id = $1 and status = 'active'))::int as students,
-         (select count(*) from assessments where teacher_id = $1)::int as assessments`,
-      [userId]
+           where school_id = $1 and class_id in (select class_id from teacher_assignments
+                               where school_id = $1 and teacher_id = $2 and status = 'active'))::int as students,
+         (select count(*) from assessments where school_id = $1 and teacher_id = $2)::int as assessments`,
+      [schoolId, userId]
     );
 
     const { rows: assignments } = await query(
       `select c.name as "className", s.name as "subjectName"
          from teacher_assignments ta
-         join classes c  on c.id = ta.class_id
-         join subjects s on s.id = ta.subject_id
-        where ta.teacher_id = $1 and ta.status = 'active'
+         join classes c  on c.id = ta.class_id and c.school_id = ta.school_id
+         join subjects s on s.id = ta.subject_id and s.school_id = ta.school_id
+        where ta.school_id = $1 and ta.teacher_id = $2 and ta.status = 'active'
         order by c.name, s.name`,
-      [userId]
+      [schoolId, userId]
     );
 
     return res.json({
       stats,
       assignments,
-      gradeDistribution: await loadGradeDistribution(userId),
+      gradeDistribution: await loadGradeDistribution(schoolId, userId),
       recentActivities,
       recentAssessments,
     });
@@ -107,33 +109,38 @@ router.get('/', async (req, res) => {
   // ---------- Admin dashboard ----------
   const stats = await queryOne(
     `select
-       (select count(*) from students)::int                     as students,
-       (select count(*) from users where role = 'teacher')::int as teachers,
-       (select count(*) from classes)::int                      as classes,
-       (select count(*) from subjects)::int                     as subjects,
-       (select count(*) from assessments)::int                  as assessments`
+       (select count(*) from students where school_id = $1)::int as students,
+       (select count(*) from school_memberships where school_id = $1 and role = 'teacher' and status = 'active')::int as teachers,
+       (select count(*) from classes where school_id = $1)::int as classes,
+       (select count(*) from subjects where school_id = $1)::int as subjects,
+       (select count(*) from assessments where school_id = $1)::int as assessments`,
+    [schoolId]
   );
 
   const { rows: studentsByLevel } = await query(
     `select c.level, count(s.id)::int as count
        from classes c
-       left join students s on s.class_id = c.id
+       left join students s on s.class_id = c.id and s.school_id = c.school_id
+      where c.school_id = $1
       group by c.level
-      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`
+      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`,
+    [schoolId]
   );
 
   const { rows: studentsByGender } = await query(
     `select gender, count(*)::int as count
        from students
+      where school_id = $1
       group by gender
-      order by gender`
+      order by gender`,
+    [schoolId]
   );
 
   return res.json({
     stats,
     studentsByLevel,
     studentsByGender,
-    gradeDistribution: await loadGradeDistribution(),
+    gradeDistribution: await loadGradeDistribution(schoolId),
     recentActivities,
     recentAssessments,
     // Things that need an administrator. A problem here must never break the dashboard.
