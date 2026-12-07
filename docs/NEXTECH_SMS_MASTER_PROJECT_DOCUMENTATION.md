@@ -669,3 +669,8 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Sheet and record writes include the tenant identifier; SQL parameter positions were statically reviewed.
 - Runtime and migration tests remain outstanding.
 
+## Latest implementation progress — public branding resolution
+
+- Public branding and logo endpoints now require a school code and return branding only for that active school. There is no implicit legacy-school fallback.
+- Frontend login/logo requests must pass the school code. Backend source change only; frontend integration and migrated-database verification remain outstanding.
+
