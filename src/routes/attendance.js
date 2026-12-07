@@ -1,12 +1,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { adminOnly } from '../middleware/auth.js';
 import { isDateLocked } from '../utils/attendanceLock.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 const STATUSES = ['present', 'absent', 'late', 'excused'];
 const LEVEL_ORDER = `array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`;
@@ -27,11 +33,11 @@ async function canTakeAttendance(user, classId) {
   const row = await queryOne(
     `select 1
        from classes c
-      where c.id = $1
-        and (c.class_teacher_id = $2
+      where c.school_id = $1 and c.id = $2
+        and (c.class_teacher_id = $3
              or c.id in (select class_id from teacher_assignments
-                          where teacher_id = $2 and status = 'active'))`,
-    [classId, user.id]
+                          where school_id = $1 and teacher_id = $3 and status = 'active'))`,
+    [currentSchoolId(), classId, user.id]
   );
 
   return Boolean(row);
@@ -50,7 +56,10 @@ async function lockState(user, classId, date) {
     return { locked: false, permission: false, editDays: null, request: null };
   }
 
-  const settings = await queryOne('select attendance_edit_days as "days" from settings');
+  const settings = await queryOne(
+    'select attendance_edit_days as "days" from settings where school_id = $1',
+    [currentSchoolId()]
+  );
   const editDays = settings?.days ?? 3;
 
   if (!isDateLocked(date, todayInLagos(), editDays)) {
@@ -60,11 +69,11 @@ async function lockState(user, classId, date) {
   const granted = await queryOne(
     `select id, expires_at as "expiresAt"
        from attendance_edit_requests
-      where class_id = $1 and attendance_date = $2 and requested_by = $3
+      where school_id = $1 and class_id = $2 and attendance_date = $3 and requested_by = $4
         and status = 'approved' and expires_at > now()
       order by decided_at desc
       limit 1`,
-    [classId, date, user.id]
+    [currentSchoolId(), classId, date, user.id]
   );
 
   if (granted) {
@@ -74,7 +83,7 @@ async function lockState(user, classId, date) {
   const latest = await queryOne(
     `select id, status, reason, decision_note as "decisionNote", expires_at as "expiresAt"
        from attendance_edit_requests
-      where class_id = $1 and attendance_date = $2 and requested_by = $3
+      where school_id = $1 and class_id = $2 and attendance_date = $3 and requested_by = $4
       order by created_at desc
       limit 1`,
     [classId, date, user.id]
@@ -125,13 +134,13 @@ router.get('/classes', async (req, res) => {
   const { rows } = await query(
     `select c.id, c.name, c.level
        from classes c
-      where c.status = 'active'
-        and ($1::boolean
-             or c.class_teacher_id = $2
+      where c.school_id = $1 and c.status = 'active'
+        and ($2::boolean
+             or c.class_teacher_id = $3
              or c.id in (select class_id from teacher_assignments
-                          where teacher_id = $2 and status = 'active'))
+                          where school_id = $1 and teacher_id = $3 and status = 'active'))
       order by ${LEVEL_ORDER}, c.name`,
-    [isAdmin, req.user.id]
+    [currentSchoolId(), isAdmin, req.user.id]
   );
 
   res.json({ data: rows });
@@ -153,12 +162,12 @@ router.get('/sheet', async (req, res) => {
             a.status
        from students s
        left join attendance a
-              on a.student_id = s.id
+              on a.school_id = $3 and a.student_id = s.id
              and a.class_id = $1
              and a.attendance_date = $2
-      where s.class_id = $1 and s.status = 'Active'
+      where s.school_id = $3 and s.class_id = $1 and s.status = 'Active'
       order by s.full_name`,
-    [classId, date]
+    [classId, date, currentSchoolId()]
   );
 
   res.json({ data: rows, ...(await lockState(req.user, classId, date)) });
@@ -190,15 +199,15 @@ router.put('/bulk', async (req, res) => {
   const inClass = await queryOne(
     `select count(*)::int as total
        from students
-      where class_id = $1 and status = 'Active' and id = any($2)`,
-    [input.classId, studentIds]
+      where school_id = $1 and class_id = $2 and status = 'Active' and id = any($3)`,
+    [currentSchoolId(), input.classId, studentIds]
   );
 
   if (inClass.total !== studentIds.length) {
     throw httpError(400, 'Some students are not active members of this class.');
   }
 
-  const classRow = await queryOne('select name from classes where id = $1', [input.classId]);
+  const classRow = await queryOne('select name from classes where school_id = $1 and id = $2', [currentSchoolId(), input.classId]);
 
   if (!classRow) {
     throw httpError(404, 'Class not found.');
@@ -206,15 +215,15 @@ router.put('/bulk', async (req, res) => {
 
   await transaction(async (client) => {
     await client.query(
-      `insert into attendance (student_id, class_id, attendance_date, status, marked_by)
-       select s.student_id, $2::uuid, $3::date, s.status, $4::uuid
-         from unnest($1::uuid[], $5::text[]) as s(student_id, status)
+      `insert into attendance (school_id, student_id, class_id, attendance_date, status, marked_by)
+       select $1::uuid, s.student_id, $3::uuid, $4::date, s.status, $5::uuid
+         from unnest($2::uuid[], $6::text[]) as s(student_id, status)
        on conflict (student_id, attendance_date)
        do update set status = excluded.status,
                      class_id = excluded.class_id,
                      marked_by = excluded.marked_by,
                      updated_at = now()`,
-      [studentIds, input.classId, input.date, req.user.id, input.records.map((record) => record.status)]
+      [currentSchoolId(), studentIds, input.classId, input.date, req.user.id, input.records.map((record) => record.status)]
     );
 
     const count = (status) => input.records.filter((record) => record.status === status).length;
@@ -258,20 +267,20 @@ router.get('/summary', async (req, res) => {
             count(*) filter (where a.status = 'excused')::int as excused
        from students s
        left join attendance a
-              on a.student_id = s.id
+              on a.school_id = $4 and a.student_id = s.id
              and a.class_id = $1
              and a.attendance_date between $2 and $3
-      where s.class_id = $1 and s.status = 'Active'
+      where s.school_id = $4 and s.class_id = $1 and s.status = 'Active'
       group by s.id
       order by s.full_name`,
-    [classId, from, to]
+    [classId, from, to, currentSchoolId()]
   );
 
   const days = await queryOne(
     `select count(distinct attendance_date)::int as total
        from attendance
-      where class_id = $1 and attendance_date between $2 and $3`,
-    [classId, from, to]
+      where school_id = $1 and class_id = $2 and attendance_date between $3 and $4`,
+    [currentSchoolId(), classId, from, to]
   );
 
   const data = rows.map((row) => {
