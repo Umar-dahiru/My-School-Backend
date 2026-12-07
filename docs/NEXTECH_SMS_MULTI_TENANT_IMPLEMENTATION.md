@@ -283,11 +283,11 @@ Changes committed to `main`:
 - `src/utils/insights.js`: dashboard attention, assessment-sheet status, coverage, and pending attendance approval summaries require tenant context and use school-scoped queries.
 - Static source checks were performed for tenant predicates and key query shapes; no runtime tests or database execution were performed.
 
-### High-priority route audit still open
+### High-priority route audit status
 
-- `src/routes/results.js`: sheet creation/review, drafts, approval state, correction validation, correction history, and sheet status still need complete tenant scoping. The shared official-score helper itself has already been made tenant-aware.
-- `src/routes/attendance.js`, `src/routes/promotions.js`, and `src/routes/exams.js`: identified unscoped SQL operations remain to be reviewed and corrected.
-- `src/routes/overview.js` and `src/routes/dashboard.js` were source-edited but not integration-tested.
+- Results, attendance, term attendance, promotion/graduation, examinations, report cards/broadsheets, whole-school reporting, announcements, messaging, SMS, activity history, and teacher/school-admin routes have received source-level tenant-scoping work.
+- Dashboard and overview queries were also tenant-scoped in earlier milestones.
+- These route audits are not runtime-certified. Automated tests, PostgreSQL migration validation, and cross-tenant integration tests remain outstanding.
 
 ## Implementation progress — tenant-scoped results workflow
 
