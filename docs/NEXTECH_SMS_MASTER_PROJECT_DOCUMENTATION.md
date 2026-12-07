@@ -729,6 +729,8 @@ The following optional module routes now enforce subscriptions server-side with 
 | `exam_papers` | Exam paper authoring, submission, reopening, and PDF/ZIP export | `/api/exam-papers` |
 | `attendance` | Daily attendance and term attendance | `/api/attendance`, `/api/term-attendance` |
 | `school_analytics` | Whole-school summary/reporting | `/api/school-report` |
+| `sms_messaging` | SMS account, sending, retries, and SMS announcement delivery | `/api/sms` and SMS-specific announcement actions |
+| `email_messaging` | Email test, send, retry, and email-enabled announcement delivery | Email-specific announcement actions |
 
 These keys are canonical integration identifiers defined in `src/utils/featureKeys.js`; protected routers import the constants rather than duplicating string literals. `test/featureKeys.test.js` covers registry uniqueness, key format, route mapping, and immutability; it passed in the latest GitHub Actions CI run. A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` and ordinary in-app announcements remain ungated.
 
