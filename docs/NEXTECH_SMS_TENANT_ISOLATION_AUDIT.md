@@ -30,7 +30,7 @@ This audit records the current known implementation state. "Scoped" means explic
 | Promotions/class history | Not fully audited | Scope source/destination classes, students, and history records |
 | Dashboard/overview/school reports | Not fully audited | Scope all aggregates and exported results |
 | Public branding/logo | Legacy global settings lookup | Resolve school explicitly from a validated code/domain; no global fallback |
-| Announcements/messaging/SMS | Not fully audited | Scope announcements, recipient resolution, delivery logs, attachments, provider stats |
+| Announcements/messaging/SMS | Static review of `queues.js`, `recipients.js`, `deliveryStores.js`, and `channelJobs.js` confirms school context and explicit `school_id` predicates in reviewed delivery queries; separate email/SMS subscription gates added | Complete route/attachment/provider-callback audit and run concurrent two-school delivery integration tests |
 | Email/SMS background jobs | Scheduler now captures the originating school ID and re-establishes tenant context inside the asynchronous callback; the periodic resumer enumerates active schools and processes each school in its own context | Audit all worker/store/provider callback queries and prove concurrent two-school isolation with integration tests |
 | Activity/audit logs | Tenant-aware write helper added | Audit list/filter/export routes and ensure log records cannot cross tenants |
 | Demo reset/seed | Legacy destructive behavior remains | Disable outside disposable development; redesign for tenant-safe fixtures |
@@ -98,3 +98,9 @@ For every endpoint family, prove:
 ## 5. Audit limitations
 
 This is a partial static audit, not a complete proof. It does not inspect every SQL statement in every source file and does not validate database constraints. The audit must be updated after each route/service conversion and completed with automated two-tenant tests against a disposable migrated database.
+
+## Messaging service static review — 7 December 2026
+
+- Reviewed the announcement queue, recipient lookup, delivery-store, and background-job service SQL. Tenant-owned delivery reads/writes use the current school context and explicit school predicates; the global active-school enumeration in the resumer is intentionally platform-wide and each school is then processed in its own tenant context.
+- Email and SMS delivery actions now have separate optional entitlements. In-app announcement reads remain core.
+- Static source review does not establish database-level isolation. Composite constraints, attachment download paths, provider callbacks, and concurrent two-school delivery tests remain open.
