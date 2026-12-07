@@ -212,7 +212,8 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
     if (!['draft', 'rejected'].includes(order.status)) {
       throw httpError(409, 'This order is not awaiting payment submission.');
     }
-    if (Math.abs(Number(order.total) - input.amountPaid) > 0.01) {
+    const amountPaidCents = Math.round(input.amountPaid * 100);
+    if (Math.round(Number(order.total) * 100) !== amountPaidCents) {
       throw httpError(400, 'The submitted payment amount must match the order total.');
     }
 
@@ -222,14 +223,14 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
               payment_evidence_url = $3, submitted_at = now(),
               reviewed_by = null, reviewed_at = null, review_note = '', updated_at = now()
         where school_id = $4 and id = $5`,
-      [input.amountPaid, input.paymentReference, input.paymentEvidenceUrl || '', schoolId, orderId]
+      [amountPaidCents / 100, input.paymentReference, input.paymentEvidenceUrl || '', schoolId, orderId]
     );
     await client.query(
       `insert into school_feature_order_events
          (school_id, order_id, event_type, actor_user_id, note, details)
        values ($1, $2, 'payment_submitted', $3, '', $4::jsonb)`,
       [schoolId, orderId, req.user.id, JSON.stringify({
-        amountPaid: input.amountPaid,
+        amountPaid: amountPaidCents / 100,
         currency: order.currency,
         paymentReference: input.paymentReference,
         paymentEvidenceUrl: input.paymentEvidenceUrl || '',
