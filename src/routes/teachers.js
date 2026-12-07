@@ -176,10 +176,10 @@ router.post('/', async (req, res) => {
     );
 
     await logActivity(req.user, 'Teacher added to school', `${teacher.name} (${teacher.email})`, client);
-    return getTeacher(req.user.schoolId, user.id);
+    return user.id;
   });
 
-  res.status(201).json(saved);
+  res.status(201).json(await getTeacher(req.user.schoolId, saved));
 });
 
 router.put('/:id', async (req, res) => {
