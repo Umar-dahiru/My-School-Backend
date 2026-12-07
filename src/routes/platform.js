@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, transaction } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 
 const router = Router();
 
-// Read-only platform registry foundation. School creation, billing and lifecycle
-// mutations are separate milestones with dedicated audit controls.
+// Platform school registry and provisioning. Billing and lifecycle mutations
+// remain separate milestones with dedicated audit controls.
 const provisionSchema = z.object({
   name: z.string().trim().min(2).max(160),
   schoolCode: z.string().trim().optional(),
