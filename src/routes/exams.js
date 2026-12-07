@@ -104,8 +104,8 @@ const SELECT_PAPER = `
          p.teacher_name    as "teacherName",
          p.submitted_at    as "submittedAt",
          p.updated_at      as "updatedAt",
-         (select count(*)::int from exam_questions q where q.paper_id = p.id) as "questionCount",
-         (select coalesce(sum(q.marks), 0)::int from exam_questions q where q.paper_id = p.id) as "totalMarks"
+         (select count(*)::int from exam_questions q where q.school_id = p.school_id and q.paper_id = p.id) as "questionCount",
+         (select coalesce(sum(q.marks), 0)::int from exam_questions q where q.school_id = p.school_id and q.paper_id = p.id) as "totalMarks"
     from exam_papers p
     join classes c   on c.id = p.class_id and c.school_id = p.school_id
     join subjects sub on sub.id = p.subject_id and sub.school_id = p.school_id
