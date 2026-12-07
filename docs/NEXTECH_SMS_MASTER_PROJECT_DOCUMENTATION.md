@@ -784,7 +784,7 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - School feature and platform routers now expose injectable router factories while retaining their normal production exports. This supports isolated HTTP-level testing without changing production database wiring.
 - Added `test/featureBillingApi.test.js` for draft order creation and server-calculated totals, payment amount mismatch/exact match, pending-review transition, SaaS Admin approval/rejection, subscription activation, and expiry-date validation.
 - These tests use an in-memory database adapter and actual Express requests. They are not PostgreSQL integration tests and do not validate SQL semantics, database constraints, transaction rollback, or RLS.
-- GitHub Actions run 323 completed successfully: JavaScript syntax validation passed and all 25 repository Node tests passed, including the five HTTP-level billing API tests and two background-job tenant-context tests. The API tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction tests remain outstanding.
+- GitHub Actions run 331 completed successfully: JavaScript syntax validation passed and all 29 repository Node tests passed, including five billing lifecycle HTTP tests, four entitlement middleware HTTP tests, and two background-job tenant-context tests. The API tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction tests remain outstanding.
 
 
 ## Latest communications feature integration
