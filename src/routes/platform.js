@@ -321,7 +321,7 @@ router.get('/schools/:schoolId/feature-orders', async (req, res) => {
 
   const result = await runWithTenantContext(schoolId, async () => {
     const { rows } = await query(
-      `select id, academic_year as "academicYear", term, status, currency,
+      `select id, academic_year as "academicYear", term, revision, status, currency,
               subtotal::float as subtotal, total::float as total,
               amount_paid::float as "amountPaid", payment_reference as "paymentReference",
               payment_evidence_url as "paymentEvidenceUrl", submitted_at as "submittedAt",
