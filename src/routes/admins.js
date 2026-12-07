@@ -47,13 +47,17 @@ router.post('/', async (req, res) => {
 
   const created = await transaction(async (client) => {
     let user = (await client.query(
-      `select id, name, email, phone
+      `select id, name, email, phone, status
          from users
         where lower(email) = lower($1)
         limit 1
         for update`,
       [admin.email]
     )).rows[0];
+
+    if (user && user.status !== 'active') {
+      throw httpError(409, 'This existing user account is disabled. Reactivate the global account before adding a school membership.');
+    }
 
     if (!user) {
       user = (await client.query(
