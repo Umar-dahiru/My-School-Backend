@@ -104,7 +104,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
     );
   }
 
-  const removed = await queryOne('delete from subjects where school_id = $1 and id = $2 returning name', [req.params.id]);
+  const removed = await queryOne('delete from subjects where school_id = $1 and id = $2 returning name', [req.user.schoolId, req.params.id]);
 
   if (!removed) {
     throw httpError(404, 'Subject not found.');
