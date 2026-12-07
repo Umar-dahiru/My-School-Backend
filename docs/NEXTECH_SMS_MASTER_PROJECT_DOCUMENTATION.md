@@ -626,3 +626,11 @@ Documentation is consolidated but not formally final. The remaining items that c
 
 - Assessment browse, score-sheet reads, bulk score validation, official score writes, and result-correction history now carry explicit school scope in the backend source.
 - This work is source-reviewed only; no tests or database migration have been executed. Results review/correction routes and assessment sheet lifecycle workflows remain open tenant-audit items.
+
+## Latest implementation progress — results workflow tenant scoping
+
+- The results API now explicitly scopes score-sheet lookup, grading configuration, roster validation, settings, teacher assignments, correction validation/history, assessment-draft writes/deletes, and sheet submission/review state changes to the authenticated school.
+- Tenant IDs are included in assessment-sheet and assessment-draft creation. SQL parameter positions were statically reviewed after adding the tenant parameter.
+- This remains a source-reviewed milestone only. Automated tests, PostgreSQL validation, migration execution, and two-school integration tests have not been performed.
+- Results exports/background processing and the remaining attendance, promotion, and examination route audits are still outstanding. The staged migration and tenant-aware uniqueness/foreign-key strategy remain unverified.
+
