@@ -148,7 +148,10 @@ const featureSchema = z.object({
   featureKey: z.string().trim().regex(/^[a-z][a-z0-9_]{1,79}$/),
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(1000).default(''),
-  pricePerTerm: z.number().finite().min(0).max(100000000),
+  pricePerTerm: z.number().finite().min(0).max(100000000).refine(
+    (value) => /^\\d+(?:\\.\\d{1,2})?$/.test(String(value)),
+    'Feature prices must have no more than two decimal places.'
+  ),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default('NGN'),
   isActive: z.boolean().default(true),
 });
