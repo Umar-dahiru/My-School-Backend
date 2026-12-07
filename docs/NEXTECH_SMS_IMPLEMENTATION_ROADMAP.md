@@ -186,7 +186,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 ## CI result — billing API test milestone
 
-- GitHub Actions run 314 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 23 passed, 0 failed.
+- GitHub Actions run 323 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 25 passed, 0 failed.
 - The five new HTTP-level tests cover order creation and totals, payment amount validation/submission, approval and activation, rejection without activation, and required future expiry dates.
 - Tests use an in-memory database adapter; disposable PostgreSQL integration, migration, RLS, and cross-tenant validation remain separate release gates.
 
