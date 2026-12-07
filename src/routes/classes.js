@@ -39,11 +39,12 @@ const SELECT_CLASS = `
          c.name,
          c.level,
          c.class_teacher_id  as "classTeacherId",
-         u.name              as "classTeacherName",
+         coalesce(stp.display_name, u.name) as "classTeacherName",
          c.status,
          (select count(*)::int from students s where s.school_id = c.school_id and s.class_id = c.id) as "studentCount"
     from classes c
     left join users u on u.id = c.class_teacher_id
+    left join school_teacher_profiles stp on stp.school_id = c.school_id and stp.user_id = c.class_teacher_id
 `;
 
 
