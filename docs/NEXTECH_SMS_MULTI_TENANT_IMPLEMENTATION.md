@@ -125,3 +125,22 @@ Safety and completion status:
 - Existing global uniqueness rules and singleton configuration keys still require tenant-aware conversion.
 - Composite tenant foreign keys, RLS policies, request-scoped database context, school-code login/JWT membership enforcement, all route/service query scoping, background-job isolation, and integration tests remain required.
 - No Neon database was accessed, no migration or seed was run, and no deployment was performed.
+
+
+## Implementation progress — authentication and request context
+
+Additional code committed to `main`:
+- `src/db.js`: adds asynchronous request tenant context and transaction-local PostgreSQL `app.tenant_id` configuration. Context is never stored on a pooled connection after commit/release.
+- `src/routes/auth.js`: school login now requires `schoolCode`, `email`, and `password`; school membership and school status are checked before issuing a JWT. The signed token carries school and membership IDs. A separate `/platform-login` endpoint authenticates accounts registered in `platform_admins`.
+- `src/middleware/auth.js`: revalidates the user, membership, and school status on each request. Platform administrators are not treated as school administrators.
+- `src/app.js`: blocks platform-only identities from the existing school API route tree.
+- `src/utils/activity.js`: writes activity records with an explicit school ID.
+
+### Integration gate
+
+This branch is an intermediate migration state and must not be deployed or used against an existing database yet:
+- The new school-code login requires the staged migration to have created `schools`, `school_memberships`, and `platform_admins`.
+- The staged migration has not been executed.
+- Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. The database policies and composite foreign keys are not yet complete, so this is not yet a tenant-isolation guarantee.
+- Platform administration APIs, school onboarding/code rotation, school-scoped uniqueness and foreign-key constraints, and end-to-end tests remain outstanding.
+- No database was connected, no SQL was executed, and no deployment was performed.
