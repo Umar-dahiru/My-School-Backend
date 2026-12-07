@@ -323,3 +323,11 @@ Changes committed to `main`:
 - Source review checked the new parameter order for school-scoped class/student queries, history inserts, and promotion/graduation updates.
 - No tests, PostgreSQL validation, migration, seed, reset, database connection, or deployment was run. Migration constraints and full multi-tenant integration remain unverified.
 
+## Implementation progress — tenant-scoped examination papers
+
+- `src/routes/exams.js` now scopes paper listing, detail loading, creation, editing, submission, reopening, deletion, ZIP export, and PDF export to the authenticated school.
+- Exam-paper joins require class and subject tenant equality. Question loading, replacement/deletion, bulk insertion, and paper question-count/mark aggregates are constrained to the paper's school.
+- Exam paper and question creation now write `school_id`; school branding/settings used in exports are loaded from the same tenant.
+- Static source review checked the school-first list filters and the placeholder ordering for paper creation, question bulk insertion, and paper updates.
+- No automated tests, PostgreSQL execution, migration, seed, reset, database connection, or deployment was performed. Migration and cross-tenant foreign-key/uniqueness validation remain outstanding.
+
