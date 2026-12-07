@@ -243,3 +243,20 @@ Documentation is substantially consolidated but not yet complete: exact API sche
 
 
 Security configuration review: `src/config.js` currently permits a 16-character JWT secret and defaults omitted teacher passwords to the predictable value `teacher123`. The environment configuration reference records these as production blockers. Production teacher onboarding must use secure invitations or random credentials and a forced password setup flow; the default must not be used.
+
+
+## Implementation progress — tenant-scoped assessment score workflows
+
+Changes committed to `main`:
+- `src/routes/assessments.js`: assessment browsing now starts with the authenticated `school_id`; student, class, subject, and assessment-sheet joins require matching tenant identifiers. Teacher assignment checks include the same school.
+- Score-sheet retrieval scopes the assessment sheet, class, roster, saved scores, drafts, and class-subject eligibility to the current school.
+- Bulk score validation now verifies that every submitted student, class, and subject belongs to the authenticated school. Assessment-sheet creation writes `school_id`.
+- `src/utils/resultsStore.js`: official score persistence now requires `user.schoolId`; reads existing scores and related student/class/subject records with explicit tenant predicates; writes `school_id` to assessment rows and result-correction history.
+- Static source checks confirmed the intended tenant predicates and checked the edited SQL parameter positions. These are source inspections, not execution tests.
+
+### Remaining assessment risks
+
+- The `results.js` route still requires a separate end-to-end tenant audit. The shared official-score helper is now scoped, but other direct reads/writes in that route may still be unscoped.
+- Assessment-sheet and assessment-draft lifecycle routes, review/approval actions, exports, and background jobs require independent review for tenant predicates and tenant-aware conflict keys.
+- The staged migration's table/key definitions and all SQL changes remain unexecuted and unvalidated against PostgreSQL. The old assessment uniqueness constraint has not yet been proven compatible with the final tenant-aware key strategy.
+- No automated tests were executed. No database, migration, seed, reset, or deployment was used.
