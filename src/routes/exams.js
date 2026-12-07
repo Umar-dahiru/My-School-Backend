@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -11,6 +11,12 @@ import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 
 // ---------------------------------------------------------------
@@ -101,12 +107,12 @@ const SELECT_PAPER = `
          (select count(*)::int from exam_questions q where q.paper_id = p.id) as "questionCount",
          (select coalesce(sum(q.marks), 0)::int from exam_questions q where q.paper_id = p.id) as "totalMarks"
     from exam_papers p
-    join classes c   on c.id = p.class_id
-    join subjects sub on sub.id = p.subject_id
+    join classes c   on c.id = p.class_id and c.school_id = p.school_id
+    join subjects sub on sub.id = p.subject_id and sub.school_id = p.school_id
 `;
 
 async function loadPaper(id) {
-  const paper = await queryOne(`${SELECT_PAPER} where p.id = $1`, [id]);
+  const paper = await queryOne(`${SELECT_PAPER} where p.school_id = $1 and p.id = $2`, [currentSchoolId(), id]);
 
   if (!paper) {
     throw httpError(404, 'Exam paper not found.');
@@ -121,16 +127,16 @@ async function loadQuestions(paperId) {
             option_a as "optionA", option_b as "optionB",
             option_c as "optionC", option_d as "optionD", answer
        from exam_questions
-      where paper_id = $1
+      where school_id = $1 and paper_id = $2
       order by position`,
-    [paperId]
+    [currentSchoolId(), paperId]
   );
 
   return rows;
 }
 
 async function replaceQuestions(client, paperId, questions) {
-  await client.query('delete from exam_questions where paper_id = $1', [paperId]);
+  await client.query('delete from exam_questions where school_id = $1 and paper_id = $2', [currentSchoolId(), paperId]);
 
   if (questions.length === 0) {
     return;
@@ -140,12 +146,13 @@ async function replaceQuestions(client, paperId, questions) {
 
   await client.query(
     `insert into exam_questions
-            (paper_id, position, section, body, marks, option_a, option_b, option_c, option_d, answer)
-     select $1::uuid, q.position, q.section, q.body, q.marks, q.a, q.b, q.c, q.d, q.answer
-       from unnest($2::int[], $3::text[], $4::text[], $5::int[],
-                   $6::text[], $7::text[], $8::text[], $9::text[], $10::text[])
+            (school_id, paper_id, position, section, body, marks, option_a, option_b, option_c, option_d, answer)
+     select $1::uuid, $2::uuid, q.position, q.section, q.body, q.marks, q.a, q.b, q.c, q.d, q.answer
+       from unnest($3::int[], $4::text[], $5::text[], $6::int[],
+                   $7::text[], $8::text[], $9::text[], $10::text[], $11::text[])
             as q(position, section, body, marks, a, b, c, d, answer)`,
     [
+      currentSchoolId(),
       paperId,
       list.map((_, index) => index + 1),
       list.map((q) => q.section),
@@ -195,6 +202,7 @@ router.get('/', async (req, res) => {
   const filter = new SqlFilter();
   const { year, term, classId, subjectId, status } = req.query;
 
+  filter.add('p.school_id = ?', currentSchoolId());
   if (req.user.role === 'teacher') filter.add('p.teacher_id = ?', req.user.id);
   if (year) filter.add('p.academic_year = ?', year);
   if (term) filter.add('p.term = ?', term);
@@ -217,6 +225,7 @@ router.get('/zip', adminOnly, async (req, res) => {
 
   const filter = new SqlFilter();
 
+  filter.add('p.school_id = ?', currentSchoolId());
   filter.add('p.academic_year = ?', year);
   filter.add('p.term = ?', term);
   filter.add('p.status = ?', 'submitted');
@@ -231,7 +240,8 @@ router.get('/zip', adminOnly, async (req, res) => {
   }
 
   const school = await queryOne(
-    `select school_name as "schoolName", short_name as "shortName", address, principal, logo from settings`
+    `select school_name as "schoolName", short_name as "shortName", address, principal, logo from settings where school_id = $1`,
+    [currentSchoolId()]
   );
 
   const entries = [];
@@ -287,8 +297,8 @@ router.post('/', async (req, res) => {
 
   const existing = await queryOne(
     `select id from exam_papers
-      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
-    [input.classId, input.subjectId, input.year, input.term]
+      where school_id = $1 and class_id = $2 and subject_id = $3 and academic_year = $4 and term = $5`,
+    [currentSchoolId(), input.classId, input.subjectId, input.year, input.term]
   );
 
   if (existing) {
@@ -298,12 +308,12 @@ router.post('/', async (req, res) => {
   const id = await transaction(async (client) => {
     const { rows } = await client.query(
       `insert into exam_papers
-              (teacher_id, teacher_name, class_id, subject_id, academic_year, term,
+              (school_id, teacher_id, teacher_name, class_id, subject_id, academic_year, term,
                title, duration_minutes, instructions)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        returning id`,
       [
-        req.user.id, req.user.name, input.classId, input.subjectId, input.year, input.term,
+        currentSchoolId(), req.user.id, req.user.name, input.classId, input.subjectId, input.year, input.term,
         input.title, input.durationMinutes ?? null, input.instructions,
       ]
     );
@@ -333,8 +343,8 @@ router.put('/:id', async (req, res) => {
     await client.query(
       `update exam_papers
           set title = $1, duration_minutes = $2, instructions = $3, updated_at = now()
-        where id = $4`,
-      [input.title, input.durationMinutes ?? null, input.instructions, paper.id]
+        where school_id = $5 and id = $4`,
+      [input.title, input.durationMinutes ?? null, input.instructions, paper.id, currentSchoolId()]
     );
 
     await replaceQuestions(client, paper.id, input.questions);
@@ -357,8 +367,8 @@ router.post('/:id/submit', async (req, res) => {
   }
 
   await query(
-    `update exam_papers set status = 'submitted', submitted_at = now(), updated_at = now() where id = $1`,
-    [paper.id]
+    `update exam_papers set status = 'submitted', submitted_at = now(), updated_at = now() where school_id = $1 and id = $2`,
+    [currentSchoolId(), paper.id]
   );
 
   await logActivity(req.user, 'Exam paper submitted', `${paper.className}, ${paper.subjectName}, ${paper.term} ${paper.year}`);
@@ -372,8 +382,8 @@ router.post('/:id/reopen', adminOnly, async (req, res) => {
   const paper = await loadPaper(req.params.id);
 
   await query(
-    `update exam_papers set status = 'draft', submitted_at = null, updated_at = now() where id = $1`,
-    [paper.id]
+    `update exam_papers set status = 'draft', submitted_at = null, updated_at = now() where school_id = $1 and id = $2`,
+    [currentSchoolId(), paper.id]
   );
 
   await logActivity(req.user, 'Exam paper reopened', `${paper.className}, ${paper.subjectName}, ${paper.term} ${paper.year}`);
@@ -387,7 +397,7 @@ router.delete('/:id', async (req, res) => {
 
   assertCanEdit(req.user, paper);
 
-  await query('delete from exam_papers where id = $1', [paper.id]);
+  await query('delete from exam_papers where school_id = $1 and id = $2', [currentSchoolId(), paper.id]);
 
   await logActivity(req.user, 'Exam paper deleted', `${paper.className}, ${paper.subjectName}, ${paper.term} ${paper.year}`);
 
@@ -405,7 +415,8 @@ router.get('/:id/pdf', adminOnly, async (req, res) => {
   }
 
   const school = await queryOne(
-    `select school_name as "schoolName", short_name as "shortName", address, principal, logo from settings`
+    `select school_name as "schoolName", short_name as "shortName", address, principal, logo from settings where school_id = $1`,
+    [currentSchoolId()]
   );
 
   await logActivity(req.user, 'Exam paper exported', `${paper.className}, ${paper.subjectName}, ${paper.term} ${paper.year}`);
