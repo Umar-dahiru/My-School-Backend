@@ -250,6 +250,20 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
     if (Number(order.revision) !== Number(latestRevision)) {
       throw httpError(409, 'This feature order has been superseded by a newer revision.');
     }
+    const activeItems = await client.query(
+      `select count(*)::int as total
+         from school_feature_order_items oi
+         join saas_features f on f.id = oi.feature_id
+        where oi.school_id = $1 and oi.order_id = $2 and f.is_active = true`,
+      [schoolId, orderId]
+    );
+    const itemCount = await client.query(
+      'select count(*)::int as total from school_feature_order_items where school_id = $1 and order_id = $2',
+      [schoolId, orderId]
+    );
+    if (activeItems.rows[0].total !== itemCount.rows[0].total) {
+      throw httpError(409, 'A selected feature is no longer available. Create a revised order before submitting payment.');
+    }
     const amountPaidCents = Math.round(input.amountPaid * 100);
     if (Math.round(Number(order.total) * 100) !== amountPaidCents) {
       throw httpError(400, 'The submitted payment amount must match the order total.');
