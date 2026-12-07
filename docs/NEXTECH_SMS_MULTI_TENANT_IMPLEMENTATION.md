@@ -571,3 +571,12 @@ Changes committed to `main`:
 - Five HTTP tests exercise the document template lifecycle and the feature gate using injected dependencies.
 - The tests do not execute SQL against PostgreSQL and do not prove RLS, composite foreign keys, trigger enforcement, or transaction rollback.
 - The staged document-template migration has not been run. It includes school-scoped RLS and a trigger preventing updates/deletes of published versions; authorship references use RESTRICT so referential cleanup cannot mutate a published version.
+
+
+## Implementation progress — serialized school feature order revisions
+
+- Added a transaction-scoped PostgreSQL advisory lock keyed by school ID, academic year, and term before the school feature-order route reads the latest revision.
+- This protects the initial-order case where no existing row is available for `SELECT ... FOR UPDATE` and prevents concurrent requests from independently attempting revision 1.
+- Added an HTTP test that asserts the lock key includes the tenant and academic period and that the lock statement runs before the revision lookup.
+- GitHub Actions run 363 completed successfully: 48 passed, 0 failed.
+- The test uses an injected in-memory adapter and does not establish real PostgreSQL concurrency semantics. Disposable-PostgreSQL concurrency verification remains outstanding.
