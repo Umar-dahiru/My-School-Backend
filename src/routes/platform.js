@@ -209,6 +209,9 @@ router.put('/features/:featureId', async (req, res) => {
       [featureId]
     )).rows[0];
     if (!previous) throw httpError(404, 'Feature not found.');
+    if (input.featureKey !== previous.featureKey) {
+      throw httpError(409, 'Feature keys are immutable. Create a new catalogue entry to introduce a different entitlement key.');
+    }
 
     const result = await client.query(
       `update saas_features
