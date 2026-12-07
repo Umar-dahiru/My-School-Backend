@@ -21,8 +21,8 @@ const SELECT_ASSIGNMENT = `
          ta.status
     from teacher_assignments ta
     join users u on u.id = ta.teacher_id
-    join classes c on c.id = ta.class_id
-    join subjects s on s.id = ta.subject_id
+    join classes c on c.id = ta.class_id and c.school_id = ta.school_id
+    join subjects s on s.id = ta.subject_id and s.school_id = ta.school_id
 `;
 
 const createSchema = z.object({
@@ -42,9 +42,9 @@ const updateSchema = z.object({
 router.get('/mine', async (req, res) => {
   const { rows } = await query(
     `${SELECT_ASSIGNMENT}
-      where ta.teacher_id = $1 and ta.status = 'active'
+      where ta.school_id = $1 and ta.teacher_id = $2 and ta.status = 'active'
       order by c.name, s.name`,
-    [req.user.id]
+    [req.user.schoolId, req.user.id]
   );
 
   res.json({ data: rows });
@@ -53,6 +53,7 @@ router.get('/mine', async (req, res) => {
 
 router.get('/', adminOnly, async (req, res) => {
   const filter = new SqlFilter();
+  filter.add('ta.school_id = ?', req.user.schoolId);
   const { teacherId, classId, subjectId, year } = req.query;
 
   if (teacherId) filter.add('ta.teacher_id = ?', teacherId);
@@ -86,16 +87,16 @@ router.post('/', adminOnly, async (req, res) => {
     throw httpError(409, 'Disabled teachers cannot receive new assignments.');
   }
 
-  const settings = await queryOne('select academic_year from settings');
+  const settings = await queryOne('select academic_year from settings where school_id = $1', [req.user.schoolId]);
   const year = input.academicYear || settings.academic_year;
 
   const result = await transaction(async (client) => {
     const classes = (
-      await client.query('select id, level from classes where id = any($1)', [input.classIds])
+      await client.query('select id, level from classes where school_id = $1 and id = any($2)', [req.user.schoolId, input.classIds])
     ).rows;
 
     const subjects = (
-      await client.query('select id, levels from subjects where id = any($1)', [input.subjectIds])
+      await client.query('select id, levels from subjects where school_id = $1 and id = any($2)', [req.user.schoolId, input.subjectIds])
     ).rows;
 
     if (classes.length !== new Set(input.classIds).size) {
@@ -118,10 +119,10 @@ router.post('/', adminOnly, async (req, res) => {
         }
 
         const insert = await client.query(
-          `insert into teacher_assignments (teacher_id, class_id, subject_id, academic_year)
-           values ($1, $2, $3, $4)
+          `insert into teacher_assignments (school_id, teacher_id, class_id, subject_id, academic_year)
+           values ($1, $2, $3, $4, $5)
            on conflict do nothing`,
-          [input.teacherId, classRow.id, subject.id, year]
+          [req.user.schoolId, input.teacherId, classRow.id, subject.id, year]
         );
 
         if (insert.rowCount > 0) {
@@ -160,9 +161,9 @@ router.patch('/:id', adminOnly, async (req, res) => {
     `update teacher_assignments
         set status = coalesce($1, status),
             teacher_id = coalesce($2, teacher_id)
-      where id = $3
+      where school_id = $3 and id = $4
       returning id`,
-    [changes.status ?? null, changes.teacherId ?? null, req.params.id]
+    [changes.status ?? null, changes.teacherId ?? null, req.user.schoolId, req.params.id]
   );
 
   if (!updated) {
@@ -171,14 +172,14 @@ router.patch('/:id', adminOnly, async (req, res) => {
 
   await logActivity(req.user, 'Assignment updated', updated.id);
 
-  res.json(await queryOne(`${SELECT_ASSIGNMENT} where ta.id = $1`, [updated.id]));
+  res.json(await queryOne(`${SELECT_ASSIGNMENT} where ta.school_id = $1 and ta.id = $2`, [req.user.schoolId, updated.id]));
 });
 
 
 router.delete('/:id', adminOnly, async (req, res) => {
   const removed = await queryOne(
-    'delete from teacher_assignments where id = $1 returning id',
-    [req.params.id]
+    'delete from teacher_assignments where school_id = $1 and id = $2 returning id',
+    [req.user.schoolId, req.params.id]
   );
 
   if (!removed) {
