@@ -230,7 +230,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
   }
 
   // Teacher assignments and class subjects are removed automatically.
-  const removed = await queryOne('delete from classes where id = $1 returning name', [req.params.id]);
+  const removed = await queryOne('delete from classes where school_id = $1 and id = $2 returning name', [req.user.schoolId, req.params.id]);
 
   if (!removed) {
     throw httpError(404, 'Class not found.');
