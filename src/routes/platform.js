@@ -1,13 +1,20 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, queryOne, transaction, runWithTenantContext } from '../db.js';
+import { query as defaultQuery, queryOne as defaultQueryOne, transaction as defaultTransaction, runWithTenantContext as defaultRunWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 import { amountsMatchToMinorUnit, toMinorUnits } from '../utils/money.js';
 
-const router = Router();
+export function createPlatformRouter(dependencies = {}) {
+  const {
+    query = defaultQuery,
+    queryOne = defaultQueryOne,
+    transaction = defaultTransaction,
+    runWithTenantContext = defaultRunWithTenantContext,
+  } = dependencies;
+  const router = Router();
 
 // Platform school registry, provisioning, lifecycle, feature catalog, and
 // payment review APIs. All write operations record platform audit events.
@@ -527,4 +534,7 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
   res.json({ data: rows });
 });
 
-export default router;
+  return router;
+}
+
+export default createPlatformRouter();
