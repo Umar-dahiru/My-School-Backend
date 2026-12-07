@@ -8,8 +8,8 @@ import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../u
 
 const router = Router();
 
-// Platform school registry and provisioning. Billing and lifecycle mutations
-// remain separate milestones with dedicated audit controls.
+// Platform school registry, provisioning, lifecycle, feature catalog, and
+// payment review APIs. All write operations record platform audit events.
 const provisionSchema = z.object({
   name: z.string().trim().min(2).max(160),
   schoolCode: z.string().trim().optional(),
