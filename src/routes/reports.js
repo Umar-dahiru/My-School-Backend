@@ -490,7 +490,7 @@ router.get('/class/:classId/development', async (req, res) => {
  */
 router.put('/class/:classId/development', async (req, res) => {
   const input = developmentInputSchema.parse(req.body);
-  const classRow = await queryOne('select id, name, level from classes where id = $1', [req.params.classId]);
+  const classRow = await queryOne('select id, name, level from classes where school_id = $1 and id = $2', [currentTenantId(), req.params.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
   if (!(await canViewClass(req.user, req.params.classId))) {
     throw httpError(403, 'This is not one of your assigned classes.');
@@ -596,7 +596,7 @@ router.get('/class/:classId/head-teacher', adminOnly, async (req, res) => {
 
 router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
   const input = headTeacherSchema.parse(req.body);
-  const classRow = await queryOne('select id, name from classes where id = $1', [req.params.classId]);
+  const classRow = await queryOne('select id, name from classes where school_id = $1 and id = $2', [currentTenantId(), req.params.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const changeSignature = input.headTeacherSignature !== undefined;
@@ -738,7 +738,7 @@ router.get('/class/:classId/pdf', async (req, res) => {
 router.get('/student/:id/pdf', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
 
-  const student = await queryOne('select class_id from students where id = $1', [req.params.id]);
+  const student = await queryOne('select class_id from students where school_id = $1 and id = $2', [currentTenantId(), req.params.id]);
 
   if (!student) {
     throw httpError(404, 'Student not found.');
