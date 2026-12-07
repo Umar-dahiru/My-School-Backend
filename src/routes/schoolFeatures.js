@@ -228,7 +228,14 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
   const input = z.object({
     paymentReference: z.string().trim().min(3).max(160),
     amountPaid: z.number().finite().positive().refine(
-      (value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)),
+      (value) => {
+        try {
+          toMinorUnits(value);
+          return true;
+        } catch {
+          return false;
+        }
+      },
       'Payment amount must have no more than two decimal places.'
     ),
     paymentEvidenceUrl: z.preprocess(
