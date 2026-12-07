@@ -36,6 +36,7 @@ const SELECT_CLASS = `
 
 router.get('/', async (req, res) => {
   const filter = new SqlFilter();
+  filter.add('c.school_id = ?', req.user.schoolId);
 
   if (req.user.role === 'teacher') {
     filter.add(
@@ -124,7 +125,7 @@ router.post('/', adminOnly, async (req, res) => {
 
   await logActivity(req.user, 'Class created', input.name);
 
-  res.status(201).json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [req.user.schoolId, created.id]));
+  res.status(201).json(await queryOne(`${SELECT_CLASS} where c.school_id = $1 and c.id = $2`, [req.user.schoolId, created.id]));
 });
 
 
@@ -133,8 +134,8 @@ router.put('/:id', adminOnly, async (req, res) => {
 
   const electiveAssignments = await queryOne(
     `select count(*)::int as total from class_subjects
-      where class_id = $1 and subject_type = 'elective'`,
-    [req.params.id]
+      where school_id = $1 and class_id = $2 and subject_type = 'elective'`,
+    [req.user.schoolId, req.params.id]
   );
   if (electiveAssignments?.total > 0 && !(await electivesEnabledForLevel(input.level))) {
     throw httpError(409, `This class has elective subjects but the ${input.level} section does not allow electives in School settings. Change those subjects to General first.`);
@@ -143,9 +144,9 @@ router.put('/:id', adminOnly, async (req, res) => {
   const updated = await queryOne(
     `update classes
         set name = $1, level = $2, class_teacher_id = $3, status = $4
-      where id = $5
+      where school_id = $5 and id = $6
       returning id`,
-    [input.name, input.level, input.classTeacherId || null, input.status, req.params.id]
+    [input.name, input.level, input.classTeacherId || null, input.status, req.user.schoolId, req.params.id]
   );
 
   if (!updated) {
@@ -154,7 +155,7 @@ router.put('/:id', adminOnly, async (req, res) => {
 
   await logActivity(req.user, 'Class updated', input.name);
 
-  res.json(await queryOne(`${SELECT_CLASS} where c.id = $1`, [req.user.schoolId, updated.id]));
+  res.json(await queryOne(`${SELECT_CLASS} where c.school_id = $1 and c.id = $2`, [req.user.schoolId, updated.id]));
 });
 
 
@@ -169,7 +170,7 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
   const ids = subjects.map((subject) => subject.subjectId);
   if (new Set(ids).size !== ids.length) throw httpError(400, 'A subject can only be selected once.');
 
-  const classRow = await queryOne('select name, level from classes where school_id = $1 and id = $2', [req.params.id]);
+  const classRow = await queryOne('select name, level from classes where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const electiveCount = subjects.filter((subject) => subject.type === 'elective').length;
@@ -180,14 +181,14 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
     throw httpError(400, 'A class must have at least one general subject.');
   }
   if (ids.length) {
-    const valid = await queryOne("select count(*)::int as total from subjects where id = any($1::uuid[]) and status = 'active' and $2 = any(levels)", [ids, classRow.level]);
+    const valid = await queryOne("select count(*)::int as total from subjects where school_id = $1 and id = any($2::uuid[]) and status = 'active' and $3 = any(levels)", [req.user.schoolId, ids, classRow.level]);
     if (valid.total !== ids.length) throw httpError(400, 'Some selected subjects are inactive or not available for this class level.');
   }
 
   await transaction(async (client) => {
-    await client.query('delete from class_subjects where class_id = $1', [req.params.id]);
+    await client.query('delete from class_subjects where school_id = $1 and class_id = $2', [req.user.schoolId, req.params.id]);
     for (const subject of subjects) {
-      await client.query('insert into class_subjects (school_id, class_id, subject_id, subject_type) values ($1, $2, $3, $4)', [req.params.id, subject.subjectId, subject.type]);
+      await client.query('insert into class_subjects (school_id, class_id, subject_id, subject_type) values ($1, $2, $3, $4)', [req.user.schoolId, req.params.id, subject.subjectId, subject.type]);
     }
   });
 
@@ -197,15 +198,15 @@ router.put('/:id/subjects', adminOnly, async (req, res) => {
 
 // Subjects offered by a class, grouped by type. Used during student registration.
 router.get('/:id/subjects', async (req, res) => {
-  const classRow = await queryOne('select id, level from classes where id = $1', [req.params.id]);
+  const classRow = await queryOne('select id, level from classes where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
   if (!classRow) throw httpError(404, 'Class not found.');
   if (!(await canViewClass(req.user, req.params.id))) throw httpError(403, 'This is not one of your classes.');
   const { rows } = await query(
     `select s.id, s.name, s.code, cs.subject_type as type
        from class_subjects cs join subjects s on s.id = cs.subject_id
-      where cs.class_id = $1 and s.status = 'active'
+      where cs.school_id = $1 and cs.class_id = $2 and s.school_id = $1 and s.status = 'active'
       order by case cs.subject_type when 'general' then 0 else 1 end, s.name`,
-    [req.params.id]
+    [req.user.schoolId, req.params.id]
   );
   const electivesEnabled = await electivesEnabledForLevel(classRow.level);
   const availableElectives = electivesEnabled ? rows.filter((subject) => subject.type === 'elective') : [];
@@ -220,8 +221,8 @@ router.get('/:id/subjects', async (req, res) => {
 
 router.delete('/:id', adminOnly, async (req, res) => {
   const students = await queryOne(
-    'select count(*)::int as total from students where class_id = $1',
-    [req.params.id]
+    'select count(*)::int as total from students where school_id = $1 and class_id = $2',
+    [req.user.schoolId, req.params.id]
   );
 
   if (students.total > 0) {
