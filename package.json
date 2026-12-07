@@ -1,7 +1,7 @@
 {
-  "name": "smartschool-backend",
+  "name": "nextech-sms-backend",
   "version": "2.0.0",
-  "description": "REST API for the SmartSchool management system (Express + Supabase PostgreSQL)",
+  "description": "Backend API for Nextech SMS (Express + PostgreSQL)",
   "type": "module",
   "main": "src/server.js",
   "engines": {
@@ -14,7 +14,8 @@
     "migrate": "node src/scripts/migrate.js",
     "seed": "node src/scripts/seed.js",
     "db:setup": "node src/scripts/migrate.js && node src/scripts/seed.js",
-    "db:init": "node src/scripts/init.js"
+    "db:init": "node src/scripts/init.js",
+    "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
