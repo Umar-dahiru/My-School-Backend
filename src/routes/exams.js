@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireFeature } from '../utils/featureAccess.js';
+import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
@@ -12,10 +12,12 @@ import { streamExamPdf } from '../utils/examPdf.js';
 import { createZip } from '../utils/zipWriter.js';
 import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 
-const router = Router();
+export function createExamPapersRouter(dependencies = {}) {
+  const { requireFeature = defaultRequireFeature } = dependencies;
+  const router = Router();
 
-// This optional module is available only with an active school subscription.
-router.use(requireFeature(FEATURE_KEYS.EXAM_PAPERS));
+  // This optional module is available only with an active school subscription.
+  router.use(requireFeature(FEATURE_KEYS.EXAM_PAPERS));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
@@ -430,4 +432,7 @@ router.get('/:id/pdf', adminOnly, async (req, res) => {
 });
 
 
-export default router;
+  return router;
+}
+
+export default createExamPapersRouter();
