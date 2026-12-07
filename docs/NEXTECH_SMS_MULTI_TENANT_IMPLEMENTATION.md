@@ -507,3 +507,12 @@ Changes committed to `main`:
 - Ordinary in-app announcements and email-only announcement workflows remain available without an SMS subscription. This avoids making the core announcement feed dependent on SMS billing.
 - Added the SMS route mapping to `test/featureKeys.test.js`. No catalogue rows were seeded. A SaaS Admin must create an active `sms_messaging` catalogue entry before a school can order it.
 - Static source review only; the full test suite and entitlement/database integration tests have not been executed. Existing subscriptions and current deployments have not been changed.
+
+
+## Implementation progress — optional email and SMS delivery entitlements
+
+- Added canonical `sms_messaging` and `email_messaging` keys to the feature registry.
+- SMS checks cover the dedicated `/api/sms` router, SMS-enabled announcement creation, combined announcement send when SMS is requested, and SMS-specific retry/fallback/status endpoints.
+- Email checks cover email-enabled announcement creation, combined announcement send when email is requested, email test delivery, and email send/retry endpoints.
+- In-app announcement reads and announcements that do not request an external delivery channel remain core. Historical announcement/read-only data remains available after delivery entitlements expire; new delivery actions are gated.
+- Updated feature-key mapping tests. No catalogue data, migration, database, or deployment changes were made. API entitlement integration tests and the full test suite remain unexecuted.
