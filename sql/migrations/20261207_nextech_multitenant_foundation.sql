@@ -223,4 +223,56 @@ begin
   end loop;
 end $;
 
+
+-- Tenant-aware primary keys for report-card configuration and report records.
+-- Every row was tagged with the legacy school_id above before keys are changed.
+do $
+declare
+  table_name text;
+  pk_columns text;
+  pk_name text;
+  constraint_name text;
+  report_keys jsonb := '{
+    "report_header": "school_id",
+    "report_periods": "school_id, academic_year, term",
+    "report_fees": "school_id, academic_year, term, level",
+    "report_level_signatures": "school_id, level",
+    "report_level_layouts": "school_id, level",
+    "report_level_development_settings": "school_id, level",
+    "report_student_development_assessments": "school_id, student_id, class_id, academic_year, term",
+    "report_head_teacher_comments": "school_id, student_id, class_id, academic_year, term",
+    "report_head_teacher_signatures": "school_id, class_id, academic_year, term",
+    "report_head_teacher_class_comments": "school_id, class_id, academic_year, term"
+  }'::jsonb;
+begin
+  -- The old report_header enforced id=1 globally; remove that restriction.
+  if to_regclass('report_header') is not null then
+    for constraint_name in
+      select conname from pg_constraint
+       where conrelid = 'report_header'::regclass
+         and contype = 'c' and pg_get_constraintdef(oid) like '%id = 1%'
+    loop
+      execute format('alter table report_header drop constraint %I', constraint_name);
+    end loop;
+  end if;
+
+  for table_name in select jsonb_object_keys(report_keys) loop
+    if to_regclass(table_name) is null then
+      raise exception 'Expected report table % is missing', table_name;
+    end if;
+
+    for constraint_name in
+      select conname from pg_constraint
+       where conrelid = to_regclass(table_name) and contype = 'p'
+    loop
+      execute format('alter table %I drop constraint %I', table_name, constraint_name);
+    end loop;
+
+    pk_columns := report_keys ->> table_name;
+    pk_name := table_name || '_pkey';
+    execute format('alter table %I add constraint %I primary key (%s)',
+      table_name, pk_name, pk_columns);
+  end loop;
+end $;
+
 commit;
