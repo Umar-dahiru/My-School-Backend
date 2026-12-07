@@ -1,6 +1,6 @@
 # Nextech SMS Multi-Tenant Upgrade
 
-Status: Phase 1 foundation committed; authentication, complete tenant scoping, and rollout validation remain incomplete.
+Status: Multi-tenant foundation and partial route scoping committed; full tenant isolation, migration validation, platform administration, and rollout remain incomplete.
 Target branch: `main`.
 Product: Nextech SMS.
 
@@ -50,7 +50,7 @@ Platform administrators use a separate platform-level authorization path. They d
 
 ### Tenant-owned data
 
-All existing academic, configuration, report, attendance, announcement, messaging, audit, and operational records must be associated with a school. This includes all 38 tables currently declared in `sql/schema.sql`, not just students and classes.
+All existing academic, configuration, report, attendance, announcement, messaging, audit, and operational records must be associated with a school. The checked-in legacy `sql/schema.sql` declares 38 tables, including the global `users` identity table; the other 37 are school-owned. The staged migration adds the new tenant-owned `school_teacher_profiles` table, so its tenant table list includes 38 entries.
 
 The migration must:
 1. Create one legacy school from the existing school settings.
@@ -116,7 +116,7 @@ A schema-only or login-only change is not a completed multi-tenant upgrade and m
 Committed to `main`:
 - `src/utils/schoolCode.js`: normalizes and validates the `NXT-XXXXXX` school-code format and generates candidate codes. Database uniqueness must be enforced with a unique constraint and collision retry.
 - `test/schoolCode.test.js`: Node's built-in test-runner coverage for normalization, format validation, and generation.
-- `sql/migrations/20261207_nextech_multitenant_foundation.sql`: staged additive foundation for schools, memberships, platform administrators, school-code history, and legacy-school backfill across all 37 school-owned tables. The global `users` table remains the identity source.
+- `sql/migrations/20261207_nextech_multitenant_foundation.sql`: staged additive foundation for schools, memberships, platform administrators, school-code history, school-specific teacher profiles, and legacy-school backfill across the 37 legacy school-owned tables. The global `users` table remains the identity source.
 - `package.json`: package metadata renamed to Nextech SMS and `npm test` added using Node's built-in test runner.
 
 Safety and completion status:
@@ -192,8 +192,7 @@ Additional tenant-scoping work committed to `main`:
 
 ### Known incomplete work
 
-- `src/routes/teachers.js` still uses legacy global-user teacher management. It must be redesigned around global identity plus school-specific membership/profile data before new teacher onboarding is considered complete.
-- The teacher profile attributes (such as qualification and employment date) are currently stored on the global user record. A tenant-owned staff profile table is likely required to avoid one school's employment data overwriting another's.
+- Teacher management has since been redesigned around global identity plus school-specific membership/profile data in `src/routes/teachers.js`. The staged migration adds `school_teacher_profiles` and copies legacy teacher profile values into the legacy tenant. This remains unverified until migration and route integration tests are run.
 - Other academic routes (assessments, exams, attendance, promotions, class history, report approvals and result compilation) still need a full explicit school predicate and membership/relationship audit.
 - Composite tenant foreign keys and school-scoped uniqueness constraints remain incomplete. RLS alone is not accepted as the isolation proof.
 - Several route changes are static code edits only. Tests and migration compatibility have not been verified.
@@ -225,3 +224,16 @@ No database was connected, no SQL or migration was executed, no seed/reset was r
 - `test/filters.test.js`: added unit cases for repeated placeholders, multiple values, continued parameter numbering, and invalid value counts. The test suite has not yet been executed in this environment.
 
 - Teacher creation now reads the saved school profile only after the membership/profile transaction commits. This avoids a second pooled connection attempting to read rows that are still uncommitted on the writer connection.
+
+
+## Documentation set
+
+The repository now includes the following supporting project documents:
+- `docs/NEXTECH_SMS_MASTER_PROJECT_DOCUMENTATION.md`: product vision, architecture, modules, billing, AI, document designer, security, migration gates, and completion criteria.
+- `docs/NEXTECH_SMS_API_REFERENCE.md`: route inventory extracted from current Express route registrations. Exact request/response schemas and per-route authorization still require completion.
+- `docs/NEXTECH_SMS_DATABASE_DICTIONARY.md`: legacy schema table/column inventory. Constraints, relationships, and the final migrated ER model still require database validation.
+- `docs/NEXTECH_SMS_ROLE_PERMISSION_MATRIX.md`: draft role and permission model awaiting product-owner approval.
+- `docs/NEXTECH_SMS_OPERATIONS_RUNBOOK.md`: draft release, backup, restore, incident, and migration safety procedures.
+- `docs/NEXTECH_SMS_SCHOOL_ADMIN_GUIDE.md` and `docs/NEXTECH_SMS_SAAS_ADMIN_GUIDE.md`: product workflow guides; some workflows describe planned functionality not yet available in the application.
+
+Documentation is substantially consolidated but not yet complete: exact API schemas, final ER diagram/data dictionary, approved role matrix, validated migration/rollback runbook, and operational verification remain open.
