@@ -189,3 +189,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - GitHub Actions run 314 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 23 passed, 0 failed.
 - The five new HTTP-level tests cover order creation and totals, payment amount validation/submission, approval and activation, rejection without activation, and required future expiry dates.
 - Tests use an in-memory database adapter; disposable PostgreSQL integration, migration, RLS, and cross-tenant validation remain separate release gates.
+
+
+## Latest background-processing safety milestone
+
+- Delivery jobs now capture the originating tenant ID and explicitly re-establish that school context when asynchronous work begins. Running-job keys are school-specific, and the periodic resumer processes each active school separately.
+- Added unit coverage for asynchronous tenant-context capture and isolation of running-job identity. The new tests are awaiting the next CI run.
+- Remaining: audit every delivery store/provider callback and validate concurrent jobs for two schools against a disposable PostgreSQL database.
