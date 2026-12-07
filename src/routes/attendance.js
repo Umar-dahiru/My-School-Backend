@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireFeature } from '../utils/featureAccess.js';
+import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
@@ -8,10 +8,12 @@ import { logActivity } from '../utils/activity.js';
 import { adminOnly } from '../middleware/auth.js';
 import { isDateLocked } from '../utils/attendanceLock.js';
 
-const router = Router();
+export function createAttendanceRouter(dependencies = {}) {
+  const { requireFeature = defaultRequireFeature } = dependencies;
+  const router = Router();
 
-// This optional module is available only with an active school subscription.
-router.use(requireFeature(FEATURE_KEYS.ATTENDANCE));
+  // This optional module is available only with an active school subscription.
+  router.use(requireFeature(FEATURE_KEYS.ATTENDANCE));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
@@ -424,4 +426,7 @@ router.patch('/requests/:id', adminOnly, async (req, res) => {
 });
 
 
-export default router;
+  return router;
+}
+
+export default createAttendanceRouter();
