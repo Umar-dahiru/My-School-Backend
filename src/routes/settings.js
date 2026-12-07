@@ -8,10 +8,10 @@ import { getEducationLevelSettings, EDUCATION_LEVELS } from '../utils/educationS
 
 const router = Router();
 
-async function getAdmissionSectionPrefixes() {
-  const { rows } = await query('select level, prefix from admission_level_settings');
+async function getAdmissionSectionPrefixes(schoolId) {
+  const { rows } = await query('select level, prefix from admission_level_settings where school_id = $1', [schoolId]);
   const saved = Object.fromEntries(rows.map((row) => [row.level, row.prefix]));
-  const legacy = (await queryOne('select admission_prefix from settings'))?.admission_prefix || '';
+  const legacy = (await queryOne('select admission_prefix from settings where school_id = $1', [schoolId]))?.admission_prefix || '';
   return Object.fromEntries(EDUCATION_LEVELS.map((level) => [level, saved[level] ?? legacy]));
 }
 
@@ -33,6 +33,7 @@ const SELECT_SETTINGS = `
          promotion_pass_mark    as "promotionPassMark",
          promotion_min_attendance as "promotionMinAttendance"
     from settings
+   where school_id = $1
 `;
 
 // A logo is sent as a small PNG or JPEG "data URL".
@@ -84,10 +85,10 @@ function defaultAcademicYear() {
   return `${start}/${start + 1}`;
 }
 
-router.get('/', async (_req, res) => {
+router.get('/', async (req, res) => {
   // A newly initialized database may have an admin account but no settings row.
   // Return safe defaults without inserting or changing any database records.
-  const settings = (await queryOne(SELECT_SETTINGS)) || {
+  const settings = (await queryOne(SELECT_SETTINGS, [req.user.schoolId])) || {
     schoolName: 'SmartSchool',
     shortName: 'SmartSchool',
     address: '',
@@ -104,7 +105,7 @@ router.get('/', async (_req, res) => {
   };
 
   settings.educationSections = await getEducationLevelSettings();
-  settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes();
+  settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes(req.user.schoolId);
   res.json(settings);
 });
 
@@ -123,10 +124,10 @@ router.put('/', adminOnly, async (req, res) => {
     // Create the settings row only when an administrator explicitly saves settings.
     // This keeps GET requests read-only and supports databases initialized with an admin only.
     await client.query(
-      `insert into settings (id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
-       values (1, $1, $2, '', $3, 'First Term', 'The Principal', $4)
-       on conflict (id) do nothing`,
-      [input.schoolName, input.shortName, input.academicYear, input.admissionPrefix]
+      `insert into settings (school_id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
+       values ($1, $2, $3, '', $4, 'First Term', 'The Principal', $5)
+       on conflict (school_id) do nothing`,
+      [req.user.schoolId, input.schoolName, input.shortName, input.academicYear, input.admissionPrefix]
     );
 
     if (input.educationSections) {
@@ -138,10 +139,11 @@ router.put('/', adminOnly, async (req, res) => {
           `select c.level, count(*)::int as total
              from classes c
              join class_subjects cs on cs.class_id = c.id
-            where c.level = any($1::text[])
+            where c.school_id = $2
+              and c.level = any($1::text[])
               and cs.subject_type = 'elective'
             group by c.level`,
-          [disabledLevels]
+          [disabledLevels, req.user.schoolId]
         );
         if (activeElectives.length) {
           const blocked = activeElectives.map((row) => `${row.level} (${row.total} elective assignment(s))`).join(', ');
@@ -164,7 +166,8 @@ router.put('/', adminOnly, async (req, res) => {
                 attendance_edit_days = coalesce($11::int, attendance_edit_days),
                 promotion_pass_mark = coalesce($12::int, promotion_pass_mark),
                 promotion_min_attendance = coalesce($13::int, promotion_min_attendance),
-                next_term_begins = case when $14::boolean then $15::date else next_term_begins end`,
+                next_term_begins = case when $14::boolean then $15::date else next_term_begins end
+          where school_id = $16`,
         [
           input.schoolName,
           input.shortName,
@@ -181,17 +184,18 @@ router.put('/', adminOnly, async (req, res) => {
           input.promotionMinAttendance ?? null,
           input.nextTermBegins !== undefined,
           input.nextTermBegins || null,
+          req.user.schoolId,
         ]
       );
 
     if (input.admissionSectionPrefixes) {
       for (const level of EDUCATION_LEVELS) {
         await client.query(
-          `insert into admission_level_settings (level, prefix)
-           values ($1, $2)
-           on conflict (level) do update
+          `insert into admission_level_settings (school_id, level, prefix)
+           values ($1, $2, $3)
+           on conflict (school_id, level) do update
              set prefix = excluded.prefix, updated_at = now()`,
-          [level, input.admissionSectionPrefixes[level]]
+          [req.user.schoolId, level, input.admissionSectionPrefixes[level]]
         );
       }
     }
@@ -199,11 +203,11 @@ router.put('/', adminOnly, async (req, res) => {
     if (input.educationSections) {
       for (const level of EDUCATION_LEVELS) {
         await client.query(
-          `insert into education_level_settings (level, electives_enabled)
-           values ($1, $2)
-           on conflict (level) do update
+          `insert into education_level_settings (school_id, level, electives_enabled)
+           values ($1, $2, $3)
+           on conflict (school_id, level) do update
              set electives_enabled = excluded.electives_enabled, updated_at = now()`,
-          [level, input.educationSections[level].electivesEnabled]
+          [req.user.schoolId, level, input.educationSections[level].electivesEnabled]
         );
       }
     }
@@ -219,7 +223,7 @@ router.put('/', adminOnly, async (req, res) => {
   return res.json({
     ...(await queryOne(SELECT_SETTINGS)),
     educationSections: await getEducationLevelSettings(),
-    admissionSectionPrefixes: await getAdmissionSectionPrefixes(),
+    admissionSectionPrefixes: await getAdmissionSectionPrefixes(req.user.schoolId),
   });
 });
 
