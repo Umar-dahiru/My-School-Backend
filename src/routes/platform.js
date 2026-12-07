@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
@@ -301,6 +301,143 @@ router.get('/schools/:schoolId', async (req, res) => {
   );
 
   res.json({ ...school, counts });
+});
+
+router.get('/schools/:schoolId/feature-orders', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const result = await runWithTenantContext(schoolId, async () => {
+    const { rows } = await query(
+      `select id, academic_year as "academicYear", term, status, currency,
+              subtotal::float as subtotal, total::float as total,
+              amount_paid::float as "amountPaid", payment_reference as "paymentReference",
+              payment_evidence_url as "paymentEvidenceUrl", submitted_at as "submittedAt",
+              reviewed_at as "reviewedAt", review_note as "reviewNote"
+         from school_feature_orders
+        where school_id = $1
+        order by submitted_at desc nulls last, created_at desc`,
+      [schoolId]
+    );
+    const orders = [];
+    for (const order of rows) {
+      const { rows: items } = await query(
+        `select feature_key_snapshot as "featureKey",
+                feature_name_snapshot as "featureName",
+                price_per_term_snapshot::float as "pricePerTerm", currency
+           from school_feature_order_items
+          where school_id = $1 and order_id = $2
+          order by feature_name_snapshot`,
+        [schoolId, order.id]
+      );
+      orders.push({ ...order, items });
+    }
+    return orders;
+  });
+
+  res.json({ data: result });
+});
+
+router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, res) => {
+  const { schoolId, orderId } = z.object({
+    schoolId: z.string().uuid(),
+    orderId: z.string().uuid(),
+  }).parse(req.params);
+  const input = z.object({
+    decision: z.enum(['approve', 'reject']),
+    note: z.string().trim().max(500).default(''),
+    expiresAt: z.string().date().optional(),
+  }).superRefine((value, ctx) => {
+    if (value.decision === 'approve' && !value.expiresAt) {
+      ctx.addIssue({ code: 'custom', path: ['expiresAt'], message: 'Set the feature access expiry date when approving payment.' });
+    }
+  }).parse(req.body);
+
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const result = await runWithTenantContext(schoolId, async () => transaction(async (client) => {
+    const order = (await client.query(
+      `select id, academic_year, term, status, total, amount_paid, currency
+         from school_feature_orders
+        where school_id = $1 and id = $2
+        for update`,
+      [schoolId, orderId]
+    )).rows[0];
+    if (!order) throw httpError(404, 'Feature order not found.');
+    if (order.status !== 'pending_review') {
+      throw httpError(409, 'Only a payment submission awaiting review can be approved or rejected.');
+    }
+
+    if (input.decision === 'approve') {
+      if (Math.abs(Number(order.total) - Number(order.amount_paid)) > 0.01) {
+        throw httpError(409, 'The recorded payment amount does not match the order total.');
+      }
+      const { rows: items } = await client.query(
+        `select id, feature_id, feature_key_snapshot, feature_name_snapshot,
+                price_per_term_snapshot, currency
+           from school_feature_order_items
+          where school_id = $1 and order_id = $2
+          order by feature_name_snapshot`,
+        [schoolId, orderId]
+      );
+      if (!items.length) throw httpError(409, 'This order has no feature items.');
+
+      await client.query(
+        `update school_feature_orders
+            set status = 'approved', reviewed_by = $1, reviewed_at = now(),
+                review_note = $2, updated_at = now()
+          where school_id = $3 and id = $4`,
+        [req.user.id, input.note, schoolId, orderId]
+      );
+
+      for (const item of items) {
+        await client.query(
+          `insert into school_feature_subscriptions
+             (school_id, feature_id, order_id, order_item_id, academic_year, term,
+              feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+              currency, status, starts_at, expires_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', now(), ($11::date + interval '1 day')::timestamptz)`,
+          [schoolId, item.feature_id, orderId, item.id, order.academic_year, order.term,
+            item.feature_key_snapshot, item.feature_name_snapshot, item.price_per_term_snapshot,
+            item.currency, input.expiresAt]
+        );
+      }
+
+      await client.query(
+        `insert into school_feature_order_events
+           (school_id, order_id, event_type, actor_user_id, note, details)
+         values ($1, $2, 'approved', $3, $4, $5::jsonb)`,
+        [schoolId, orderId, req.user.id, input.note, JSON.stringify({ expiresAt: input.expiresAt, itemCount: items.length })]
+      );
+    } else {
+      await client.query(
+        `update school_feature_orders
+            set status = 'rejected', reviewed_by = $1, reviewed_at = now(),
+                review_note = $2, updated_at = now()
+          where school_id = $3 and id = $4`,
+        [req.user.id, input.note, schoolId, orderId]
+      );
+      await client.query(
+        `insert into school_feature_order_events
+           (school_id, order_id, event_type, actor_user_id, note)
+         values ($1, $2, 'rejected', $3, $4)`,
+        [schoolId, orderId, req.user.id, input.note]
+      );
+    }
+
+    return { orderId, status: input.decision === 'approve' ? 'approved' : 'rejected' };
+  }));
+
+  await query(
+    `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+     values ($1, $2, 'school_feature_order', $3, $4::jsonb)`,
+    [req.user.id, input.decision === 'approve' ? 'feature_order.approved' : 'feature_order.rejected',
+      orderId, JSON.stringify({ schoolId, note: input.note, expiresAt: input.expiresAt || null })]
+  );
+
+  res.json(result);
 });
 
 router.get('/audit-logs', async (req, res) => {
