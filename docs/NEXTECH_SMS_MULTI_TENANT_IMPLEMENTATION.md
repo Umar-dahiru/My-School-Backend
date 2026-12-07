@@ -159,3 +159,9 @@ Important compatibility notes:
 - The legacy `src/scripts/init.js` and `src/scripts/seed.js` workflows have not yet been converted to multi-tenant provisioning. Do not run either script as part of this intermediate state. In particular, the seed script contains destructive truncation logic.
 - Settings, grading, admission-prefix and education-policy tables are only part of the configuration audit. Other singleton report configuration tables and all cross-table tenant relationships still need review.
 - No migration, seed, database connection, or deployment was performed for these changes.
+
+Further access-control work:
+- `src/utils/access.js` now requires a school ID and explicitly scopes teacher assignment checks by `school_id`. School administrator authority is checked against the membership role.
+- A repository-wide review has identified remaining legacy single-school assumptions in report settings/signatures, public branding, report generation, SMS/email jobs, admission-prefix consumers, dashboard/report summaries, attendance, promotions, and teacher/assignment management.
+- Legacy initialization and demo-seed scripts still require redesign. The seed script truncates shared academic and identity tables and is not safe for a multi-tenant database.
+- The next implementation stage must migrate the remaining report configuration keys and update each consumer with explicit school predicates before isolation testing.
