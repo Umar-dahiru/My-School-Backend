@@ -131,6 +131,71 @@ router.get('/schools', async (req, res) => {
   res.json({ data: rows, total: count.total, page, limit });
 });
 
+router.patch('/schools/:schoolId/status', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const input = z.object({
+    status: z.enum(['active', 'suspended', 'archived']),
+    reason: z.string().trim().min(3).max(300),
+  }).parse(req.body);
+
+  const updated = await transaction(async (client) => {
+    const result = await client.query(
+      `update schools
+          set status = $1, updated_at = now()
+        where id = $2
+        returning id, name, school_code as "schoolCode", status, updated_at as "updatedAt"`,
+      [input.status, schoolId]
+    );
+    if (!result.rowCount) throw httpError(404, 'School not found.');
+    return result.rows[0];
+  });
+
+  res.json({ ...updated, reason: input.reason, changedBy: req.user.id });
+});
+
+router.post('/schools/:schoolId/rotate-code', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const input = z.object({
+    schoolCode: z.string().trim().optional(),
+    reason: z.string().trim().min(3).max(300),
+  }).parse(req.body || {});
+  const nextCode = input.schoolCode
+    ? normalizeSchoolCode(input.schoolCode)
+    : generateSchoolCode();
+
+  if (!isValidSchoolCode(nextCode)) {
+    throw httpError(400, 'School code must use the format NXT-XXXXXX.');
+  }
+
+  const updated = await transaction(async (client) => {
+    const current = (await client.query(
+      'select id, school_code from schools where id = $1 for update',
+      [schoolId]
+    )).rows[0];
+    if (!current) throw httpError(404, 'School not found.');
+    if (current.school_code === nextCode) {
+      throw httpError(409, 'The new school code must be different from the current code.');
+    }
+
+    const result = await client.query(
+      `update schools set school_code = $1, updated_at = now()
+        where id = $2
+        returning id, name, school_code as "schoolCode", status`,
+      [nextCode, schoolId]
+    );
+
+    await client.query(
+      `insert into school_code_history (school_id, previous_code, new_code, changed_by, reason)
+       values ($1, $2, $3, $4, $5)`,
+      [schoolId, current.school_code, nextCode, req.user.id, input.reason]
+    );
+
+    return result.rows[0];
+  });
+
+  res.json(updated);
+});
+
 router.get('/schools/:schoolId', async (req, res) => {
   const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
   const school = await queryOne(
