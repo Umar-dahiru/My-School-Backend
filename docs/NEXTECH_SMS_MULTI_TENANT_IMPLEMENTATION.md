@@ -551,3 +551,15 @@ Changes committed to `main`:
 - GitHub Actions run 331 (`2f27861a6071fa61d947625c5f8ddcb4046beb30`) completed successfully. Source/test syntax checks passed and `npm test` reported 29 passed, 0 failed.
 - Coverage includes five billing lifecycle HTTP tests, four entitlement middleware HTTP tests, two asynchronous background-job tenant-context tests, and the existing utility/registry tests.
 - These tests use in-memory/injected dependencies. They do not validate PostgreSQL query execution, actual transaction rollback, database constraints, RLS, payment-provider verification, or full cross-tenant data isolation.
+
+
+## Implementation progress — tenant-scoped document template lifecycle
+
+- Added `src/routes/documentTemplates.js` with injected database and entitlement dependencies while preserving the default production router export.
+- Mounted the route at `/api/document-templates` behind the existing authenticated school API boundary. The router additionally requires `adminOnly` and the `document_designer` subscription entitlement.
+- Template reads and writes include the current school ID. Template creation and version creation/publication use transactions; publication locks the parent template and target draft version.
+- Draft definitions are validated with the strict schema-v1 validator. The API supplies an empty tenant asset allowlist until the asset registry/upload API exists, so image references are currently rejected.
+- Published versions are immutable at both the route layer and staged database trigger layer. New edits must branch into a new draft version.
+- Added `sql/migrations/20261207_nextech_document_templates.sql`; it is staged only and must be reviewed against the exact tenant foundation and billing schema before any disposable-database validation. It has not been executed.
+- Added `test/documentTemplatesApi.test.js` for HTTP lifecycle and entitlement tests. CI status is pending at this documentation update.
+- Remaining: tenant asset storage, safe preview/rendering, approved data-binding resolution, generated-document persistence, PDF rendering/delivery, and disposable-PostgreSQL RLS/constraint verification.
