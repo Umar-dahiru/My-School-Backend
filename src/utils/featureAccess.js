@@ -6,14 +6,19 @@ export async function hasActiveFeature(featureKey, period = {}) {
   const schoolId = currentTenantId();
   if (!schoolId) throw httpError(401, 'School context is required to check feature access.');
 
+  const requestedPeriod = period || {};
+  const hasRequestedYear = typeof requestedPeriod.academicYear === 'string'
+    && requestedPeriod.academicYear.trim().length > 0;
+  const hasRequestedTerm = typeof requestedPeriod.term === 'string'
+    && requestedPeriod.term.trim().length > 0;
   let settings = null;
-  if (!period.academicYear || !period.term) {
+  if (!hasRequestedYear || !hasRequestedTerm) {
     settings = await queryOne(
       'select academic_year as "academicYear", current_term as term from settings where school_id = $1',
       [schoolId]
     );
   }
-  const resolvedPeriod = resolveFeaturePeriod(period, settings);
+  const resolvedPeriod = resolveFeaturePeriod(requestedPeriod, settings);
   if (!resolvedPeriod) return false;
   const { academicYear, term } = resolvedPeriod;
 
