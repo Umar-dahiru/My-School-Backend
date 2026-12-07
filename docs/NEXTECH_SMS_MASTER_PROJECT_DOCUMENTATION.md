@@ -646,3 +646,8 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Promotion recommendations use school-scoped settings, approved assessments, and attendance history.
 - Static review only; automated tests, PostgreSQL migration validation, and cross-tenant integration tests remain outstanding.
 
+## Latest implementation progress — examination tenant scoping
+
+- Exam papers, question banks, teacher access, lifecycle updates, and PDF/ZIP exports now use the authenticated school's data. Export branding and exam-question aggregates are tenant-scoped.
+- Static source review only; automated tests, PostgreSQL validation, migration execution, and cross-tenant integration tests remain outstanding.
+
