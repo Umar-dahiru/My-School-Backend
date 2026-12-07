@@ -1,41 +1,43 @@
 import { queryOne } from '../db.js';
 
+function requireSchool(user) {
+  if (!user?.schoolId) throw new Error('School context is required for academic access checks.');
+}
 
 /**
- * Admins can do everything.
- * Teachers can only work with classes and subjects assigned to them.
+ * School administrators can manage academic records in their own school.
+ * Teachers are restricted to active assignments within that same school.
  */
 export async function canTeach(user, classId, subjectId) {
-  if (user.role === 'admin') {
-    return true;
-  }
+  requireSchool(user);
+  if (user.membershipRole === 'school_admin' || user.role === 'admin') return true;
 
   const assignment = await queryOne(
     `select 1
        from teacher_assignments
-      where teacher_id = $1
-        and class_id = $2
-        and subject_id = $3
+      where school_id = $1
+        and teacher_id = $2
+        and class_id = $3
+        and subject_id = $4
         and status = 'active'`,
-    [user.id, classId, subjectId]
+    [user.schoolId, user.id, classId, subjectId]
   );
 
   return Boolean(assignment);
 }
 
-
 export async function canViewClass(user, classId) {
-  if (user.role === 'admin') {
-    return true;
-  }
+  requireSchool(user);
+  if (user.membershipRole === 'school_admin' || user.role === 'admin') return true;
 
   const assignment = await queryOne(
     `select 1
        from teacher_assignments
-      where teacher_id = $1
-        and class_id = $2
+      where school_id = $1
+        and teacher_id = $2
+        and class_id = $3
         and status = 'active'`,
-    [user.id, classId]
+    [user.schoolId, user.id, classId]
   );
 
   return Boolean(assignment);
