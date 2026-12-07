@@ -67,7 +67,7 @@ export function smsStore(announcementId, { onlyBatch = null, statuses = ['pendin
             and status = any($3)
             and ($4::int is null or batch = $4)
           order by batch, created_at`,
-        [announcementId, statuses, onlyBatch]
+        [currentSchoolId(), announcementId, statuses, onlyBatch]
       );
 
       return groupByBatch(rows);
