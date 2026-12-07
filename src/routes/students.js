@@ -296,7 +296,7 @@ router.put('/:id', adminOnly, async (req, res) => {
   const student = updateSchema.parse(req.body);
 
   await assertAdmissionFree(req.user.schoolId, student.admissionNo, req.params.id);
-  await validateElective(student.classId, student.electiveSubjectId || null);
+  await validateElective(student.classId, student.electiveSubjectId || null, req.user.schoolId);
 
   const updated = await queryOne(
     `update students
@@ -306,7 +306,7 @@ router.put('/:id', adminOnly, async (req, res) => {
             admission_date = $10, status = $11
       where school_id = $12 and id = $13
       returning id`,
-    [...studentValues(student, student.admissionNo, req.user.schoolId), req.user.schoolId, req.params.id]
+    [...studentValues(student, student.admissionNo, req.user.schoolId).slice(1), req.user.schoolId, req.params.id]
   );
 
   if (!updated) {
