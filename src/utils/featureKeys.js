@@ -6,6 +6,7 @@ export const FEATURE_KEYS = Object.freeze({
   EXAM_PAPERS: 'exam_papers',
   ATTENDANCE: 'attendance',
   SCHOOL_ANALYTICS: 'school_analytics',
+  SMS_MESSAGING: 'sms_messaging',
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -26,5 +27,11 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     name: 'School Analytics',
     description: 'Access whole-school summary reports and analytics.',
     routes: Object.freeze(['/api/school-report']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.SMS_MESSAGING,
+    name: 'SMS Messaging',
+    description: 'Send and manage school SMS messages and SMS announcement delivery.',
+    routes: Object.freeze(['/api/sms', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']),
   }),
 ]);
