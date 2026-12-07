@@ -18,7 +18,6 @@ This directory contains the product, engineering, API, data, and operational ref
 ## Operations and user guides
 
 - [Environment Configuration](NEXTECH_SMS_ENVIRONMENT_CONFIGURATION.md) — current backend environment variables, defaults, and security cautions.
-
 - [Operations Runbook](NEXTECH_SMS_OPERATIONS_RUNBOOK.md) — environment safety, migration validation, backup/restore, release gates, monitoring, and incident response.
 - [School Administrator Guide](NEXTECH_SMS_SCHOOL_ADMIN_GUIDE.md) — school onboarding, staff, academic setup, reports, attendance, messaging, and optional features.
 - [SaaS Administrator Guide](NEXTECH_SMS_SAAS_ADMIN_GUIDE.md) — school lifecycle, school codes, feature catalogue, payment approval, expiry, and platform support access.
