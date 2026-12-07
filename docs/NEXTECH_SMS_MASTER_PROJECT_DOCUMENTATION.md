@@ -579,6 +579,7 @@ Documentation is considered complete when it includes:
 - [x] Migration and rollout gates.
 - [x] Current implementation snapshot and known blockers.
 - [x] Requirements traceability matrix linking product scope, documentation, and implementation status.
+- [x] Open product-decision register for permissions, billing, identity, and future-scope approvals.
 - [x] Partial tenant-isolation audit with high-risk paths and a two-tenant test matrix.
 - [x] API route inventory extracted from the current Express route registrations; full request/response schemas and a formal OpenAPI contract remain outstanding.
 - [x] Legacy table/column inventory and logical ER diagrams drafted; final data dictionary and ERD must be verified against a migrated schema.
@@ -605,7 +606,7 @@ This is a consolidated master reference, not a claim that every implementation d
 
 The repository documentation set now includes a master product reference, implementation status, API route inventory, legacy database table/column inventory, logical ER diagrams, draft role/permission matrix, operations runbook, and school/SaaS administrator guides. See `docs/README.md` for navigation.
 
-Documentation is consolidated but not formally final. The remaining items that cannot be truthfully certified from static repository inspection are: exact API request/response schemas for every endpoint, final database keys/constraints and verified ERD, product-owner approval of role permissions, and migration/rollback procedures validated against a disposable copy of the exact legacy schema.
+Documentation is consolidated but not formally final. The remaining items that cannot be truthfully certified from static repository inspection or decided without product-owner approval are: exact API request/response schemas for every endpoint, final database keys/constraints and verified ERD, product-owner approval of role permissions, and migration/rollback procedures validated against a disposable copy of the exact legacy schema.
 
 ## Latest implementation progress — assessments
 
