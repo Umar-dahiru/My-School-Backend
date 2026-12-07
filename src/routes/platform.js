@@ -33,6 +33,12 @@ router.post('/schools', async (req, res) => {
 
   const passwordHash = await bcrypt.hash(input.adminPassword, 12);
   const created = await transaction(async (client) => {
+    const duplicateCode = await client.query(
+      'select id from schools where upper(school_code) = $1',
+      [schoolCode]
+    );
+    if (duplicateCode.rowCount) throw httpError(409, 'This school code is already assigned.');
+
     const school = (await client.query(
       `insert into schools (name, school_code, status)
        values ($1, $2, 'active')
@@ -254,6 +260,11 @@ router.post('/schools/:schoolId/rotate-code', async (req, res) => {
     if (current.school_code === nextCode) {
       throw httpError(409, 'The new school code must be different from the current code.');
     }
+    const duplicateCode = await client.query(
+      'select id from schools where upper(school_code) = $1 and id <> $2',
+      [nextCode, schoolId]
+    );
+    if (duplicateCode.rowCount) throw httpError(409, 'This school code is already assigned.');
 
     const result = await client.query(
       `update schools set school_code = $1, updated_at = now()
