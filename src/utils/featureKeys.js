@@ -32,6 +32,6 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     key: FEATURE_KEYS.SMS_MESSAGING,
     name: 'SMS Messaging',
     description: 'Send and manage school SMS messages and SMS announcement delivery.',
-    routes: Object.freeze(['/api/sms', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']),
+    routes: Object.freeze(['/api/sms', '/api/announcements (when channels.sms=true)', '/api/announcements/:id/send (when smsRequested=true)', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']),
   }),
 ]);
