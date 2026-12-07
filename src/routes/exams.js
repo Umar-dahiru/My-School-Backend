@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireFeature } from '../utils/featureAccess.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -14,7 +15,7 @@ import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 const router = Router();
 
 // This optional module is available only with an active school subscription.
-router.use(requireFeature('exam_papers'));
+router.use(requireFeature(FEATURE_KEYS.EXAM_PAPERS));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
