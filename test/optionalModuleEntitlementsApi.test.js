@@ -30,7 +30,7 @@ async function requestWithGate(module, gate) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   try {
-    const response = await fetch(`http://127.0.0.1:${address.port}${module.path}/__entitlement_probe__`);
+    const response = await fetch(`http://127.0.0.1:${address.port}${module.path}/__entitlement_probe__`, { method: 'OPTIONS' });
     return { status: response.status, body: await response.json(), checkedKey };
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
