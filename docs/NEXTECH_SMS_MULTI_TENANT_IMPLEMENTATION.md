@@ -165,3 +165,19 @@ Further access-control work:
 - A repository-wide review has identified remaining legacy single-school assumptions in report settings/signatures, public branding, report generation, SMS/email jobs, admission-prefix consumers, dashboard/report summaries, attendance, promotions, and teacher/assignment management.
 - Legacy initialization and demo-seed scripts still require redesign. The seed script truncates shared academic and identity tables and is not safe for a multi-tenant database.
 - The next implementation stage must migrate the remaining report configuration keys and update each consumer with explicit school predicates before isolation testing.
+
+## Implementation progress — report configuration isolation
+
+Additional changes committed to `main`:
+- `src/routes/reportSettings.js`: report header, term dates/notices, fees, principal signatures, layouts, and development-assessment settings now read/write using the authenticated `school_id`.
+- `src/utils/reportExtras.js`: printed-report headers, periods, fees, signatures, layouts, school settings, and attendance summaries now resolve through the active tenant context and explicit school predicates.
+- `src/utils/gradingConfig.js`: grading configuration reads require the active school and filter by `school_id`.
+- `src/routes/reports.js`: report school details and approval settings are school-scoped; development settings/records and Head Teacher signatures now include school identifiers in reads and writes.
+- `sql/migrations/20261207_nextech_multitenant_foundation.sql`: staged tenant-aware primary keys were added for report headers, periods, fees, per-level signatures/layouts/development settings, student development assessments, and Head Teacher report records. The legacy global report-header check is removed as part of that conversion.
+
+### Validation status and cautions
+
+- Migration dollar-quoted PL/pgSQL blocks were corrected after static inspection. This is not equivalent to running the migration; PostgreSQL syntax and compatibility are still unverified.
+- The report routes still contain broader academic queries that need explicit tenant predicates and cross-tenant relationship checks. RLS is not a substitute, especially if the database role can bypass RLS.
+- Report configuration migration must be tested against a disposable copy of the exact legacy schema. In particular, table existence, dependent constraints, report-header defaults, and key conversion must be verified before any rollout.
+- No database was connected, no migration or seed was executed, and no deployment was performed. Tests have not been run.
