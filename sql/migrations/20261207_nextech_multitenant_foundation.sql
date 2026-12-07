@@ -172,7 +172,7 @@ end $$;
 
 -- Convert singleton settings keys into tenant-aware keys. Existing records keep
 -- their original school_id backfill; IDs and payload values are preserved.
-do $
+do $$
 declare
   target_table text;
   constraint_name text;
@@ -221,12 +221,12 @@ begin
       alter table grading_level_settings add constraint grading_level_settings_pkey primary key (school_id, level);
     end if;
   end loop;
-end $;
+end $$;
 
 
 -- Tenant-aware primary keys for report-card configuration and report records.
 -- Every row was tagged with the legacy school_id above before keys are changed.
-do $
+do $$
 declare
   table_name text;
   pk_columns text;
@@ -273,6 +273,6 @@ begin
     execute format('alter table %I add constraint %I primary key (%s)',
       table_name, pk_name, pk_columns);
   end loop;
-end $;
+end $$;
 
 commit;
