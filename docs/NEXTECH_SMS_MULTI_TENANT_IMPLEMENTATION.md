@@ -445,3 +445,8 @@ Changes committed to `main`:
 - Added `src/scripts/grantPlatformAdmin.js` and the `platform:grant-admin` npm command. It grants platform-admin access only to an existing active global user and records the grant in the platform audit log.
 - The script is an explicit manual operation; it is not part of startup, migration, seed, or deployment. It was not executed. Before anyone runs it, they must verify the intended database connection and obtain explicit authorization for that account.
 
+### Feature billing API surface
+
+- Platform: `GET/POST /api/platform/features`, `PUT /api/platform/features/:featureId`, `GET /api/platform/schools/:schoolId/feature-orders`, and `POST /api/platform/schools/:schoolId/feature-orders/:orderId/decision`.
+- School administrator: `GET /api/school-features/catalog`, `GET/PUT /api/school-features/orders/current`, `POST /api/school-features/orders/:orderId/submit-payment`, `GET /api/school-features/orders`, `GET /api/school-features/orders/:orderId/events`, and `GET /api/school-features/subscriptions`.
+
