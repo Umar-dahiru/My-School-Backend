@@ -578,6 +578,7 @@ Documentation is considered complete when it includes:
 - [x] Environment/data safety rules.
 - [x] Migration and rollout gates.
 - [x] Current implementation snapshot and known blockers.
+- [x] Partial tenant-isolation audit with high-risk paths and a two-tenant test matrix.
 - [x] API route inventory extracted from the current Express route registrations; full request/response schemas and a formal OpenAPI contract remain outstanding.
 - [x] Legacy table/column inventory and logical ER diagrams drafted; final data dictionary and ERD must be verified against a migrated schema.
 - [x] Role-permission matrix drafted; product-owner approval remains outstanding.
