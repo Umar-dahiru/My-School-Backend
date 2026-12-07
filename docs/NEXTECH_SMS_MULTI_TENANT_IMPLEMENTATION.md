@@ -462,3 +462,7 @@ Changes committed to `main`:
 - Core report-card routes under `/api/reports` remain ungated. SMS, messaging, document designer, AI comments, and future portals have not been assigned feature keys pending explicit catalogue mapping.
 - SaaS Admin must create matching catalogue entries for the three exact keys before schools can order them. No catalogue rows were seeded and no database was accessed.
 - Static source review only. The billing migration remains staged; API tests, disposable-database validation, and full cross-tenant integration tests remain outstanding.
+### Canonical feature-key registry
+
+- Added `src/utils/featureKeys.js` as the single source of truth for the initial feature keys and their route-group definitions. Protected routers now reference those constants instead of repeating string literals.
+- Added `test/featureKeys.test.js` to check key uniqueness/format, route mapping, and registry immutability. The test file was added but has not been executed in this session.
