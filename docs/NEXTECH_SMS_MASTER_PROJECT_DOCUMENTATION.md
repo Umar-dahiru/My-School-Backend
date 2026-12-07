@@ -757,11 +757,11 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Added `src/utils/featurePeriod.js` to resolve requested academic periods against school settings. Explicit nonblank values take precedence; missing values fall back to the school's configured period.
 - Feature entitlement checks now deny access when the resolved academic year or term is missing, rather than issuing a subscription lookup with an incomplete period.
 - Added `test/featurePeriod.test.js` for explicit periods, partial overrides, configured defaults, missing/incomplete settings, and blank-value fallback.
-- Tests were authored but not executed in this environment. No database access, migration, seed, or deployment was performed.
+- The five focused period-resolution tests were executed in an isolated Node.js test harness and passed. The full repository `npm test` suite and database-backed integration tests were not run. No database access, migration, seed, or deployment was performed.
 
 ## Latest implementation progress — shared billing money calculations
 
 - Added `src/utils/money.js` with shared conversion to integer minor units and cent-level amount comparison. It accepts PostgreSQL numeric strings and JSON numbers, and rejects negative or non-finite values.
 - School feature-order totals, school payment submissions, and SaaS Admin payment approval now use the same helper instead of duplicating rounding expressions.
 - Added `test/money.test.js` for database-string conversion, zero values, exact matches, one-cent mismatches, and invalid inputs/precision. Decimal parsing is string-based to avoid binary floating-point rounding and rejects amounts with more than two decimal places.
-- Tests were authored but not executed. This is source-level consistency work; the staged billing migration and database workflow remain unvalidated.
+- The three focused money-helper tests were executed in an isolated Node.js test harness and passed. The full repository `npm test` suite and database-backed billing workflow tests were not run. This is source-level consistency work; the staged billing migration and database workflow remain unvalidated.
