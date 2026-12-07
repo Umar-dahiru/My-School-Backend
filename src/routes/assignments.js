@@ -12,7 +12,7 @@ const router = Router();
 const SELECT_ASSIGNMENT = `
   select ta.id,
          ta.teacher_id     as "teacherId",
-         u.name            as "teacherName",
+         coalesce(stp.display_name, u.name) as "teacherName",
          ta.class_id       as "classId",
          c.name            as "className",
          ta.subject_id     as "subjectId",
@@ -21,6 +21,7 @@ const SELECT_ASSIGNMENT = `
          ta.status
     from teacher_assignments ta
     join users u on u.id = ta.teacher_id
+    left join school_teacher_profiles stp on stp.school_id = ta.school_id and stp.user_id = ta.teacher_id
     join classes c on c.id = ta.class_id and c.school_id = ta.school_id
     join subjects s on s.id = ta.subject_id and s.school_id = ta.school_id
 `;
@@ -62,7 +63,7 @@ router.get('/', adminOnly, async (req, res) => {
   if (year) filter.add('ta.academic_year = ?', year);
 
   const { rows } = await query(
-    `${SELECT_ASSIGNMENT} ${filter.where} order by u.name, c.name, s.name`,
+    `${SELECT_ASSIGNMENT} ${filter.where} order by coalesce(stp.display_name, u.name), c.name, s.name`,
     filter.params
   );
 
