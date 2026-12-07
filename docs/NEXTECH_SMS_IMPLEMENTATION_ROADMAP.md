@@ -186,7 +186,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 ## CI result — billing API test milestone
 
-- GitHub Actions run 323 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 25 passed, 0 failed.
+- GitHub Actions run 331 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 29 passed, 0 failed.
 - The five new HTTP-level tests cover order creation and totals, payment amount validation/submission, approval and activation, rejection without activation, and required future expiry dates.
 - Tests use an in-memory database adapter; disposable PostgreSQL integration, migration, RLS, and cross-tenant validation remain separate release gates.
 
@@ -201,3 +201,9 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 - Added HTTP tests for the entitlement middleware's allow/deny behavior and error propagation using an injected entitlement lookup.
 - These tests complement the billing lifecycle API tests; actual subscription lookup and route-level entitlement integration still require database-backed verification.
+
+
+## CI verification — entitlement middleware
+
+- GitHub Actions run 331 passed all 29 tests, including four HTTP tests proving inactive-feature denial, active-feature allowance, lookup-error propagation, and invalid-key rejection.
+- Database-backed entitlement lookup, route-by-route subscription enforcement, and cross-tenant integration remain outstanding.
