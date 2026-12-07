@@ -1,4 +1,4 @@
-import { query } from '../db.js';
+import { query, currentTenantId } from '../db.js';
 
 export const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
 export const DEFAULT_GRADING_CONFIG = Object.freeze({
@@ -47,12 +47,14 @@ export function validateLevelConfig(input) {
 
 /** Load the configured scale for a level, falling back to the built-in defaults. */
 export async function getLevelGradingConfig(level, client = null) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to load grading configuration.');
   const run = client
     ? (sql, params) => client.query(sql, params)
     : query;
   const result = await run(
-    'select config from grading_level_settings where level = $1',
-    [LEVELS.includes(level) ? level : 'Primary']
+    'select config from grading_level_settings where school_id = $1 and level = $2',
+    [schoolId, LEVELS.includes(level) ? level : 'Primary']
   );
   const fallback = defaultLevelConfigs()[LEVELS.includes(level) ? level : 'Primary'];
   const saved = result.rows[0]?.config;
