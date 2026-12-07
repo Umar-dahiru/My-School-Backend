@@ -352,3 +352,12 @@ Changes committed to `main`:
 - Term attendance sheets and per-student records now include `school_id` on writes. The approval update's SQL placeholders were rechecked after adding the tenant parameter.
 - Static source inspection only. No tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
 
+## Implementation progress — public school branding resolution
+
+- `src/routes/branding.js` now requires a valid `schoolCode` query parameter for public branding and logo requests.
+- Branding resolves an active school through `schools.school_code` and joins only that school's settings. Unknown or inactive school codes return 404; missing/invalid codes return 400.
+- The legacy single-school fallback has been removed from these public endpoints to prevent one tenant's branding from being exposed to another tenant.
+- The logo MIME-type validation regex was reviewed and corrected after the route update.
+- Frontend integration remains required: login and public-logo requests must pass the entered school code (for example, `/branding?schoolCode=NXT-A7K92P`). No frontend repository was changed in this milestone.
+- This route depends on the staged tenant schema and has not been tested against a migrated database. No database, migration, seed, reset, or deployment was performed.
+
