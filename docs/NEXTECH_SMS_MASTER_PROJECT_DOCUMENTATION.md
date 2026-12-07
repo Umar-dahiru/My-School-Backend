@@ -752,3 +752,9 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 
 - Background email and SMS delivery now checks school lifecycle status before sending, preventing queued work from running for suspended or archived schools.
 
+## Latest implementation progress — fail-closed feature period resolution
+
+- Added `src/utils/featurePeriod.js` to resolve requested academic periods against school settings. Explicit nonblank values take precedence; missing values fall back to the school's configured period.
+- Feature entitlement checks now deny access when the resolved academic year or term is missing, rather than issuing a subscription lookup with an incomplete period.
+- Added `test/featurePeriod.test.js` for explicit periods, partial overrides, configured defaults, missing/incomplete settings, and blank-value fallback.
+- Tests were authored but not executed in this environment. No database access, migration, seed, or deployment was performed.
