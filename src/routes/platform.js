@@ -189,6 +189,16 @@ router.put('/features/:featureId', async (req, res) => {
   const { featureId } = z.object({ featureId: z.string().uuid() }).parse(req.params);
   const input = featureSchema.parse(req.body);
   const feature = await transaction(async (client) => {
+    const previous = (await client.query(
+      `select feature_key as "featureKey", name, description,
+              price_per_term::float as "pricePerTerm", currency, is_active as "isActive"
+         from saas_features
+        where id = $1
+        for update`,
+      [featureId]
+    )).rows[0];
+    if (!previous) throw httpError(404, 'Feature not found.');
+
     const result = await client.query(
       `update saas_features
           set feature_key = $1, name = $2, description = $3,
@@ -199,11 +209,10 @@ router.put('/features/:featureId', async (req, res) => {
                   price_per_term::float as "pricePerTerm", currency, is_active as "isActive"`,
       [input.featureKey, input.name, input.description, input.pricePerTerm, input.currency, input.isActive, req.user.id, featureId]
     );
-    if (!result.rowCount) throw httpError(404, 'Feature not found.');
     await client.query(
       `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
        values ($1, 'feature.updated', 'feature', $2, $3::jsonb)`,
-      [req.user.id, featureId, JSON.stringify(input)]
+      [req.user.id, featureId, JSON.stringify({ previous, updated: input })]
     );
     return result.rows[0];
   });
