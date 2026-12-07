@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
-import { hasActiveFeature, requireFeature } from '../utils/featureAccess.js';
+import { hasActiveFeature as defaultHasActiveFeature, requireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -18,7 +18,9 @@ import { sanitizeHtml, visibleText } from '../utils/richHtml.js';
 import { describeEmailError } from '../utils/emailErrors.js';
 import { MAX_SMS_CHARS } from '../utils/smsText.js';
 
-const router = Router();
+export function createAnnouncementsRouter(dependencies = {}) {
+  const { hasActiveFeature = defaultHasActiveFeature } = dependencies;
+  const router = Router();
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
@@ -616,4 +618,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
 });
 
 
-export default router;
+  return router;
+}
+
+export default createAnnouncementsRouter();
