@@ -1,0 +1,161 @@
+-- Nextech SMS: Phase 1 tenant identity and legacy-school backfill.
+-- This file is intentionally NOT wired into the migration runner yet.
+-- Do not execute until the complete tenant-safe query/auth rollout is ready.
+-- Additive only: preserves existing IDs, records, and password hashes.
+
+begin;
+
+create table if not exists schools (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  school_code text not null,
+  status text not null default 'active'
+    check (status in ('active', 'suspended', 'archived')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint schools_school_code_format check (school_code ~ '^NXT-[A-Z0-9]{6}$')
+);
+
+create unique index if not exists schools_school_code_unique
+  on schools (upper(school_code));
+
+create table if not exists school_memberships (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references schools(id) on delete restrict,
+  user_id uuid not null references users(id) on delete cascade,
+  role text not null check (role in ('school_admin', 'teacher', 'academic_coordinator')),
+  status text not null default 'active'
+    check (status in ('active', 'disabled', 'invited')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (school_id, user_id),
+  unique (id, school_id)
+);
+
+create index if not exists school_memberships_user_idx
+  on school_memberships(user_id, status);
+
+create table if not exists platform_admins (
+  user_id uuid primary key references users(id) on delete cascade,
+  status text not null default 'active'
+    check (status in ('active', 'disabled')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists school_code_history (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references schools(id) on delete restrict,
+  previous_code text,
+  new_code text not null,
+  changed_by uuid references users(id) on delete set null,
+  reason text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- Provision exactly one legacy tenant from the existing settings row.
+-- The generated code is stable after the first successful insert.
+do $$
+declare
+  legacy_school_id uuid;
+  legacy_school_name text;
+  candidate_code text;
+begin
+  select id into legacy_school_id
+    from schools
+   where lower(name) = lower(coalesce(
+     (select school_name from settings order by id limit 1),
+     'Legacy School'
+   ))
+   order by created_at
+   limit 1;
+
+  if legacy_school_id is null then
+    legacy_school_name := coalesce(
+      (select nullif(btrim(school_name), '') from settings order by id limit 1),
+      'Legacy School'
+    );
+
+    loop
+      candidate_code := 'NXT-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+      exit when not exists (
+        select 1 from schools where upper(school_code) = candidate_code
+      );
+    end loop;
+
+    insert into schools (name, school_code)
+    values (legacy_school_name, candidate_code)
+    returning id into legacy_school_id;
+  end if;
+
+  -- The current single-school users table has admin/teacher roles.
+  -- Convert those into school-scoped memberships without changing users.
+  insert into school_memberships (school_id, user_id, role, status)
+  select legacy_school_id,
+         u.id,
+         case when u.role = 'admin' then 'school_admin' else 'teacher' end,
+         case when u.status = 'active' then 'active' else 'disabled' end
+    from users u
+  on conflict (school_id, user_id) do nothing;
+
+  insert into school_code_history (school_id, previous_code, new_code, reason)
+  select s.id, null, s.school_code, 'Initial legacy-school code'
+    from schools s
+   where s.id = legacy_school_id
+     and not exists (
+       select 1 from school_code_history h where h.school_id = s.id
+     );
+end $$;
+
+-- All school-owned records are tagged with the legacy school before NOT NULL
+-- is applied. 'users' remains a global identity table; memberships scope access.
+do $$
+declare
+  table_name text;
+  tenant_tables text[] := array[
+    'classes', 'subjects', 'class_subjects', 'students',
+    'teacher_assignments', 'assessments', 'activity_logs', 'settings',
+    'student_class_history', 'announcements', 'announcement_reads',
+    'announcement_deliveries', 'attendance', 'exam_papers', 'exam_questions',
+    'announcement_attachments', 'assessment_sheets', 'assessment_drafts',
+    'result_corrections', 'attendance_edit_requests', 'announcement_sms',
+    'announcement_audio', 'report_header', 'report_periods', 'report_fees',
+    'report_level_signatures', 'education_level_settings', 'report_level_layouts',
+    'report_level_development_settings', 'report_student_development_assessments',
+    'report_head_teacher_comments', 'report_head_teacher_signatures',
+    'report_head_teacher_class_comments', 'grading_level_settings',
+    'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records'
+  ];
+  legacy_school_id uuid;
+begin
+  select id into strict legacy_school_id
+    from schools
+   order by created_at
+   limit 1;
+
+  foreach table_name in array tenant_tables loop
+    if to_regclass(format('%I', table_name)) is not null then
+      execute format('alter table %I add column if not exists school_id uuid', table_name);
+      execute format('update %I set school_id = $1 where school_id is null', table_name)
+        using legacy_school_id;
+      execute format('alter table %I alter column school_id set not null', table_name);
+
+      if not exists (
+        select 1 from pg_constraint
+         where conname = table_name || '_school_id_fkey'
+           and conrelid = to_regclass(format('%I', table_name))
+      ) then
+        execute format(
+          'alter table %I add constraint %I foreign key (school_id) references schools(id) on delete restrict',
+          table_name, table_name || '_school_id_fkey'
+        );
+      end if;
+
+      execute format(
+        'create index if not exists %I on %I (school_id)',
+        table_name || '_school_id_idx', table_name
+      );
+    end if;
+  end loop;
+end $$;
+
+commit;
