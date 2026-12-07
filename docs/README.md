@@ -1,0 +1,24 @@
+# Nextech SMS — Documentation Index
+
+This directory contains the product, engineering, API, data, and operational references for Nextech SMS.
+
+## Core project references
+
+- [Master Project Documentation](NEXTECH_SMS_MASTER_PROJECT_DOCUMENTATION.md) — product vision, ownership, architecture, modules, SaaS billing, document designer, AI boundaries, security, rollout gates, and definition of done.
+- [Multi-Tenant Implementation Status](NEXTECH_SMS_MULTI_TENANT_IMPLEMENTATION.md) — implementation progress, commits/features, technical blockers, and validation status.
+
+## Engineering references
+
+- [API Reference](NEXTECH_SMS_API_REFERENCE.md) — current Express route inventory. Request/response schemas and final authorization matrix are still pending.
+- [Database Dictionary](NEXTECH_SMS_DATABASE_DICTIONARY.md) — legacy SQL schema table and column inventory. Final constraints and ER model require validation against the migrated schema.
+- [Role and Permission Matrix](NEXTECH_SMS_ROLE_PERMISSION_MATRIX.md) — proposed platform/school role boundaries; draft awaiting product-owner approval.
+
+## Operations and user guides
+
+- [Operations Runbook](NEXTECH_SMS_OPERATIONS_RUNBOOK.md) — environment safety, migration validation, backup/restore, release gates, monitoring, and incident response.
+- [School Administrator Guide](NEXTECH_SMS_SCHOOL_ADMIN_GUIDE.md) — school onboarding, staff, academic setup, reports, attendance, messaging, and optional features.
+- [SaaS Administrator Guide](NEXTECH_SMS_SAAS_ADMIN_GUIDE.md) — school lifecycle, school codes, feature catalogue, payment approval, expiry, and platform support access.
+
+## Documentation status
+
+The documentation set is a working reference. It must not be treated as proof that planned features exist or that the multi-tenant migration is production-ready. Refer to the implementation status and rollout gates before any release or database operation.
