@@ -427,15 +427,15 @@ router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, r
       );
     }
 
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, $2, 'school_feature_order', $3, $4::jsonb)`,
+      [req.user.id, input.decision === 'approve' ? 'feature_order.approved' : 'feature_order.rejected',
+        orderId, JSON.stringify({ schoolId, note: input.note, expiresAt: input.expiresAt || null })]
+    );
+
     return { orderId, status: input.decision === 'approve' ? 'approved' : 'rejected' };
   }));
-
-  await query(
-    `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
-     values ($1, $2, 'school_feature_order', $3, $4::jsonb)`,
-    [req.user.id, input.decision === 'approve' ? 'feature_order.approved' : 'feature_order.rejected',
-      orderId, JSON.stringify({ schoolId, note: input.note, expiresAt: input.expiresAt || null })]
-  );
 
   res.json(result);
 });
