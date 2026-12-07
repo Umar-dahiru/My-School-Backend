@@ -100,3 +100,631 @@ These are logical relationship descriptions, not a declaration that every relati
 - Reconcile this inventory after every approved schema change.
 
 **Safety:** No database connection or migration execution was performed to produce this inventory. It was derived from the checked-in legacy `sql/schema.sql` only.
+
+## 6. Legacy DDL appendix
+
+The following definitions are copied from the checked-in legacy schema. They are included to preserve exact column types and declared constraints for code review. They are **not** the final multi-tenant schema; consult the staged migration for intended additions/conversions.
+
+### `users`
+
+```sql
+create table users (
+
+  id              uuid primary key default gen_random_uuid(),
+  role            text not null check (role in ('admin', 'teacher')),
+  name            text not null,
+  email           text not null,
+  password_hash   text not null,
+  phone           text,
+  gender          text check (gender in ('Male', 'Female')),
+  qualification   text,
+  employment_date date,
+  status          text not null default 'active' check (status in ('active', 'disabled')),
+  preferred_language text not null default 'en' check (preferred_language in ('en', 'ar')),
+  created_at      timestamptz not null default now()
+);
+```
+
+### `classes`
+
+```sql
+create table classes (
+
+  id                uuid primary key default gen_random_uuid(),
+  name              text not null unique,
+  level             text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_teacher_id  uuid references users (id) on delete set null,
+  status            text not null default 'active' check (status in ('active', 'inactive'))
+);
+```
+
+### `subjects`
+
+```sql
+create table subjects (
+
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null unique,
+  code         text not null unique,
+  description  text not null default '',
+  levels       text[] not null check (cardinality(levels) > 0),
+  status       text not null default 'active' check (status in ('active', 'inactive'))
+);
+```
+
+### `class_subjects`
+
+```sql
+create table class_subjects (
+
+  class_id    uuid not null references classes (id) on delete cascade,
+  subject_id  uuid not null references subjects (id) on delete cascade,
+  subject_type text not null default 'general' check (subject_type in ('general', 'elective')),
+  primary key (class_id, subject_id)
+);
+```
+
+### `students`
+
+```sql
+create table students (
+
+  id              uuid primary key default gen_random_uuid(),
+  admission_no    text not null unique,
+  full_name       text not null,
+  gender          text not null check (gender in ('Male', 'Female')),
+  dob             date,
+  class_id        uuid not null references classes (id) on delete restrict,
+  elective_subject_id uuid references subjects (id) on delete set null,
+  guardian_name   text not null default '',
+  guardian_phone  text not null default '',
+  admission_date  date,
+  status          text not null default 'Active'
+                  check (status in ('Active', 'Inactive', 'Graduated', 'Withdrawn'))
+);
+```
+
+### `teacher_assignments`
+
+```sql
+create table teacher_assignments (
+
+  id             uuid primary key default gen_random_uuid(),
+  teacher_id     uuid not null references users (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  status         text not null default 'active' check (status in ('active', 'inactive')),
+  unique (teacher_id, class_id, subject_id, academic_year)
+);
+```
+
+### `assessments`
+
+```sql
+create table assessments (
+
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete restrict,
+  subject_id     uuid not null references subjects (id) on delete restrict,
+  teacher_id     uuid references users (id) on delete set null,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  ca1            smallint not null check (ca1 between 0 and 20),
+  ca2            smallint not null check (ca2 between 0 and 20),
+  ca3            smallint not null check (ca3 between 0 and 20),
+  exam           smallint not null check (exam between 0 and 40),
+  total          smallint generated always as (ca1 + ca2 + ca3 + exam) stored,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  unique (student_id, subject_id, term, academic_year)
+);
+```
+
+### `activity_logs`
+
+```sql
+create table activity_logs (
+
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid references users (id) on delete set null,
+  user_name   text not null,
+  role        text not null,
+  action      text not null,
+  details     text not null default '',
+  created_at  timestamptz not null default now()
+);
+```
+
+### `settings`
+
+```sql
+create table settings (
+
+  id             int primary key default 1 check (id = 1),
+  school_name    text not null,
+  address        text not null default '',
+  academic_year  text not null,
+  current_term   text not null default 'First Term',
+  principal      text not null default 'The Principal'
+);
+```
+
+### `student_class_history`
+
+```sql
+create table student_class_history (
+
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references students (id) on delete cascade,
+  class_id       uuid not null references classes (id) on delete cascade,
+  academic_year  text not null,
+  action         text not null check (action in ('Promoted', 'Graduated')),
+  to_class_id    uuid references classes (id) on delete set null,
+  changed_by     uuid references users (id) on delete set null,
+  created_at     timestamptz not null default now()
+);
+```
+
+### `announcements`
+
+```sql
+create table announcements (
+
+  id               uuid primary key default gen_random_uuid(),
+  title            text not null,
+  body             text not null,
+  audience         text not null check (audience in
+                     ('staff', 'teachers', 'admins', 'parents_all', 'parents_level', 'parents_class')),
+  level            text check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  class_id         uuid references classes (id) on delete set null,
+  pinned           boolean not null default false,
+  expires_at       timestamptz,
+  created_by       uuid references users (id) on delete set null,
+  created_by_name  text not null,
+  email_requested  boolean not null default false,
+  created_at       timestamptz not null default now()
+);
+```
+
+### `announcement_reads`
+
+```sql
+create table announcement_reads (
+
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  user_id          uuid not null references users (id) on delete cascade,
+  read_at          timestamptz not null default now(),
+  primary key (announcement_id, user_id)
+);
+```
+
+### `announcement_deliveries`
+
+```sql
+create table announcement_deliveries (
+
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  email            text not null,
+  guardian_name    text not null default '',
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, email)
+);
+```
+
+### `attendance`
+
+```sql
+create table attendance (
+
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid not null references students (id) on delete cascade,
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  status           text not null check (status in ('present', 'absent', 'late', 'excused')),
+  marked_by        uuid references users (id) on delete set null,
+  updated_at       timestamptz not null default now(),
+  unique (student_id, attendance_date)
+);
+```
+
+### `exam_papers`
+
+```sql
+create table exam_papers (
+
+  id                uuid primary key default gen_random_uuid(),
+  teacher_id        uuid references users (id) on delete set null,
+  teacher_name      text not null,
+  class_id          uuid not null references classes (id) on delete cascade,
+  subject_id        uuid not null references subjects (id) on delete cascade,
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  title             text not null,
+  duration_minutes  int check (duration_minutes between 5 and 600),
+  instructions      text not null default '',
+  status            text not null default 'draft' check (status in ('draft', 'submitted')),
+  submitted_at      timestamptz,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+```
+
+### `exam_questions`
+
+```sql
+create table exam_questions (
+
+  id         uuid primary key default gen_random_uuid(),
+  paper_id   uuid not null references exam_papers (id) on delete cascade,
+  position   int not null,
+  section    text not null check (section in ('objective', 'theory')),
+  body       text not null,
+  marks      smallint not null check (marks between 1 and 100),
+  option_a   text not null default '',
+  option_b   text not null default '',
+  option_c   text not null default '',
+  option_d   text not null default '',
+  answer     text not null default '' check (answer in ('', 'A', 'B', 'C', 'D')),
+  unique (paper_id, position)
+);
+```
+
+### `announcement_attachments`
+
+```sql
+create table announcement_attachments (
+
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+```
+
+### `assessment_sheets`
+
+```sql
+create table assessment_sheets (
+
+  id             uuid primary key default gen_random_uuid(),
+  class_id       uuid not null references classes (id) on delete cascade,
+  subject_id     uuid not null references subjects (id) on delete cascade,
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  status         text not null default 'draft'
+                 check (status in ('draft', 'submitted', 'approved', 'returned')),
+  submitted_by   uuid references users (id) on delete set null,
+  submitted_at   timestamptz,
+  reviewed_by    uuid references users (id) on delete set null,
+  reviewed_at    timestamptz,
+  review_note    text not null default '',
+  updated_at     timestamptz not null default now(),
+  unique (class_id, subject_id, academic_year, term)
+);
+```
+
+### `assessment_drafts`
+
+```sql
+create table assessment_drafts (
+
+  sheet_id    uuid not null references assessment_sheets (id) on delete cascade,
+  student_id  uuid not null references students (id) on delete cascade,
+  ca1         smallint check (ca1 between 0 and 20),
+  ca2         smallint check (ca2 between 0 and 20),
+  ca3         smallint check (ca3 between 0 and 20),
+  exam        smallint check (exam between 0 and 40),
+  updated_by  uuid references users (id) on delete set null,
+  updated_at  timestamptz not null default now(),
+  primary key (sheet_id, student_id)
+);
+```
+
+### `result_corrections`
+
+```sql
+create table result_corrections (
+
+  id               uuid primary key default gen_random_uuid(),
+  student_id       uuid references students (id) on delete set null,
+  student_name     text not null,
+  admission_no     text not null default '',
+  class_id         uuid references classes (id) on delete set null,
+  class_name       text not null,
+  subject_id       uuid references subjects (id) on delete set null,
+  subject_name     text not null,
+  academic_year    text not null,
+  term             text not null,
+  old_ca1          smallint,
+  old_ca2          smallint,
+  old_ca3          smallint,
+  old_exam         smallint,
+  new_ca1          smallint not null,
+  new_ca2          smallint not null,
+  new_ca3          smallint not null,
+  new_exam         smallint not null,
+  reason           text not null default '',
+  changed_by       uuid references users (id) on delete set null,
+  changed_by_name  text not null,
+  created_at       timestamptz not null default now()
+);
+```
+
+### `attendance_edit_requests`
+
+```sql
+create table attendance_edit_requests (
+
+  id               uuid primary key default gen_random_uuid(),
+  class_id         uuid not null references classes (id) on delete cascade,
+  attendance_date  date not null,
+  requested_by     uuid not null references users (id) on delete cascade,
+  reason           text not null,
+  status           text not null default 'pending'
+                   check (status in ('pending', 'approved', 'rejected')),
+  decided_by       uuid references users (id) on delete set null,
+  decided_at       timestamptz,
+  decision_note    text not null default '',
+  expires_at       timestamptz,
+  created_at       timestamptz not null default now()
+);
+```
+
+### `announcement_sms`
+
+```sql
+create table announcement_sms (
+
+  id               uuid primary key default gen_random_uuid(),
+  announcement_id  uuid not null references announcements (id) on delete cascade,
+  phone            text not null,
+  guardian_name    text not null default '',
+  batch            int  not null default 1,
+  status           text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error            text not null default '',
+  provider_ref     text not null default '',
+  cost             numeric(10, 2) not null default 0,
+  sent_at          timestamptz,
+  created_at       timestamptz not null default now(),
+  unique (announcement_id, phone)
+);
+```
+
+### `announcement_audio`
+
+```sql
+create table announcement_audio (
+
+  announcement_id  uuid primary key references announcements (id) on delete cascade,
+  filename         text not null,
+  content_type     text not null,
+  size             int  not null,
+  data             bytea not null,
+  created_at       timestamptz not null default now()
+);
+```
+
+### `report_header`
+
+```sql
+create table report_header (
+
+  id            int primary key default 1 check (id = 1),
+  report_title  text not null default 'STUDENT REPORT CARD',
+  motto         text not null default '',
+  phone         text not null default '',
+  email         text not null default '',
+  show_logo     boolean not null default true
+);
+```
+
+### `report_periods`
+
+```sql
+create table report_periods (
+
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  term_begins       date,   -- first day of this term (attendance is counted from here)
+  school_closes     date,   -- last day of this term (attendance is counted up to here)
+  next_term_begins  date,   -- resumption date
+  notice            text not null default '',
+  updated_at        timestamptz not null default now(),
+  primary key (academic_year, term)
+);
+```
+
+### `report_fees`
+
+```sql
+create table report_fees (
+
+  academic_year  text not null,
+  term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  level          text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  amount         numeric(12, 2) check (amount >= 0),
+  note           text not null default '',
+  primary key (academic_year, term, level)
+);
+```
+
+### `report_level_signatures`
+
+```sql
+create table report_level_signatures (
+
+  level           text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  principal_name  text not null default '',
+  signature       text not null default ''
+);
+```
+
+### `education_level_settings`
+
+```sql
+create table education_level_settings (
+
+  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  electives_enabled boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+```
+
+### `report_level_layouts`
+
+```sql
+create table report_level_layouts (
+
+  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  sections jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+```
+
+### `report_level_development_settings`
+
+```sql
+create table report_level_development_settings (
+
+  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  settings jsonb not null default '{}'::jsonb,
+  version integer not null default 1 check (version > 0),
+  updated_by uuid references users (id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+```
+
+### `report_student_development_assessments`
+
+```sql
+create table report_student_development_assessments (
+
+  student_id uuid not null references students (id) on delete cascade,
+  class_id uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  level text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  ratings jsonb not null default '{"affective":{},"psychomotor":{}}'::jsonb,
+  teacher_comment text not null default '',
+  settings_version integer not null check (settings_version > 0),
+  settings_snapshot jsonb not null,
+  entered_by uuid references users (id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (student_id, class_id, academic_year, term)
+);
+```
+
+### `report_head_teacher_comments`
+
+```sql
+create table report_head_teacher_comments (
+
+  student_id    uuid not null references students (id) on delete cascade,
+  class_id      uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term          text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  comment       text not null default '',
+  updated_by    uuid references users (id) on delete set null,
+  updated_at    timestamptz not null default now(),
+  primary key (student_id, class_id, academic_year, term)
+);
+```
+
+### `report_head_teacher_signatures`
+
+```sql
+create table report_head_teacher_signatures (
+
+  class_id          uuid not null references classes (id) on delete cascade,
+  academic_year     text not null,
+  term              text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  head_teacher_name text not null default '',
+  signature         text not null default '',
+  updated_by        uuid references users (id) on delete set null,
+  updated_at        timestamptz not null default now(),
+  primary key (class_id, academic_year, term)
+);
+```
+
+### `report_head_teacher_class_comments`
+
+```sql
+create table report_head_teacher_class_comments (
+
+  class_id      uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term          text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  comment       text not null default '',
+  updated_by    uuid references users (id) on delete set null,
+  updated_at    timestamptz not null default now(),
+  primary key (class_id, academic_year, term)
+);
+```
+
+### `grading_level_settings`
+
+```sql
+create table grading_level_settings (
+
+  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  config      jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+```
+
+### `admission_level_settings`
+
+```sql
+create table admission_level_settings (
+
+  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  prefix      text not null default '',
+  updated_at  timestamptz not null default now()
+);
+```
+
+### `term_attendance_sheets`
+
+```sql
+create table term_attendance_sheets (
+
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes (id) on delete cascade,
+  academic_year text not null,
+  term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
+  total_school_days integer not null check (total_school_days between 1 and 366),
+  status text not null default 'draft' check (status in ('draft', 'submitted', 'approved')),
+  created_by uuid references users (id) on delete set null,
+  reviewed_by uuid references users (id) on delete set null,
+  reviewed_at timestamptz,
+  review_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (class_id, academic_year, term)
+);
+```
+
+### `term_attendance_records`
+
+```sql
+create table term_attendance_records (
+
+  sheet_id uuid not null references term_attendance_sheets (id) on delete cascade,
+  student_id uuid not null references students (id) on delete cascade,
+  present integer not null default 0 check (present >= 0),
+  absent integer not null default 0 check (absent >= 0),
+  late integer not null default 0 check (late >= 0),
+  excused integer not null default 0 check (excused >= 0),
+  primary key (sheet_id, student_id)
+);
+```
