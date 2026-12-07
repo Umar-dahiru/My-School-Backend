@@ -1,6 +1,6 @@
 # Nextech SMS — Document Designer Technical Design
 
-**Status:** Target architecture; initial backend template-validation foundation implemented. Template CRUD, persistence/versioning, asset management, preview, and rendering are not yet implemented.  
+**Status:** Initial backend foundation implemented: declarative schema validation, tenant-scoped template CRUD, draft editing, validation, immutable publication versions, and optional-feature gating. Tenant asset upload, preview, and PDF rendering remain unfinished.  
 **Initial scope:** Report cards and school academic documents.
 
 ## 1. Goals
@@ -94,18 +94,17 @@ PDFKit remains a fallback during migration until the Chromium renderer is valida
 
 ## 8. Proposed API surface
 
-- `GET /api/document-templates`
-- `POST /api/document-templates`
-- `GET /api/document-templates/:id`
-- `POST /api/document-templates/:id/validate`
-- `POST /api/document-templates/:id/publish`
-- `POST /api/document-templates/:id/versions`
-- `GET /api/document-templates/:id/versions`
-- `POST /api/documents/render`
-- `GET /api/documents/:id`
-- `GET /api/documents/:id/pdf`
+- `GET /api/document-templates` — implemented
+- `POST /api/document-templates` — implemented
+- `GET /api/document-templates/:templateId` — implemented
+- `PUT /api/document-templates/:templateId/versions/:versionId` — implemented for drafts only
+- `POST /api/document-templates/:templateId/versions` — implemented to branch from the latest published version
+- `POST /api/document-templates/:templateId/versions/:versionId/validate` — implemented
+- `POST /api/document-templates/:templateId/versions/:versionId/publish` — implemented
+- `POST /api/document-templates/:templateId/archive` — implemented
+- `POST /api/documents/render`, document retrieval, and PDF download — not implemented
 
-These are proposed endpoints, not present API routes.
+Template APIs require the `document_designer` entitlement and school administrator role.
 
 ## 9. Acceptance tests
 
@@ -132,3 +131,13 @@ The backend now includes `src/utils/documentTemplate.js` as a pure validation bo
 - Supports an explicit tenant asset allowlist when validating image components.
 
 This validator does not load templates, verify tenant ownership from PostgreSQL, publish immutable versions, resolve student data, sanitize/render HTML, or generate PDFs. Those remain separate implementation milestones. The API must pass a school-scoped asset allowlist after querying authorized assets; the validator's optional allowlist is not a substitute for authorization.
+
+
+## 11. Backend template lifecycle API milestone
+
+- Added the canonical `document_designer` feature key and route mapping.
+- Added school-scoped template creation, listing, detail retrieval, draft-version editing, validation, publication, new-version creation, and archive endpoints.
+- Published versions cannot be edited through the API. The publication transaction locks the parent template and target version and rejects archived templates.
+- Added a staged migration for tenant-owned templates and version records, composite template/school foreign keys, RLS policies, and a database trigger preventing updates/deletes of published versions.
+- Image components are rejected by the API until a tenant-scoped asset registry/upload path can supply an authorized asset allowlist. The schema validator's optional allowlist is always supplied by this API.
+- The migration is staged only and has not been executed. CRUD/publish HTTP tests are added; CI verification is pending. No renderer, PDF output, asset upload, or generated-document storage is included in this milestone.
