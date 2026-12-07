@@ -609,6 +609,13 @@ The repository documentation set now includes a master product reference, implem
 
 Documentation is consolidated but not formally final. The remaining items that cannot be truthfully certified from static repository inspection or decided without product-owner approval are: exact API request/response schemas for every endpoint, final database keys/constraints and verified ERD, product-owner approval of role permissions, and migration/rollback procedures validated against a disposable copy of the exact legacy schema.
 
+## Latest implementation progress — tenant-scoped dashboards
+
+- Dashboard aggregates, grade distribution, activity feeds, teacher statistics, class assignments, and student breakdowns now use the current school's tenant data.
+- Overview academic-year settings and the underlying attention/coverage insights are tenant-scoped.
+- Static source review only; runtime tests, database migration validation, and cross-tenant integration tests remain outstanding.
+- Results, attendance, promotion, and examination routes remain on the high-priority audit list.
+
 ## Latest implementation progress — tenant-scoped academic insights
 
 - Sheet-status and academic coverage insights now resolve the active school context and scope the underlying school-owned records.
