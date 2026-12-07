@@ -81,9 +81,20 @@ export async function authenticate(req, _res, next) {
   });
 }
 
+export function requireSchoolMembership(req, _res, next) {
+  if (req.user?.isPlatformAdmin || !req.user?.schoolId) {
+    return next(httpError(403, 'A school membership is required to access this resource.'));
+  }
+  return next();
+}
+
+/**
+ * Only allow the listed school roles through. Platform administrators use
+ * dedicated platform endpoints and are not implicitly school administrators.
+ */
 export function requireRole(...roles) {
   return (req, _res, next) => {
-    if (req.user?.isPlatformAdmin || roles.includes(req.user?.role)) return next();
+    if (roles.includes(req.user?.role)) return next();
     return next(httpError(403, 'You do not have permission to do this.'));
   };
 }
