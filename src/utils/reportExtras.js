@@ -1,4 +1,4 @@
-import { query, queryOne } from '../db.js';
+import { query, queryOne, currentTenantId } from '../db.js';
 
 
 // Today's date in Nigeria (YYYY-MM-DD).
@@ -22,11 +22,13 @@ export const DEFAULT_HEADER = {
  * signature for this level, and each student's attendance for the term.
  */
 export async function loadReportExtras({ level, year, term, studentIds }) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to load report extras.');
   const levelKey = canonicalLevel(level);
 
   const header = (await queryOne(
     `select report_title as title, motto, phone, email, show_logo as "showLogo"
-       from report_header where id = 1`
+       from report_header where school_id = $1`, [schoolId]
   )) || DEFAULT_HEADER;
 
   const saved = await queryOne(
@@ -35,14 +37,14 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
             next_term_begins::text as "nextTermBegins",
             notice
        from report_periods
-      where academic_year = $1 and term = $2`,
-    [year, term]
+      where school_id = $1 and academic_year = $2 and term = $3`,
+    [schoolId, year, term]
   );
 
   // The resumption date saved in Settings still applies to the current term.
   const settings = await queryOne(
     `select academic_year as year, current_term as term, next_term_begins::text as "nextTermBegins"
-       from settings`
+       from settings where school_id = $1`, [schoolId]
   );
 
   const isCurrent = settings?.year === year && settings?.term === term;
@@ -57,17 +59,17 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
   const fee = (await queryOne(
     `select amount::float8 as amount, note
        from report_fees
-      where academic_year = $1 and term = $2 and level = $3`,
-    [year, term, levelKey]
+      where school_id = $1 and academic_year = $2 and term = $3 and level = $4`,
+    [schoolId, year, term, levelKey]
   )) || { amount: null, note: '' };
 
   const signatureRow = await queryOne(
     `select principal_name as name, signature as image
-       from report_level_signatures where level = $1`,
-    [levelKey]
+       from report_level_signatures where school_id = $1 and level = $2`,
+    [schoolId, levelKey]
   );
 
-  const principalFallback = (await queryOne('select principal from settings'))?.principal || 'The Principal';
+  const principalFallback = (await queryOne('select principal from settings where school_id = $1', [schoolId]))?.principal || 'The Principal';
 
   const signature = {
     name: signatureRow?.name || principalFallback,
@@ -75,8 +77,8 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
   };
 
   const layoutRow = await queryOne(
-    'select sections from report_level_layouts where level = $1',
-    [levelKey]
+    'select sections from report_level_layouts where school_id = $1 and level = $2',
+    [schoolId, levelKey]
   );
   const savedLayout = layoutRow?.sections || {};
   const layout = {
@@ -113,10 +115,11 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
               count(*) filter (where status = 'late')::int    as late,
               count(*) filter (where status = 'absent')::int   as absent
          from attendance
-        where student_id = any($1)
-          and attendance_date between $2::date and $3::date
+        where school_id = $1
+          and student_id = any($2::uuid[])
+          and attendance_date between $3::date and $4::date
         group by student_id`,
-      [studentIds, period.termBegins, to]
+      [schoolId, studentIds, period.termBegins, to]
     );
 
     rows.forEach((row) => {
