@@ -316,3 +316,10 @@ Changes committed to `main`:
 - No automated tests, PostgreSQL queries, migrations, seeds, resets, database connections, or deployments were run.
 - The attendance migration/table definitions and cross-tenant constraints remain unvalidated against a disposable legacy-schema copy. This source change is not a production-readiness or complete tenant-isolation certification.
 
+## Implementation progress — tenant-scoped promotion and graduation
+
+- `src/routes/promotions.js` now scopes class discovery, active student lists, destination-class suggestions, school promotion rules, academic settings, approved-result averages, and attendance recommendations to the authenticated school.
+- Promotion and graduation transactions lock only the current school's active students, write school IDs into class-history records, and constrain student class/status updates by school.
+- Source review checked the new parameter order for school-scoped class/student queries, history inserts, and promotion/graduation updates.
+- No tests, PostgreSQL validation, migration, seed, reset, database connection, or deployment was run. Migration constraints and full multi-tenant integration remain unverified.
+
