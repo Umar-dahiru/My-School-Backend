@@ -153,6 +153,13 @@ router.put('/orders/current', async (req, res) => {
 
   const schoolId = currentSchoolId();
   const orderId = await transaction(async (client) => {
+    // Serialize order revisions for this school and academic period. Locking
+    // the latest row alone does not protect the first order when no row exists.
+    await client.query(
+      'select pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`school-feature-order:${schoolId}:${input.academicYear}:${input.term}`]
+    );
+
     const existing = (await client.query(
       `select id, revision, status from school_feature_orders
         where school_id = $1 and academic_year = $2 and term = $3
