@@ -144,3 +144,18 @@ This branch is an intermediate migration state and must not be deployed or used 
 - Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. Composite tenant foreign keys and school-scoped uniqueness constraints remain outstanding, so this is not yet a tenant-isolation guarantee.
 - Platform administration APIs, school onboarding/code rotation, school-scoped uniqueness and foreign-key constraints, and end-to-end tests remain outstanding.
 - No database was connected, no SQL was executed, and no deployment was performed.
+
+## Implementation progress — tenant-scoped configuration
+
+Additional changes committed to `main`:
+- `src/routes/admins.js`: school administrator listing, creation, status changes, and removal now operate on `school_memberships`. Removing a membership does not delete the global user identity. At least one active school administrator must remain.
+- `src/utils/educationSettings.js`: education-section policies require an authenticated tenant and include an explicit `school_id` predicate.
+- `src/routes/settings.js`: school settings, admission prefixes, and education-section updates now include explicit tenant identifiers.
+- `src/routes/gradingConfig.js`: grading configuration reads and writes are keyed by school and education level.
+- `sql/migrations/20261207_nextech_multitenant_foundation.sql`: staged migration now converts the primary keys of `settings`, `education_level_settings`, `admission_level_settings`, and `grading_level_settings` to tenant-aware keys after the legacy-school backfill.
+
+Important compatibility notes:
+- These route changes require the staged migration to have been tested and applied first; they are not compatible with the current single-school schema as-is.
+- The legacy `src/scripts/init.js` and `src/scripts/seed.js` workflows have not yet been converted to multi-tenant provisioning. Do not run either script as part of this intermediate state. In particular, the seed script contains destructive truncation logic.
+- Settings, grading, admission-prefix and education-policy tables are only part of the configuration audit. Other singleton report configuration tables and all cross-table tenant relationships still need review.
+- No migration, seed, database connection, or deployment was performed for these changes.
