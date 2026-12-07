@@ -640,3 +640,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Attendance and permission-request writes include the tenant identifier; class joins and teacher assignment checks are school-constrained.
 - Source review only. Runtime tests, PostgreSQL validation, migration execution, and two-school isolation tests remain outstanding.
 
+## Latest implementation progress — promotion and graduation tenant scoping
+
+- Class promotion and level graduation now validate and update students/classes within the authenticated school. Class-history records include the tenant identifier.
+- Promotion recommendations use school-scoped settings, approved assessments, and attendance history.
+- Static review only; automated tests, PostgreSQL migration validation, and cross-tenant integration tests remain outstanding.
+
