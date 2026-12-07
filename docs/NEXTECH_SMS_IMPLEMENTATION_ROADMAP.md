@@ -182,3 +182,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Announcement feed functionality remains core; only external delivery actions are subscription-gated. This preserves access to historical in-app notices when a communication subscription expires.
 - Feature key mapping tests have been updated but not executed. Catalogue entries remain an explicit SaaS Admin setup task; no seed rows were added.
 - Next: add HTTP-level tests for entitlement denial/allowance across channel selection, send, retry, and expiry; then audit remaining optional module boundaries before adding further gates.
+
+
+## CI result — billing API test milestone
+
+- GitHub Actions run 314 passed JavaScript syntax validation across `src/` and `test/` and completed `npm test` successfully: 23 passed, 0 failed.
+- The five new HTTP-level tests cover order creation and totals, payment amount validation/submission, approval and activation, rejection without activation, and required future expiry dates.
+- Tests use an in-memory database adapter; disposable PostgreSQL integration, migration, RLS, and cross-tenant validation remain separate release gates.
