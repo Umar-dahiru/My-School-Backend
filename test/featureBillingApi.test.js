@@ -30,7 +30,7 @@ function createState() {
 function createDatabase(state) {
   const client = {
     async query(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
 
       if (statement.startsWith('select id, revision, status from school_feature_orders')) {
         return { rows: state.order ? [{ id: state.order.id, revision: state.order.revision, status: state.order.status }] : [], rowCount: state.order ? 1 : 0 };
@@ -129,7 +129,7 @@ function createDatabase(state) {
 
   return {
     async query(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       if (statement.startsWith('select id, academic_year as "academicyear"')) {
         if (!state.order || state.order.id !== params[1]) return { rows: [], rowCount: 0 };
         return { rows: [state.order], rowCount: 1 };
@@ -146,7 +146,7 @@ function createDatabase(state) {
       throw new Error(`Unexpected query in API test: ${statement}`);
     },
     async queryOne(sql, params = []) {
-      const statement = sql.replace(/\\s+/g, ' ').trim().toLowerCase();
+      const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       if (statement.startsWith('select id from schools')) {
         return state.school && params[0] === SCHOOL_ID ? state.school : undefined;
       }
