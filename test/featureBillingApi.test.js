@@ -32,6 +32,9 @@ function createDatabase(state) {
     async query(sql, params = []) {
       const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
 
+      if (statement.startsWith('with expired as (')) {
+        return { rows: [], rowCount: 0 };
+      }
       if (statement.startsWith('select id, revision, status from school_feature_orders')) {
         return { rows: state.order ? [{ id: state.order.id, revision: state.order.revision, status: state.order.status }] : [], rowCount: state.order ? 1 : 0 };
       }
@@ -293,14 +296,24 @@ test('SaaS Admin rejection records the decision but never activates subscription
   assert.equal(api.state.audit.length, 1);
 });
 
-test('SaaS Admin cannot approve a payment without a future expiry date', async (t) => {
+test('SaaS Admin cannot approve a pending payment without a future expiry date', async (t) => {
   const api = await startApi(createState());
   t.after(() => api.close());
+
+  const draft = await api.request('/api/school-features/orders/current', {
+    academicYear: '2026/2027', term: 'First Term', featureIds: [FEATURE_ONE],
+  }, 'PUT');
+  assert.equal(draft.status, 200);
+  const submitted = await api.request(`/api/school-features/orders/${ORDER_ID}/submit-payment`, {
+    paymentReference: 'BANK-REF-005', amountPaid: 1000.25,
+  });
+  assert.equal(submitted.status, 200);
 
   const response = await api.request(`/api/platform/schools/${SCHOOL_ID}/feature-orders/${ORDER_ID}/decision`, {
     decision: 'approve', note: 'Verified',
   });
 
   assert.equal(response.status, 400);
+  assert.equal(api.state.order.status, 'pending_review');
   assert.equal(api.state.subscriptions.length, 0);
 });
