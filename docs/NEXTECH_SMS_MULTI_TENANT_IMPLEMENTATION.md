@@ -412,3 +412,13 @@ Changes committed to `main`:
 - All lifecycle/code mutations and their audit entries execute in one transaction. No school or platform data was changed in a database; the migration remains unexecuted.
 - Static source review only. Unique-code collision behavior, transaction rollback, suspended-school login rejection, and audit retrieval remain to be verified on a disposable migrated database.
 
+## Implementation progress — optional feature catalog and term billing
+
+- Added staged migration `sql/migrations/20261208_nextech_feature_billing.sql` for the global SaaS feature catalog, school feature orders, immutable order-item price snapshots, active/expired/revoked subscriptions, and school-scoped order event history.
+- Platform APIs now create and update feature catalog entries and their per-term prices. Catalog mutations are written to the platform audit log.
+- School-admin APIs expose the active catalog and term subscriptions, calculate order totals server-side from catalog prices, preserve price/name/key snapshots, and accept payment reference/evidence submissions only when the submitted amount matches the order total.
+- Platform payment review APIs list orders for a selected school and approve/reject a pending submission. Approval creates feature subscriptions with an administrator-specified expiry date; rejection does not activate features. Decisions and provisioning/payment actions are audited.
+- Platform review enters the target school's tenant context before accessing RLS-protected billing records. The feature catalog itself is global.
+- Important remaining work: feature gates are not yet wired into optional modules; no automatic expiry/renewal job exists; payment-provider verification and file-upload handling are not integrated. Approval currently relies on a manually reviewed payment reference/evidence URL.
+- Static source review only. The new billing migration has not been executed, and no API, payment, PostgreSQL, seed, reset, or deployment tests were run.
+
