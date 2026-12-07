@@ -563,3 +563,11 @@ Changes committed to `main`:
 - Added `sql/migrations/20261207_nextech_document_templates.sql`; it is staged only and must be reviewed against the exact tenant foundation and billing schema before any disposable-database validation. It has not been executed.
 - Added `test/documentTemplatesApi.test.js` for HTTP lifecycle and entitlement tests. CI status is pending at this documentation update.
 - Remaining: tenant asset storage, safe preview/rendering, approved data-binding resolution, generated-document persistence, PDF rendering/delivery, and disposable-PostgreSQL RLS/constraint verification.
+
+
+## CI verification — tenant-scoped document template APIs
+
+- GitHub Actions run 357 completed successfully with JavaScript syntax validation and `npm test`: 47 passed, 0 failed.
+- Five HTTP tests exercise the document template lifecycle and the feature gate using injected dependencies.
+- The tests do not execute SQL against PostgreSQL and do not prove RLS, composite foreign keys, trigger enforcement, or transaction rollback.
+- The staged document-template migration has not been run. It includes school-scoped RLS and a trigger preventing updates/deletes of published versions; authorship references use RESTRICT so referential cleanup cannot mutate a published version.
