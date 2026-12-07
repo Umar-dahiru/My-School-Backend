@@ -686,3 +686,8 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Background delivery jobs carry explicit school context, including scheduled recovery of pending deliveries.
 - Static review only. Provider integration, runtime, database, and migration tests remain outstanding.
 
+## Latest implementation progress — administrator safety
+
+- School administrator membership changes now explicitly include tenant scope.
+- The global demo-reset endpoint is disabled to prevent any school administrator from resetting another school's data.
+
