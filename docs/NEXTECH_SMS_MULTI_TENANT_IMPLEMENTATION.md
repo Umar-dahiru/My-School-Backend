@@ -240,3 +240,6 @@ Documentation is substantially consolidated but not yet complete: exact API sche
 
 
 - `docs/NEXTECH_SMS_TENANT_ISOLATION_AUDIT.md` records the partial static audit. It identifies public branding, background delivery jobs, attendance helpers, legacy reset scripts, and several academic route families as outstanding high-risk work. The audit is not an isolation certification.
+
+
+Security configuration review: `src/config.js` currently permits a 16-character JWT secret and defaults omitted teacher passwords to the predictable value `teacher123`. The environment configuration reference records these as production blockers. Production teacher onboarding must use secure invitations or random credentials and a forced password setup flow; the default must not be used.
