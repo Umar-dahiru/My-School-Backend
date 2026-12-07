@@ -31,7 +31,7 @@ This audit records the current known implementation state. "Scoped" means explic
 | Dashboard/overview/school reports | Not fully audited | Scope all aggregates and exported results |
 | Public branding/logo | Legacy global settings lookup | Resolve school explicitly from a validated code/domain; no global fallback |
 | Announcements/messaging/SMS | Not fully audited | Scope announcements, recipient resolution, delivery logs, attachments, provider stats |
-| Email/SMS background jobs | High-risk gap | Carry tenant ID in job payload; load tenant settings and assets; scope every worker query and retry |
+| Email/SMS background jobs | Scheduler now captures the originating school ID and re-establishes tenant context inside the asynchronous callback; the periodic resumer enumerates active schools and processes each school in its own context | Audit all worker/store/provider callback queries and prove concurrent two-school isolation with integration tests |
 | Activity/audit logs | Tenant-aware write helper added | Audit list/filter/export routes and ensure log records cannot cross tenants |
 | Demo reset/seed | Legacy destructive behavior remains | Disable outside disposable development; redesign for tenant-safe fixtures |
 | Feature billing | Not yet implemented as a complete module | Build catalogue, price snapshots, request/payment review, activation, expiry, renewal |
@@ -49,7 +49,7 @@ This audit records the current known implementation state. "Scoped" means explic
 
 ### Background email/SMS delivery
 
-`src/services/channelJobs.js` performs work after the originating HTTP request has completed. Its current queries load announcement/settings/attachment data by record ID and read global settings. Request-scoped AsyncLocalStorage context is not automatically a substitute for an explicit tenant identifier persisted in the queued job. Each job must carry `schoolId`, validate that the announcement belongs to that school, and load that school's branding and attachments.
+`src/services/channelJobs.js` now captures `currentTenantId()` when a delivery job is scheduled, includes the school ID in the in-memory running-job key, and re-establishes that tenant context inside the asynchronous callback with `runWithTenantContext()`. The periodic resumer enumerates active schools and starts each school's pending work inside that school's context. This closes the implicit-context gap for the current in-process scheduler, but worker/store queries, provider callbacks, retries, and concurrent two-school behavior still require a complete audit and integration tests.
 
 ### Attendance helpers
 
