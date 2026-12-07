@@ -765,3 +765,10 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - School feature-order totals, school payment submissions, and SaaS Admin payment approval now use the same helper instead of duplicating rounding expressions. Payment input validation rejects values with more than two decimal places before conversion.
 - Added `test/money.test.js` for database-string conversion, zero values, exact matches, one-cent mismatches, and invalid inputs/precision. Decimal parsing is string-based to avoid binary floating-point rounding and rejects amounts with more than two decimal places.
 - The three focused money-helper tests were executed in an isolated Node.js test harness and passed. The full repository `npm test` suite and database-backed billing workflow tests were not run. This is source-level consistency work; the staged billing migration and database workflow remain unvalidated.
+
+## Latest billing validation review — payment evidence and decimal precision
+
+- Corrected the payment evidence URL schema so string length/URL validation is applied before the HTTPS refinement. Empty evidence strings are normalized to an omitted optional value; non-empty evidence must be a valid HTTPS URL no longer than 1,000 characters.
+- School payment amounts and SaaS feature catalogue prices now use the shared exact minor-unit parser to reject values with more than two decimal places before persistence. This keeps catalog pricing, order totals, payment submission, and approval comparisons on the same precision rule.
+- Executed 14 focused Node.js unit tests in an isolated harness covering feature-key mapping, school-code generation/validation, academic-period resolution, and money conversion/comparison. All 14 passed. This was not the repository-wide test suite; Express/Zod route integration and database-backed billing tests remain outstanding.
+- No database connection, migration, seed, deployment, or production-data operation was performed.
