@@ -730,9 +730,9 @@ The following optional module routes now enforce subscriptions server-side with 
 | `attendance` | Daily attendance and term attendance | `/api/attendance`, `/api/term-attendance` |
 | `school_analytics` | Whole-school summary/reporting | `/api/school-report` |
 
-These keys are canonical integration identifiers defined in `src/utils/featureKeys.js`; protected routers import the constants rather than duplicating string literals. `test/featureKeys.test.js` covers registry uniqueness, key format, route mapping, and immutability (authored, not yet executed). A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` remain ungated.
+These keys are canonical integration identifiers defined in `src/utils/featureKeys.js`; protected routers import the constants rather than duplicating string literals. `test/featureKeys.test.js` covers registry uniqueness, key format, route mapping, and immutability (authored, not yet executed). A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` and ordinary in-app announcements remain ungated.
 
-Do not rename these keys after subscriptions exist without a compatibility/migration plan. This is an initial bounded mapping, not a claim that every planned optional feature has been classified. SMS, messaging, document designer, AI comments, and future portals require separate product decisions and entitlement keys before gating.
+Do not rename these keys after subscriptions exist without a compatibility/migration plan. The initial optional-module mapping now includes `sms_messaging`, which protects the dedicated SMS API and SMS announcement send/retry actions while leaving in-app announcement functionality available. Email delivery, document designer, AI comments, and future portals still need separate product decisions and entitlement keys before gating.
 
 ### Feature entitlement and expiry
 
