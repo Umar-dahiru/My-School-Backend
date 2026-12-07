@@ -538,3 +538,9 @@ Changes committed to `main`:
 - GitHub Actions run 323 (`79bd144206597fe4179d9445ab6d187acaacc385`) completed successfully: JavaScript syntax checks passed and `npm test` reported 25 passed, 0 failed.
 - The two new tests verify that a scheduled delivery job captures and re-establishes its originating school context across asynchronous execution, that running-job identity is school-specific, and that jobs cannot be scheduled without a tenant context.
 - This is unit-level context verification, not a full concurrent two-school database test. Worker SQL, provider callbacks, RLS, and database integration remain release gates.
+
+## Optional-module entitlement middleware tests
+
+- Refactored the feature middleware into an injectable factory while preserving the existing production `requireFeature()` export and behavior.
+- Added HTTP tests for denying inactive entitlements, allowing active entitlements, forwarding lookup failures, and rejecting malformed feature keys.
+- The new tests are awaiting the next GitHub Actions run. They do not replace route-specific entitlement tests or database-backed subscription checks.
