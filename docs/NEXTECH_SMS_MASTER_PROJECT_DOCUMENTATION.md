@@ -703,3 +703,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Existing active global user identities can be linked without changing their global password. Disabled or platform-admin identities are rejected.
 - Source review only. The provisioning transaction has not been executed or database-tested; production use remains blocked pending migration and rollback validation.
 
+## Latest implementation progress — school lifecycle and platform audit
+
+- Platform administrators can suspend/reactivate/archive schools, rotate school codes, review code history, and inspect a platform-wide audit log.
+- Provisioning, status changes, and code rotation record platform audit events transactionally.
+- Runtime/database validation remains outstanding; the platform audit schema is still only a staged migration.
+
