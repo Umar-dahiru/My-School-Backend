@@ -20,6 +20,23 @@ function currentSchoolId() {
 }
 
 async function currentPeriod(input = {}) {
+  const schoolId = currentSchoolId();
+  await query(
+    `with expired as (
+       update school_feature_subscriptions
+          set status = 'expired'
+        where school_id = $1 and status = 'active'
+          and expires_at is not null and expires_at <= now()
+        returning school_id, order_id, feature_id, feature_name_snapshot, expires_at
+     )
+     insert into school_feature_order_events
+       (school_id, order_id, event_type, actor_user_id, note, details)
+     select school_id, order_id, 'expired', null, 'Feature term expired',
+            jsonb_build_object('featureId', feature_id, 'featureName', feature_name_snapshot, 'expiresAt', expires_at)
+       from expired`,
+    [schoolId]
+  );
+
   if (input.academicYear && input.term) return periodSchema.parse(input);
   const settings = await queryOne(
     'select academic_year as "academicYear", current_term as term from settings where school_id = $1',
