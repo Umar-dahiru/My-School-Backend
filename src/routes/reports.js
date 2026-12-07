@@ -95,6 +95,8 @@ function buildHeadTeacherComment({ average, grade, records, missing }) {
 }
 
 async function findClassStudents(classId, year, term = null) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
   const { rows } = await query(
     `select s.id,
             s.admission_no as "admissionNo",
@@ -102,15 +104,16 @@ async function findClassStudents(classId, year, term = null) {
             s.gender,
             s.elective_subject_id as "electiveSubjectId"
        from students s
-      where s.id in (select student_id from assessments
-                      where class_id = $1 and academic_year = $2
-                        and ($3::text is null or term = $3))
+      where s.school_id = $1 and (
+            s.id in (select student_id from assessments
+                      where school_id = $1 and class_id = $2 and academic_year = $3
+                        and ($4::text is null or term = $4))
          or s.id in (select student_id from student_class_history
-                      where class_id = $1 and academic_year = $2)
-         or (s.class_id = $1 and s.status = 'Active'
-             and $2 = (select academic_year from settings))
+                      where school_id = $1 and class_id = $2 and academic_year = $3)
+         or (s.class_id = $2 and s.status = 'Active'
+             and $3 = (select academic_year from settings where school_id = $1)))
       order by s.full_name`,
-    [classId, year, term]
+    [schoolId, classId, year, term]
   );
 
   return rows;
@@ -129,10 +132,12 @@ async function findClassStudents(classId, year, term = null) {
  */
 async function buildClassReport(classId, year, term, { onlyApproved = false, withExtras = false } = {}) {
   const classRow = await queryOne(
-    `select c.id, c.name, c.level, u.name as "classTeacherName"
-       from classes c left join users u on u.id = c.class_teacher_id
-      where c.id = $1`,
-    [classId]
+    `select c.id, c.name, c.level, coalesce(tp.display_name, u.name) as "classTeacherName"
+       from classes c
+       left join school_teacher_profiles tp on tp.school_id = c.school_id and tp.user_id = c.class_teacher_id
+       left join users u on u.id = c.class_teacher_id
+      where c.school_id = $1 and c.id = $2`,
+    [currentTenantId(), classId]
   );
 
   if (!classRow) {
@@ -144,18 +149,18 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
   const { rows: enrollmentRows } = studentIds.length ? await query(
     `select s.id as "studentId", cs.subject_id as "subjectId", sub.name as subject
        from students s
-       join class_subjects cs on cs.class_id = $1
-       join subjects sub on sub.id = cs.subject_id
-      where s.id = any($2::uuid[])
+       join class_subjects cs on cs.school_id = $1 and cs.class_id = $2
+       join subjects sub on sub.school_id = $1 and sub.id = cs.subject_id
+      where s.school_id = $1 and s.id = any($3::uuid[])
         and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)
       union
      select s.id as "studentId", a.subject_id as "subjectId", sub.name as subject
-       from students s join assessments a on a.student_id = s.id
-       join subjects sub on sub.id = a.subject_id
-      where s.id = any($2::uuid[]) and a.class_id = $1 and a.academic_year = $3
-        and ($4::text is null or a.term = $4)
-        and (s.class_id <> $1 or exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = a.subject_id and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)))`,
-    [classId, studentIds, year, term]
+       from students s join assessments a on a.school_id = s.school_id and a.student_id = s.id
+       join subjects sub on sub.school_id = a.school_id and sub.id = a.subject_id
+      where s.school_id = $1 and s.id = any($3::uuid[]) and a.class_id = $2 and a.academic_year = $4
+        and ($5::text is null or a.term = $5)
+        and (s.class_id <> $2 or exists (select 1 from class_subjects cs where cs.school_id = $1 and cs.class_id = $2 and cs.subject_id = a.subject_id and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id)))`,
+    [currentTenantId(), classId, studentIds, year, term]
   ) : { rows: [] };
   const enrolledByStudent = new Map();
   for (const row of enrollmentRows) {
@@ -170,17 +175,17 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
             a.ca1, a.ca2, a.ca3, a.exam, a.total,
             sh.grading_config as "gradingConfig"
        from assessments a
-       join subjects sub on sub.id = a.subject_id
+       join subjects sub on sub.school_id = a.school_id and sub.id = a.subject_id
        left join assessment_sheets sh
-              on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+              on sh.school_id = a.school_id and sh.class_id = a.class_id and sh.subject_id = a.subject_id
              and sh.academic_year = a.academic_year and sh.term = a.term
-      where a.student_id = any($1)
-        and a.academic_year = $2
-        and a.term = $3
-        and a.class_id = $5
-        and ${approvedSql('a', '$4')}
+      where a.school_id = $1 and a.student_id = any($2)
+        and a.academic_year = $3
+        and a.term = $4
+        and a.class_id = $6
+        and ${approvedSql('a', '$5')}
       order by sub.name`,
-    [students.map((student) => student.id), year, term, onlyApproved, classId]
+    [currentTenantId(), students.map((student) => student.id), year, term, onlyApproved, classId]
   );
 
   const fallbackGradingConfig = await getLevelGradingConfig(classRow.level);
@@ -192,14 +197,14 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     const { rows } = await query(
       `select distinct sub.name
          from assessments a
-         join subjects sub on sub.id = a.subject_id
-        where a.student_id = any($1)
-          and a.academic_year = $2
-          and a.term = $3
-          and a.class_id = $5
-          and not ${approvedSql('a', '$4')}
+         join subjects sub on sub.school_id = a.school_id and sub.id = a.subject_id
+        where a.school_id = $1 and a.student_id = any($2)
+          and a.academic_year = $3
+          and a.term = $4
+          and a.class_id = $6
+          and not ${approvedSql('a', '$5')}
         order by sub.name`,
-      [students.map((student) => student.id), year, term, true, classId]
+      [currentTenantId(), students.map((student) => student.id), year, term, true, classId]
     );
 
     pendingSubjects = rows.map((row) => row.name);
@@ -337,29 +342,29 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       `select a.student_id as "studentId",
               round(avg(a.total)::numeric, 1)::float as average
          from assessments a
-        where a.student_id = any($1)
-          and a.academic_year = $2
-          and ${approvedSql('a', '$3')}
+        where a.school_id = $1 and a.student_id = any($2)
+          and a.academic_year = $3
+          and ${approvedSql('a', '$4')}
         group by a.student_id`,
-      [studentIds, year, Boolean(promotionRules?.requireApproval)]
+      [currentTenantId(), studentIds, year, Boolean(promotionRules?.requireApproval)]
     ) : { rows: [] };
     const { rows: sessionAttendance } = session && studentIds.length ? await query(
       `select student_id as "studentId",
               count(*) filter (where status in ('present', 'late'))::int as attended,
               count(*) filter (where status in ('present', 'late', 'absent'))::int as counted
          from attendance
-        where student_id = any($1)
-          and attendance_date between $2::date and $3::date
+        where school_id = $1 and student_id = any($2)
+          and attendance_date between $3::date and $4::date
         group by student_id`,
-      [studentIds, session.from, session.to]
+      [currentTenantId(), studentIds, session.from, session.to]
     ) : { rows: [] };
     const { rows: decisions } = studentIds.length ? await query(
       `select distinct on (student_id) student_id as "studentId", action,
               to_class_id as "toClassId"
          from student_class_history
-        where student_id = any($1) and academic_year = $2
+        where school_id = $1 and student_id = any($2) and academic_year = $3
         order by student_id, created_at desc`,
-      [studentIds, year]
+      [currentTenantId(), studentIds, year]
     ) : { rows: [] };
     const averageByStudent = new Map(sessionAverages.map((item) => [item.studentId, item.average]));
     const attendanceByStudent = new Map(sessionAttendance.map((item) => [
@@ -449,7 +454,7 @@ function assertSomethingApproved(report, onlyApproved) {
  */
 router.get('/class/:classId/development', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
-  const classRow = await queryOne('select id, name, level from classes where id = $1', [req.params.classId]);
+  const classRow = await queryOne('select id, name, level from classes where school_id = $1 and id = $2', [currentTenantId(), req.params.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
   if (!(await canViewClass(req.user, req.params.classId))) {
     throw httpError(403, 'This is not one of your assigned classes.');
@@ -573,7 +578,7 @@ router.get('/class/:classId/students', async (req, res) => {
 // ---------------------------------------------------------------
 router.get('/class/:classId/head-teacher', adminOnly, async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
-  const classRow = await queryOne('select id, name from classes where id = $1', [req.params.classId]);
+  const classRow = await queryOne('select id, name from classes where school_id = $1 and id = $2', [currentTenantId(), req.params.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const headTeacher = await queryOne(
@@ -664,7 +669,7 @@ router.get('/class/:classId', async (req, res) => {
 router.get('/student/:id', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
 
-  const student = await queryOne('select class_id from students where id = $1', [req.params.id]);
+  const student = await queryOne('select class_id from students where school_id = $1 and id = $2', [currentTenantId(), req.params.id]);
 
   if (!student) {
     throw httpError(404, 'Student not found.');
@@ -821,8 +826,9 @@ router.get('/school/zip', adminOnly, async (req, res) => {
   const { rows: classes } = await query(
     `select id, name
        from classes
-      where status = 'active'
-      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], level), name`
+      where school_id = $1 and status = 'active'
+      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], level), name`,
+    [currentTenantId()]
   );
 
   const onlyApproved = await approvalRequired();
