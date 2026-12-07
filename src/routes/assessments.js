@@ -69,11 +69,13 @@ function limitToTeacher(filter, user) {
   filter.add(
     `exists (
        select 1 from teacher_assignments ta
-        where ta.teacher_id = ?
+        where ta.school_id = ?
+          and ta.teacher_id = ?
           and ta.class_id = a.class_id
           and ta.subject_id = a.subject_id
           and ta.status = 'active'
      )`,
+    user.schoolId,
     user.id
   );
 }
@@ -86,6 +88,7 @@ router.get('/', async (req, res) => {
   const { page, limit, offset } = getPagination(req);
   const { year, term, classId, subjectId, teacherId } = req.query;
   const filter = new SqlFilter();
+  filter.add('a.school_id = ?', req.user.schoolId);
 
   limitToTeacher(filter, req.user);
 
@@ -97,12 +100,13 @@ router.get('/', async (req, res) => {
 
   const fromClause = `
     from assessments a
-    join students s   on s.id = a.student_id
-    join classes c    on c.id = a.class_id
-    join subjects sub on sub.id = a.subject_id
+    join students s   on s.id = a.student_id and s.school_id = a.school_id
+    join classes c    on c.id = a.class_id and c.school_id = a.school_id
+    join subjects sub on sub.id = a.subject_id and sub.school_id = a.school_id
     left join users t on t.id = a.teacher_id
     left join assessment_sheets sh
-           on sh.class_id = a.class_id and sh.subject_id = a.subject_id
+           on sh.school_id = a.school_id
+          and sh.class_id = a.class_id and sh.subject_id = a.subject_id
           and sh.academic_year = a.academic_year and sh.term = a.term
     ${filter.where}
   `;
@@ -147,11 +151,15 @@ router.get('/sheet', async (req, res) => {
     `select id, status, review_note as "reviewNote", grading_config as "gradingConfig",
             submitted_at as "submittedAt", reviewed_at as "reviewedAt"
        from assessment_sheets
-      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
-    [classId, subjectId, year, term]
+      where school_id = $1 and class_id = $2 and subject_id = $3
+        and academic_year = $4 and term = $5`,
+    [req.user.schoolId, classId, subjectId, year, term]
   );
 
-  const classRow = await queryOne('select level from classes where id = $1', [classId]);
+  const classRow = await queryOne(
+    'select level from classes where school_id = $1 and id = $2',
+    [req.user.schoolId, classId]
+  );
   const gradingConfig = sheet?.gradingConfig || await getLevelGradingConfig(classRow?.level);
 
   // A draft (when there is one) replaces the saved scores on screen.
@@ -167,17 +175,20 @@ router.get('/sheet', async (req, res) => {
        from students s
        left join assessments a
               on a.student_id = s.id
-             and a.subject_id = $2
-             and a.academic_year = $3
-             and a.term = $4
+             and a.school_id = s.school_id
+             and a.subject_id = $3
+             and a.academic_year = $4
+             and a.term = $5
        left join assessment_drafts d
-              on d.student_id = s.id
-             and d.sheet_id = $5
-      where s.class_id = $1
+              on d.school_id = s.school_id
+             and d.student_id = s.id
+             and d.sheet_id = $6
+      where s.school_id = $1
+        and s.class_id = $2
         and s.status = 'Active'
-        and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $2 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))
+        and exists (select 1 from class_subjects cs where cs.school_id = s.school_id and cs.class_id = $2 and cs.subject_id = $3 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))
       order by s.full_name`,
-    [classId, subjectId, year, term, sheet?.id || null]
+    [req.user.schoolId, classId, subjectId, year, term, sheet?.id || null]
   );
 
   const data = rows.map((row) => {
@@ -224,27 +235,31 @@ router.put('/bulk', async (req, res) => {
 
   const savedSheet = await queryOne(
     `select grading_config as "gradingConfig" from assessment_sheets
-      where class_id = $1 and subject_id = $2 and academic_year = $3 and term = $4`,
-    [input.classId, input.subjectId, input.year, input.term]
+      where school_id = $1 and class_id = $2 and subject_id = $3
+        and academic_year = $4 and term = $5`,
+    [req.user.schoolId, input.classId, input.subjectId, input.year, input.term]
   );
-  const classLevel = await queryOne('select level from classes where id = $1', [input.classId]);
+  const classLevel = await queryOne(
+    'select level from classes where school_id = $1 and id = $2',
+    [req.user.schoolId, input.classId]
+  );
   const gradingConfig = savedSheet?.gradingConfig || await getLevelGradingConfig(classLevel?.level);
   const scoreErrors = input.records.flatMap((record) => validateScoreRecord(record, gradingConfig));
   if (scoreErrors.length) throw httpError(400, [...new Set(scoreErrors)].join(' '));
 
   const inClass = await queryOne(
     `select count(*)::int as total from students s
-      where s.class_id = $1 and s.id = any($2)
-        and exists (select 1 from class_subjects cs where cs.class_id = $1 and cs.subject_id = $3 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))`,
-    [input.classId, studentIds, input.subjectId]
+      where s.school_id = $1 and s.class_id = $2 and s.id = any($3)
+        and exists (select 1 from class_subjects cs where cs.school_id = s.school_id and cs.class_id = $2 and cs.subject_id = $4 and (cs.subject_type = 'general' or s.elective_subject_id = cs.subject_id))`,
+    [req.user.schoolId, input.classId, studentIds, input.subjectId]
   );
 
   if (inClass.total !== studentIds.length) {
     throw httpError(400, 'Some students do not belong to the selected class.');
   }
 
-  const subject = await queryOne('select name from subjects where id = $1', [input.subjectId]);
-  const classRow = await queryOne('select name from classes where id = $1', [input.classId]);
+  const subject = await queryOne('select name from subjects where school_id = $1 and id = $2', [req.user.schoolId, input.subjectId]);
+  const classRow = await queryOne('select name from classes where school_id = $1 and id = $2', [req.user.schoolId, input.classId]);
 
   if (!subject || !classRow) {
     throw httpError(404, 'Class or subject not found.');
@@ -256,9 +271,9 @@ router.put('/bulk', async (req, res) => {
   if (req.user.role === 'admin') {
     const assigned = await queryOne(
       `select teacher_id from teacher_assignments
-        where class_id = $1 and subject_id = $2 and status = 'active'
+        where school_id = $1 and class_id = $2 and subject_id = $3 and status = 'active'
         limit 1`,
-      [input.classId, input.subjectId]
+      [req.user.schoolId, input.classId, input.subjectId]
     );
 
     teacherId = assigned?.teacher_id || req.user.id;
@@ -268,13 +283,13 @@ router.put('/bulk', async (req, res) => {
     // Submitted and approved sheets are locked. (The score page now uses Save draft / Submit;
     // this older route stays for compatibility and follows the same locks.)
     const { rows: [sheet] } = await client.query(
-      `insert into assessment_sheets (class_id, subject_id, academic_year, term, status, grading_config)
-       values ($1, $2, $3, $4, 'draft', $5::jsonb)
+      `insert into assessment_sheets (school_id, class_id, subject_id, academic_year, term, status, grading_config)
+       values ($1, $2, $3, $4, $5, 'draft', $6::jsonb)
        on conflict (class_id, subject_id, academic_year, term)
        do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
                      updated_at = now()
        returning status, grading_config as "gradingConfig"`,
-      [input.classId, input.subjectId, input.year, input.term, JSON.stringify(gradingConfig)]
+      [req.user.schoolId, input.classId, input.subjectId, input.year, input.term, JSON.stringify(gradingConfig)]
     );
 
     if (!isOpenForEntry(sheet.status)) {
