@@ -663,3 +663,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Report-route class/student lookups and academic joins are tenant-scoped; teacher display names use school-specific profile data where available.
 - Static source review only. Automated tests, database execution, migration validation, and two-school integration tests remain outstanding.
 
+## Latest implementation progress — term attendance tenant scoping
+
+- Term attendance sheets, historical rosters, per-student totals, submission, and administrator review/reopening now use explicit school scope.
+- Sheet and record writes include the tenant identifier; SQL parameter positions were statically reviewed.
+- Runtime and migration tests remain outstanding.
+
