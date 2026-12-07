@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { config } from '../config.js';
@@ -14,6 +14,12 @@ import { isRunning, plainMessage, startEmailJob, startSmsJob } from '../services
 import { describeSmsError, getBalance, getBatchStatus, isSmsConfigured } from '../services/textflow.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 const PARENT_AUDIENCES = ['parents_all', 'parents_level', 'parents_class'];
 
@@ -73,8 +79,8 @@ async function loadAnnouncement(id) {
     `select id, title, body, body_format as "bodyFormat", audience, level, class_id as "classId",
             sms_text as "smsText", email_requested as "emailRequested", sms_requested as "smsRequested"
        from announcements
-      where id = $1 and kind = 'announcement'`,
-    [id]
+      where school_id = $1 and id = $2 and kind = 'announcement'`,
+    [currentSchoolId(), id]
   );
 
   if (!announcement) {
@@ -140,7 +146,7 @@ router.post('/:id/sms', adminOnly, async (req, res) => {
     return res.status(202).json({ running: true });
   }
 
-  await query('update announcements set sms_requested = true where id = $1', [announcement.id]);
+  await query('update announcements set sms_requested = true where school_id = $1 and id = $2', [currentSchoolId(), announcement.id]);
 
   const queued = await queueAnnouncementSms(announcement);
   const batch = Number.isInteger(Number(req.body?.batch)) ? Number(req.body.batch) : null;
@@ -165,13 +171,13 @@ async function emailProblems(announcement) {
   const parents = await findParents(announcement);
 
   const { rows: emails } = await query(
-    'select email, status from announcement_deliveries where announcement_id = $1',
-    [announcement.id]
+    'select email, status from announcement_deliveries where school_id = $1 and announcement_id = $2',
+    [currentSchoolId(), announcement.id]
   );
 
   const { rows: texts } = await query(
-    'select phone, status from announcement_sms where announcement_id = $1',
-    [announcement.id]
+    'select phone, status from announcement_sms where school_id = $1 and announcement_id = $2',
+    [currentSchoolId(), announcement.id]
   );
 
   const emailStatus = new Map(emails.map((row) => [row.email, row.status]));
@@ -284,15 +290,15 @@ router.post('/:id/sms-fallback', adminOnly, async (req, res) => {
   }
 
   await query(
-    'update announcements set sms_text = $2, sms_requested = true where id = $1',
-    [announcement.id, text]
+    'update announcements set sms_text = $3, sms_requested = true where school_id = $1 and id = $2',
+    [currentSchoolId(), announcement.id, text]
   );
 
   // A parent whose earlier SMS failed gets another try.
   await query(
     `update announcement_sms set status = 'pending', error = ''
-      where announcement_id = $1 and phone = any($2) and status = 'failed'`,
-    [announcement.id, targets.map((parent) => parent.sms)]
+      where school_id = $1 and announcement_id = $2 and phone = any($3) and status = 'failed'`,
+    [currentSchoolId(), announcement.id, targets.map((parent) => parent.sms)]
   );
 
   await queueSms(announcement.id, targets);
@@ -314,11 +320,11 @@ router.get('/:id/sms-status', adminOnly, async (req, res) => {
   const { rows } = await query(
     `select provider_ref as ref, count(*)::int as phones, coalesce(sum(cost), 0)::float as cost
        from announcement_sms
-      where announcement_id = $1 and provider_ref <> ''
+      where school_id = $1 and announcement_id = $2 and provider_ref <> ''
       group by provider_ref
       order by provider_ref
       limit 20`,
-    [req.params.id]
+    [currentSchoolId(), req.params.id]
   );
 
   const batches = [];
