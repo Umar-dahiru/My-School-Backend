@@ -288,3 +288,18 @@ Changes committed to `main`:
 - `src/routes/results.js`: sheet creation/review, drafts, approval state, correction validation, correction history, and sheet status still need complete tenant scoping. The shared official-score helper itself has already been made tenant-aware.
 - `src/routes/attendance.js`, `src/routes/promotions.js`, and `src/routes/exams.js`: identified unscoped SQL operations remain to be reviewed and corrected.
 - `src/routes/overview.js` and `src/routes/dashboard.js` were source-edited but not integration-tested.
+
+## Implementation progress — tenant-scoped results workflow
+
+- `src/routes/results.js` now resolves the active school from the request tenant context and applies explicit `school_id` predicates to score-sheet lookup, grading-configuration lookup, class/subject descriptions, active-student roster and class-subject eligibility, school settings, teacher-assignment lookup, correction validation, correction-history listing, and assessment-sheet state updates.
+- Assessment-sheet creation and assessment-draft creation now write `school_id`. Draft clearing/deletion and official-score submission/review updates explicitly constrain the school as well as the sheet identifier.
+- Correction-history pagination keeps the tenant predicate as the first SQL filter parameter; optional filters and limit/offset placeholders follow it.
+- The result correction route validates student membership and prior assessment history within the same school. The shared `src/utils/resultsStore.js` remains the tenant-scoped persistence layer for official scores and correction snapshots.
+
+### Review and validation status
+
+- Static inspection confirmed the school-first parameter order for the edited SQL statements, including the draft bulk insert arrays, sheet submission state update, review state update, and correction-validation query.
+- This was a source-level review only. No Node test suite, PostgreSQL query, migration, seed, reset, database connection, or deployment was run.
+- The staged migration and legacy uniqueness constraints remain unvalidated. Do not treat this work as proof of complete tenant isolation or deployment readiness.
+- The older results-route audit notes above are superseded for the listed `results.js` workflows; remaining result-related background jobs, exports, and broader integration tests still require review.
+
