@@ -215,8 +215,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
   const headTeacher = await queryOne(
     `select head_teacher_name as "name", signature
        from report_head_teacher_signatures
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [classId, year, term]
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+    [currentTenantId(), classId, year, term]
   );
   const rows = students.map((student) => {
     const enrolled = enrolledByStudent.get(student.id) || new Map();
@@ -330,7 +330,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       `select require_approval as "requireApproval",
               promotion_pass_mark as "passMark",
               promotion_min_attendance as "minAttendance"
-         from settings`
+         from settings where school_id = $1`, [currentTenantId()]
     );
     const session = sessionDates(year);
     const { rows: sessionAverages } = studentIds.length ? await query(
@@ -492,8 +492,8 @@ router.put('/class/:classId/development', async (req, res) => {
   }
 
   const settingsRow = await queryOne(
-    'select settings, version from report_level_development_settings where level = $1',
-    [canonicalLevel(classRow.level)]
+    'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
+    [currentTenantId(), canonicalLevel(classRow.level)]
   );
   const settings = mergeDevelopmentSettings(settingsRow?.settings);
   const version = settingsRow?.version || 1;
@@ -537,8 +537,9 @@ router.put('/class/:classId/development', async (req, res) => {
                entered_by = excluded.entered_by,
                updated_at = now()`,
         [
-          record.studentId, req.params.classId, input.year, input.term, canonicalLevel(classRow.level),
-          JSON.stringify(record.ratings), record.teacherComment, version, snapshot, req.user.id,
+          currentTenantId(), record.studentId, req.params.classId, input.year, input.term,
+          canonicalLevel(classRow.level), JSON.stringify(record.ratings), record.teacherComment,
+          version, snapshot, req.user.id,
         ]
       );
     }
@@ -578,8 +579,8 @@ router.get('/class/:classId/head-teacher', adminOnly, async (req, res) => {
   const headTeacher = await queryOne(
     `select head_teacher_name as "name", signature
        from report_head_teacher_signatures
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [req.params.classId, year, term]
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+    [currentTenantId(), req.params.classId, year, term]
   );
   res.json({
     class: classRow,
@@ -602,15 +603,16 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
   await transaction(async (client) => {
     await client.query(
       `insert into report_head_teacher_signatures
-         (class_id, academic_year, term, head_teacher_name, signature, updated_by)
-       values ($1, $2, $3, $4, $5, $6)
-       on conflict (class_id, academic_year, term) do update
+         (school_id, class_id, academic_year, term, head_teacher_name, signature, updated_by)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (school_id, class_id, academic_year, term) do update
           set head_teacher_name = excluded.head_teacher_name,
-              signature = case when $7::boolean then excluded.signature
+              signature = case when $8::boolean then excluded.signature
                                else report_head_teacher_signatures.signature end,
               updated_by = excluded.updated_by,
               updated_at = now()`,
       [
+        currentTenantId(),
         req.params.classId,
         input.year,
         input.term,
