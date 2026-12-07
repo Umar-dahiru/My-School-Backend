@@ -224,3 +224,13 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Unknown properties and arbitrary HTML/CSS/JavaScript or data paths are rejected.
 - Added focused tests for valid templates, invalid bindings, unsupported components, unknown properties, asset allowlists, duplicate IDs, payload size, and visibility rules.
 - This is not a complete document designer: CRUD APIs, PostgreSQL persistence, immutable published versions, tenant-authorized asset loading, preview, and PDF rendering remain unfinished.
+
+
+## Document designer persistence and lifecycle APIs — 7 December 2026
+
+- Registered `document_designer` as an optional SaaS feature with the canonical `/api/document-templates` route mapping.
+- Implemented tenant-scoped template creation/list/detail, draft-version updates, validation, immutable publication, new draft version creation from the latest published version, and archive operations.
+- All template APIs require school-admin authorization and an active document-designer entitlement.
+- Added a staged migration with tenant RLS, composite school/template ownership, and a database trigger protecting published versions from update/delete.
+- Added HTTP-level tests for creation, validation/publication, immutable version behaviour, entitlement denial, and rejection of image references until tenant asset storage is available.
+- The migration has not been executed. CI verification for this milestone is pending. Preview, tenant asset upload, data-binding resolution, rendering, generated-document records, and PDF delivery remain unfinished.
