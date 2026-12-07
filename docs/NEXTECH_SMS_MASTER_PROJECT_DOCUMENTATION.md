@@ -730,9 +730,9 @@ The following optional module routes now enforce subscriptions server-side with 
 | `attendance` | Daily attendance and term attendance | `/api/attendance`, `/api/term-attendance` |
 | `school_analytics` | Whole-school summary/reporting | `/api/school-report` |
 
-These keys are canonical integration identifiers defined in `src/utils/featureKeys.js`; protected routers import the constants rather than duplicating string literals. `test/featureKeys.test.js` covers registry uniqueness, key format, route mapping, and immutability (authored, not yet executed). A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` and ordinary in-app announcements remain ungated.
+These keys are canonical integration identifiers defined in `src/utils/featureKeys.js`; protected routers import the constants rather than duplicating string literals. `test/featureKeys.test.js` covers registry uniqueness, key format, route mapping, and immutability; it passed in the latest GitHub Actions CI run. A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` and ordinary in-app announcements remain ungated.
 
-Do not rename these keys after subscriptions exist without a compatibility/migration plan. The initial optional-module mapping now includes `sms_messaging`, which protects the dedicated SMS API and SMS announcement send/retry actions while leaving in-app announcement functionality available. Email delivery, document designer, AI comments, and future portals still need separate product decisions and entitlement keys before gating.
+Do not rename these keys after subscriptions exist without a compatibility/migration plan. The initial optional-module mapping now includes `sms_messaging`, which protects the dedicated SMS API and SMS announcement send/retry actions while leaving in-app announcement functionality available. Email delivery now has its own `email_messaging` key. Document designer, AI comments, and future portals still need implementation and entitlement mapping.
 
 ### Feature entitlement and expiry
 
@@ -782,7 +782,7 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - School feature and platform routers now expose injectable router factories while retaining their normal production exports. This supports isolated HTTP-level testing without changing production database wiring.
 - Added `test/featureBillingApi.test.js` for draft order creation and server-calculated totals, payment amount mismatch/exact match, pending-review transition, SaaS Admin approval/rejection, subscription activation, and expiry-date validation.
 - These tests use an in-memory database adapter and actual Express requests. They are not PostgreSQL integration tests and do not validate SQL semantics, database constraints, transaction rollback, or RLS.
-- The tests are authored but not yet executed. Full repository tests and database-backed integration remain outstanding.
+- GitHub Actions run 314 completed successfully: JavaScript syntax validation passed and all 23 repository Node tests passed, including the five HTTP-level billing API tests. The API tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction tests remain outstanding.
 
 
 ## Latest communications feature integration
@@ -791,4 +791,4 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - SMS entitlement protects the dedicated SMS API, SMS announcement creation, SMS retries/fallback/status actions, and the SMS channel of combined announcement sending.
 - Email entitlement protects email-enabled announcement creation, email test delivery, email send/retry actions, and the email channel of combined announcement sending.
 - The in-app announcement feed and announcement creation without external email/SMS delivery remain core functionality. Read-only announcement access is not blocked solely because a delivery subscription expires; delivery actions require the active entitlement.
-- Feature registry tests now include both communication keys and their route mappings. These tests have not been executed. No feature catalogue rows were seeded; SaaS Admin must create active entries for the exact keys before schools can order them.
+- Feature registry tests now include both communication keys and their route mappings; they passed in GitHub Actions run 314. No feature catalogue rows were seeded; SaaS Admin must create active entries for the exact keys before schools can order them.
