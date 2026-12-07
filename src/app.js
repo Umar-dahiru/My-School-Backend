@@ -3,7 +3,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config.js';
-import { authenticate, requireSchoolMembership } from './middleware/auth.js';
+import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
@@ -32,6 +32,7 @@ import resultsRoutes from './routes/results.js';
 import messagingRoutes from './routes/messaging.js';
 import smsRoutes from './routes/sms.js';
 import overviewRoutes from './routes/overview.js';
+import platformRoutes from './routes/platform.js';
 
 
 const app = express();
@@ -63,6 +64,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/public', brandingRoutes);
+app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 
 
 // ---------- Everything below needs a valid login token ----------
