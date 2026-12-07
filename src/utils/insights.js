@@ -1,11 +1,11 @@
 import { query, queryOne, currentTenantId } from '../db.js';
+import { isAwaitingCompletion } from './sheetRules.js';
 
 function requireSchoolId() {
   const schoolId = currentTenantId();
   if (!schoolId) throw new Error('School context is required for school insights.');
   return schoolId;
 }
-import { isAwaitingCompletion } from './sheetRules.js';
 
 const LEVEL_ORDER = `array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`;
 
@@ -153,9 +153,9 @@ export async function loadCoverage(year) {
 
   const { rows: subjectRows } = await query(
     `with pairs as (
-       select class_id, subject_id from class_subjects
+       select class_id, subject_id from class_subjects where school_id = $1
        union
-       select class_id, subject_id from teacher_assignments where status = 'active'
+       select class_id, subject_id from teacher_assignments where school_id = $1 and status = 'active'
      )
      select sub.id, sub.name, sub.code,
             (select count(distinct p.class_id)
