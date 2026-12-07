@@ -727,3 +727,5 @@ Documentation is consolidated but not formally final. The remaining items that c
 
 - Payment evidence links require HTTPS, payment amounts are matched to the cent, and payment approval is committed atomically with its platform audit event.
 
+- Orders cannot be submitted or approved if any selected feature has since been deactivated; schools must create a revised selection first.
+
