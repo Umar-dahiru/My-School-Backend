@@ -166,3 +166,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The school and platform routers now expose dependency-injected factories for isolated tests; normal application imports retain their default PostgreSQL-backed routers.
 - The tests have not yet been run. Execute the complete repository test suite in a safe local environment, then add disposable-PostgreSQL integration coverage before relying on transaction, constraint, or RLS behavior.
 - Next integration work remains: complete optional-module entitlement mapping and enforcement, while preserving core report-card access and avoiding unapproved changes to existing school entitlements.
+
+
+## Latest optional-module integration milestone
+
+- Integrated the new `sms_messaging` entitlement across the dedicated SMS API and SMS announcement delivery/retry paths.
+- Kept in-app announcements and email-only delivery outside the SMS entitlement gate. SMS-enabled announcement creation and the combined send endpoint enforce the subscription only when SMS is selected.
+- Added canonical feature-registry and route-mapping test coverage. Tests remain unexecuted; no database catalogue rows, migrations, or deployments were changed.
+- Next: add API-level entitlement tests and continue with the next explicitly separable optional module after its route and product boundaries are audited.
