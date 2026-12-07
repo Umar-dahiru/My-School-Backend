@@ -455,4 +455,10 @@ Changes committed to `main`:
 - Background email/SMS jobs now check the owning school's active status before sending. Pending work for suspended/archived schools is left queued and can be resumed if the school is reactivated.
 
 - Payment rejection requires a recorded reason, and approval requires a future expiry date. These decisions are preserved in school order events and platform audit history.
+## Implementation progress — initial optional-module entitlement enforcement
 
+- Added server-side `requireFeature()` gates to exam paper routes (`exam_papers`), daily and term attendance routes (`attendance`), and whole-school reporting routes (`school_analytics`).
+- Each gate is applied at the router level, before endpoint handlers, so direct API calls cannot bypass a frontend visibility check. The entitlement helper checks the authenticated tenant's current academic year/term and denies access when no active subscription exists.
+- Core report-card routes under `/api/reports` remain ungated. SMS, messaging, document designer, AI comments, and future portals have not been assigned feature keys pending explicit catalogue mapping.
+- SaaS Admin must create matching catalogue entries for the three exact keys before schools can order them. No catalogue rows were seeded and no database was accessed.
+- Static source review only. The billing migration remains staged; API tests, disposable-database validation, and full cross-tenant integration tests remain outstanding.
