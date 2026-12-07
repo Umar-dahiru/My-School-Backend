@@ -1,6 +1,6 @@
 # Nextech SMS — Document Designer Technical Design
 
-**Status:** Target architecture; not yet implemented as a complete module.  
+**Status:** Target architecture; initial backend template-validation foundation implemented. Template CRUD, persistence/versioning, asset management, preview, and rendering are not yet implemented.  
 **Initial scope:** Report cards and school academic documents.
 
 ## 1. Goals
@@ -117,3 +117,18 @@ These are proposed endpoints, not present API routes.
 - Historical PDFs remain accessible according to school permissions.
 - Renderer failure does not publish a partial/corrupt document.
 - Large or malicious template payloads are rejected safely.
+
+
+## 10. Initial implementation milestone — declarative template validator
+
+The backend now includes `src/utils/documentTemplate.js` as a pure validation boundary for future template APIs.
+
+- Requires schema version 1 and an explicit page size, orientation, and bounded margins.
+- Allows only the declared text, image, table, divider, and spacer component types.
+- Restricts text bindings to the approved `DOCUMENT_BINDINGS` registry and table rows to `results.subjects`.
+- Restricts table fields, typography, alignment, and colors to explicit enumerations/ranges.
+- Rejects unknown object properties, unsupported components, arbitrary HTML/CSS/JavaScript fields, and arbitrary binding paths.
+- Enforces unique element IDs, a 200-component limit, and a 100 KiB serialized payload limit.
+- Supports an explicit tenant asset allowlist when validating image components.
+
+This validator does not load templates, verify tenant ownership from PostgreSQL, publish immutable versions, resolve student data, sanitize/render HTML, or generate PDFs. Those remain separate implementation milestones. The API must pass a school-scoped asset allowlist after querying authorized assets; the validator's optional allowlist is not a substitute for authorization.
