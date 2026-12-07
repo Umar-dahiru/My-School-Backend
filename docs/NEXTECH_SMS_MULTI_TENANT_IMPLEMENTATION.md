@@ -181,3 +181,21 @@ Additional changes committed to `main`:
 - The report routes still contain broader academic queries that need explicit tenant predicates and cross-tenant relationship checks. RLS is not a substitute, especially if the database role can bypass RLS.
 - Report configuration migration must be tested against a disposable copy of the exact legacy schema. In particular, table existence, dependent constraints, report-header defaults, and key conversion must be verified before any rollout.
 - No database was connected, no migration or seed was executed, and no deployment was performed. Tests have not been run.
+
+## Implementation progress — core academic records
+
+Additional tenant-scoping work committed to `main`:
+- `src/routes/students.js`: student listing, lookup, create/update/delete, admission-number checks, admission prefixes, elective validation, and Excel import now use the active school identifier. Student joins to classes and subjects are constrained to the same school.
+- `src/routes/classes.js`: class listing/detail/create/update/delete, student counts, class-subject associations, and class teacher validation now use the active school. A class teacher must have an active `teacher` membership in that school.
+- `src/routes/subjects.js`: subject listing/create/update/delete and class lookup are school-scoped.
+- `src/routes/assignments.js`: assignment listing, creation, update, deletion, and class/subject validation are school-scoped. Assignment recipients must have an active teacher membership in the same school.
+
+### Known incomplete work
+
+- `src/routes/teachers.js` still uses legacy global-user teacher management. It must be redesigned around global identity plus school-specific membership/profile data before new teacher onboarding is considered complete.
+- The teacher profile attributes (such as qualification and employment date) are currently stored on the global user record. A tenant-owned staff profile table is likely required to avoid one school's employment data overwriting another's.
+- Other academic routes (assessments, exams, attendance, promotions, class history, report approvals and result compilation) still need a full explicit school predicate and membership/relationship audit.
+- Composite tenant foreign keys and school-scoped uniqueness constraints remain incomplete. RLS alone is not accepted as the isolation proof.
+- Several route changes are static code edits only. Tests and migration compatibility have not been verified.
+
+No database connection, SQL execution, migration, seed, reset, or deployment was performed.
