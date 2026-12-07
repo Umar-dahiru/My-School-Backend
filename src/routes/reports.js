@@ -205,7 +205,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     pendingSubjects = rows.map((row) => row.name);
   }
 
-  const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings');
+  const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings where school_id = $1', [currentTenantId()]);
 
   // Union of subjects enrolled by at least one student in this class.
   const subjectMap = new Map();
@@ -634,8 +634,8 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
   const headTeacher = await queryOne(
     `select head_teacher_name as "name", signature
        from report_head_teacher_signatures
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [req.params.classId, input.year, input.term]
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+    [currentTenantId(), req.params.classId, input.year, input.term]
   );
   res.json({
     headTeacher: headTeacher || { name: '', signature: '' },
