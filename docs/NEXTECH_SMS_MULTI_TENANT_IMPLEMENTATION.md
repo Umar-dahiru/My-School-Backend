@@ -361,3 +361,14 @@ Changes committed to `main`:
 - Frontend integration remains required: login and public-logo requests must pass the entered school code (for example, `/branding?schoolCode=NXT-A7K92P`). No frontend repository was changed in this milestone.
 - This route depends on the staged tenant schema and has not been tested against a migrated database. No database, migration, seed, reset, or deployment was performed.
 
+## Implementation progress — tenant-scoped announcements, messaging and delivery jobs
+
+- `src/routes/announcements.js` now scopes announcement visibility, creation, read receipts, recipient reports, email/SMS status, attachments, and deletion to the authenticated school. Teacher visibility checks use school-scoped teacher assignments.
+- `src/services/recipients.js` resolves parents from tenant-scoped student/class records and staff from active school memberships rather than global user roles.
+- `src/services/queues.js` and `src/services/deliveryStores.js` now write/read/update delivery rows with `school_id`. Delivery quota counts are per school.
+- `src/routes/messaging.js` and `src/routes/sms.js` scope announcement sends, fallback SMS, SMS history, retry, status, school statistics, and test-message school branding.
+- `src/services/channelJobs.js` now scopes background sends and delivery notes. The periodic resumer enumerates active schools, enters each tenant context separately, and resumes only that school's pending deliveries. Email logo URLs include the matching school code for the public logo endpoint.
+- `src/routes/activity.js` now filters activity history by the authenticated school.
+- Static review checked the school-first delivery query parameters, SMS bulk-send insert values, and school-aware background-resumer flow. No runtime jobs, provider sends, tests, PostgreSQL queries, migration, seed, reset, database connection, or deployment were run.
+- The staged schema and background-worker behavior still require validation on a disposable migrated database before production use.
+
