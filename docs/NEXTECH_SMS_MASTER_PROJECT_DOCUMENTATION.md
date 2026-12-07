@@ -651,3 +651,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Exam papers, question banks, teacher access, lifecycle updates, and PDF/ZIP exports now use the authenticated school's data. Export branding and exam-question aggregates are tenant-scoped.
 - Static source review only; automated tests, PostgreSQL validation, migration execution, and cross-tenant integration tests remain outstanding.
 
+## Latest implementation progress — whole-school report tenant scoping
+
+- Whole-school PDF reporting now uses tenant-scoped school details, enrolment and teacher counts, class/section summaries, grade distribution, academic averages, and attendance statistics.
+- Class-teacher display names use school-specific profile data where available.
+- Static source review only; automated tests, database validation, and migration/integration testing remain outstanding.
+
