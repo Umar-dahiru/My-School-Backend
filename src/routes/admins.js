@@ -129,8 +129,8 @@ router.patch('/:id/status', async (req, res) => {
     }
 
     await client.query(
-      'update school_memberships set status = $1, updated_at = now() where id = $2',
-      [status, membership.id]
+      'update school_memberships set status = $1, updated_at = now() where id = $2 and school_id = $3',
+      [status, membership.id, req.user.schoolId]
     );
     await logActivity(
       req.user,
@@ -172,7 +172,7 @@ router.delete('/:id', async (req, res) => {
       throw httpError(409, 'At least one active school administrator must remain.');
     }
 
-    await client.query('delete from school_memberships where id = $1', [membership.id]);
+    await client.query('delete from school_memberships where id = $1 and school_id = $2', [membership.id, req.user.schoolId]);
     await logActivity(req.user, 'School administrator removed', membership.name, client);
   });
 
