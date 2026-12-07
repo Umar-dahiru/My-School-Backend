@@ -174,3 +174,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Kept in-app announcements and email-only delivery outside the SMS entitlement gate. SMS-enabled announcement creation and the combined send endpoint enforce the subscription only when SMS is selected.
 - Added canonical feature-registry and route-mapping test coverage. Tests remain unexecuted; no database catalogue rows, migrations, or deployments were changed.
 - Next: add API-level entitlement tests and continue with the next explicitly separable optional module after its route and product boundaries are audited.
+
+
+## Communications module integration status
+
+- SMS delivery and email delivery now have separate entitlement keys and server-side checks.
+- Announcement feed functionality remains core; only external delivery actions are subscription-gated. This preserves access to historical in-app notices when a communication subscription expires.
+- Feature key mapping tests have been updated but not executed. Catalogue entries remain an explicit SaaS Admin setup task; no seed rows were added.
+- Next: add HTTP-level tests for entitlement denial/allowance across channel selection, send, retry, and expiry; then audit remaining optional module boundaries before adding further gates.
