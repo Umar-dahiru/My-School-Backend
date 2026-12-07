@@ -159,8 +159,8 @@ router.patch('/review', adminOnly, async (req, res) => {
   const status = input.decision === 'approve' ? 'approved' : 'draft';
   const result = await query(
     `update term_attendance_sheets
-        set status = $4, reviewed_by = $5, reviewed_at = now(),
-            review_note = $6, updated_at = now()
+        set status = $5, reviewed_by = $6, reviewed_at = now(),
+            review_note = $7, updated_at = now()
       where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
         and (( $8::text = 'approve' and status = 'submitted')
           or ($8::text = 'reopen' and status in ('submitted', 'approved')))
