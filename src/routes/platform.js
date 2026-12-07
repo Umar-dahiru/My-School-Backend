@@ -389,14 +389,18 @@ router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, r
         throw httpError(409, 'The recorded payment amount does not match the order total.');
       }
       const { rows: items } = await client.query(
-        `select id, feature_id, feature_key_snapshot, feature_name_snapshot,
-                price_per_term_snapshot, currency
-           from school_feature_order_items
-          where school_id = $1 and order_id = $2
-          order by feature_name_snapshot`,
+        `select oi.id, oi.feature_id, oi.feature_key_snapshot, oi.feature_name_snapshot,
+                oi.price_per_term_snapshot, oi.currency, f.is_active as "featureActive"
+           from school_feature_order_items oi
+           join saas_features f on f.id = oi.feature_id
+          where oi.school_id = $1 and oi.order_id = $2
+          order by oi.feature_name_snapshot`,
         [schoolId, orderId]
       );
       if (!items.length) throw httpError(409, 'This order has no feature items.');
+      if (items.some((item) => !item.featureActive)) {
+        throw httpError(409, 'A selected feature is no longer active. Reject this order so the school can submit a revised selection.');
+      }
 
       await client.query(
         `update school_feature_orders
