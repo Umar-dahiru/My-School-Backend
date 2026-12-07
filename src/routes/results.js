@@ -217,14 +217,15 @@ router.put('/draft', async (req, res) => {
 
     if (filled.length > 0) {
       await client.query(
-        `insert into assessment_drafts (sheet_id, student_id, ca1, ca2, ca3, exam, updated_by)
-         select $1::uuid, r.student_id, r.ca1, r.ca2, r.ca3, r.exam, $2::uuid
-           from unnest($3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[])
+        `insert into assessment_drafts (school_id, sheet_id, student_id, ca1, ca2, ca3, exam, updated_by)
+         select $1::uuid, $2::uuid, r.student_id, r.ca1, r.ca2, r.ca3, r.exam, $3::uuid
+           from unnest($4::uuid[], $5::int[], $6::int[], $7::int[], $8::int[])
                 as r(student_id, ca1, ca2, ca3, exam)
          on conflict (sheet_id, student_id)
          do update set ca1 = excluded.ca1, ca2 = excluded.ca2, ca3 = excluded.ca3,
                        exam = excluded.exam, updated_by = excluded.updated_by, updated_at = now()`,
         [
+          currentSchoolId(),
           sheet.id,
           req.user.id,
           filled.map((row) => row.studentId),
@@ -238,8 +239,8 @@ router.put('/draft', async (req, res) => {
 
     if (blank.length > 0) {
       await client.query(
-        'delete from assessment_drafts where sheet_id = $1 and student_id = any($2)',
-        [sheet.id, blank.map((row) => row.studentId)]
+        'delete from assessment_drafts where school_id = $1 and sheet_id = $2 and student_id = any($3)',
+        [currentSchoolId(), sheet.id, blank.map((row) => row.studentId)]
       );
     }
 
@@ -269,7 +270,7 @@ router.post('/submit', async (req, res) => {
   const gradingConfig = await gradingConfigFor(input);
   assertConfiguredScores(input.records, gradingConfig, { allowMissing: true });
 
-  const students = await activeStudents(input.classId, input.subjectId);
+  const students = await activeStudents(input.classId, input.subjectId, currentSchoolId());
   const allowed = new Set(students.map((student) => student.id));
 
   if (input.records.some((record) => !allowed.has(record.studentId))) {
@@ -323,18 +324,21 @@ router.post('/submit', async (req, res) => {
       reason,
     });
 
-    await client.query('delete from assessment_drafts where sheet_id = $1', [sheet.id]);
+    await client.query(
+      'delete from assessment_drafts where school_id = $1 and sheet_id = $2',
+      [currentSchoolId(), sheet.id]
+    );
 
     await client.query(
       `update assessment_sheets
-          set status = $2,
-              submitted_by = $3,
+          set status = $3,
+              submitted_by = $4,
               submitted_at = now(),
-              reviewed_by = case when $2::text = 'approved' and $4::boolean then $3::uuid else null end,
-              reviewed_at = case when $2::text = 'approved' then now() else null end,
+              reviewed_by = case when $3::text = 'approved' and $5::boolean then $4::uuid else null end,
+              reviewed_at = case when $3::text = 'approved' then now() else null end,
               updated_at = now()
-        where id = $1`,
-      [sheet.id, status, req.user.id, req.user.role === 'admin']
+        where school_id = $1 and id = $2`,
+      [currentSchoolId(), sheet.id, status, req.user.id, req.user.role === 'admin']
     );
 
     await logActivity(
@@ -380,7 +384,7 @@ router.post('/review', adminOnly, async (req, res) => {
 
   await query(
     `update assessment_sheets
-        set status = $2, reviewed_by = $3, reviewed_at = now(), review_note = $4, updated_at = now()
+        set status = $3, reviewed_by = $4, reviewed_at = now(), review_note = $5, updated_at = now()
       where school_id = $1 and id = $2`,
     [currentSchoolId(), sheet.id, status, req.user.id, input.note]
   );
@@ -404,7 +408,7 @@ router.post('/correct', adminOnly, async (req, res) => {
 
   assertNoDuplicates(input.records);
 
-  const sheet = await queryOne(SHEET_BY_KEY, keyParams(input));
+  const sheet = await queryOne(SHEET_BY_KEY, keyParams(input, currentSchoolId()));
 
   if (!sheet || isOpenForEntry(sheet.status)) {
     throw httpError(409, 'This sheet is still open. Correct it with normal score entry, then submit it.');
