@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { config } from '../config.js';
@@ -25,6 +25,12 @@ import {
 } from '../services/textflow.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 router.use(adminOnly);
 
@@ -100,13 +106,16 @@ router.get('/stats', async (_req, res) => {
             count(*) filter (where status = 'pending')::int as pending,
             coalesce(sum(cost) filter (where status = 'sent'), 0)::float as cost
        from announcement_sms
-      where created_at >= date_trunc('month', now())`
+      where school_id = $1 and created_at >= date_trunc('month', now())`,
+    [currentSchoolId()]
   );
 
   const all = await queryOne(
     `select count(*) filter (where status = 'sent')::int as sent,
             coalesce(sum(cost) filter (where status = 'sent'), 0)::float as cost
-       from announcement_sms`
+       from announcement_sms
+      where school_id = $1`,
+    [currentSchoolId()]
   );
 
   res.json({ month, all });
@@ -117,7 +126,8 @@ router.get('/history', async (req, res) => {
   const { page, limit, offset } = getPagination(req, 50);
 
   const count = await queryOne(
-    'select count(distinct announcement_id)::int as total from announcement_sms'
+    'select count(distinct announcement_id)::int as total from announcement_sms where school_id = $1',
+    [currentSchoolId()]
   );
 
   const { rows } = await query(
@@ -134,11 +144,12 @@ router.get('/history', async (req, res) => {
             coalesce(sum(s.cost), 0)::float                     as cost,
             a.sms_note as note
        from announcements a
-       join announcement_sms s on s.announcement_id = a.id
+       join announcement_sms s on s.school_id = a.school_id and s.announcement_id = a.id
+      where a.school_id = $1
       group by a.id
       order by a.created_at desc
-      limit $1 offset $2`,
-    [limit, offset]
+      limit $2 offset $3`,
+    [currentSchoolId(), limit, offset]
   );
 
   res.json({ data: rows, total: count.total, page, limit });
@@ -151,8 +162,8 @@ router.get('/messages/:id', async (req, res) => {
     `select id, kind, title, sms_text as message, created_by_name as "createdByName",
             created_at as "createdAt", sms_note as note
        from announcements
-      where id = $1 and sms_requested`,
-    [req.params.id]
+      where school_id = $1 and id = $2 and sms_requested`,
+    [currentSchoolId(), req.params.id]
   );
 
   if (!message) {
@@ -162,9 +173,9 @@ router.get('/messages/:id', async (req, res) => {
   const { rows } = await query(
     `select phone, guardian_name as name, batch, status, error, cost::float as cost, sent_at as "sentAt"
        from announcement_sms
-      where announcement_id = $1
+      where school_id = $1 and announcement_id = $2
       order by batch, guardian_name, phone`,
-    [message.id]
+    [currentSchoolId(), message.id]
   );
 
   res.json({ message, recipients: rows, running: isRunning('sms', message.id) });
@@ -173,7 +184,7 @@ router.get('/messages/:id', async (req, res) => {
 
 // Send (or send again) what is waiting or failed. Body: { batch? }
 router.post('/messages/:id/retry', async (req, res) => {
-  const message = await queryOne('select id, title, sms_text from announcements where id = $1 and sms_requested', [req.params.id]);
+  const message = await queryOne('select id, title, sms_text from announcements where school_id = $1 and id = $2 and sms_requested', [currentSchoolId(), req.params.id]);
 
   if (!message || !message.sms_text) {
     throw httpError(404, 'Message not found.');
@@ -201,11 +212,11 @@ router.get('/messages/:id/status', async (req, res) => {
   const { rows } = await query(
     `select provider_ref as ref, count(*)::int as phones, coalesce(sum(cost), 0)::float as cost
        from announcement_sms
-      where announcement_id = $1 and provider_ref <> ''
+      where school_id = $1 and announcement_id = $2 and provider_ref <> ''
       group by provider_ref
       order by provider_ref
       limit 20`,
-    [req.params.id]
+    [currentSchoolId(), req.params.id]
   );
 
   const batches = [];
@@ -320,11 +331,11 @@ router.post('/send', async (req, res) => {
   // on the Announcements page. (The audience column needs a value; it is not used for these.)
   const created = await queryOne(
     `insert into announcements
-            (title, body, body_format, audience, level, class_id, kind,
+            (school_id, title, body, body_format, audience, level, class_id, kind,
              created_by, created_by_name, sms_requested, sms_text)
-     values ($1, $2, 'text', 'parents_all', null, null, 'sms', $3, $4, true, $2)
+     values ($1, $2, $3, 'text', 'parents_all', null, null, 'sms', $4, $5, true, $3)
      returning id`,
-    [`SMS to ${plan.label}: ${excerpt}`, input.message, req.user.id, req.user.name]
+    [currentSchoolId(), `SMS to ${plan.label}: ${excerpt}`, input.message, req.user.id, req.user.name]
   );
 
   const queued = plan.numbers
@@ -352,7 +363,7 @@ router.post('/test', async (req, res) => {
     throw httpError(409, 'SMS is not set up yet. Add TEXTFLOW_API_TOKEN to .env and restart the server.');
   }
 
-  const school = await queryOne('select school_name from settings');
+  const school = await queryOne('select school_name from settings where school_id = $1', [currentSchoolId()]);
 
   try {
     const result = await sendSms({ recipients: [number], message: `Test message from ${school.school_name}. SMS is working.` });
