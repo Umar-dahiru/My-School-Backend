@@ -720,6 +720,20 @@ Documentation is consolidated but not formally final. The remaining items that c
 - SaaS Admin can approve or reject submitted orders. Approval creates school-specific feature subscriptions with an explicit expiry date; rejection does not activate features.
 - Price/name/key snapshots and order history are retained. The billing schema is staged only; module feature gates, automated expiry/renewal, payment-provider verification, and runtime/database tests remain outstanding.
 
+### Backend subscription enforcement — initial module mapping
+
+The following optional module routes now enforce subscriptions server-side with `requireFeature()`. Requests fail closed with HTTP 403 when the school has no active subscription for the current academic year and term.
+
+| Feature key | Protected backend module | Route mount |
+|---|---|---|
+| `exam_papers` | Exam paper authoring, submission, reopening, and PDF/ZIP export | `/api/exam-papers` |
+| `attendance` | Daily attendance and term attendance | `/api/attendance`, `/api/term-attendance` |
+| `school_analytics` | Whole-school summary/reporting | `/api/school-report` |
+
+These keys are canonical integration identifiers. A SaaS Admin must create matching active entries in the feature catalogue before schools can order them; no feature rows are automatically seeded. Existing subscriptions are checked against the school settings academic year/current term. Core report cards under `/api/reports` remain ungated.
+
+Do not rename these keys after subscriptions exist without a compatibility/migration plan. This is an initial bounded mapping, not a claim that every planned optional feature has been classified. SMS, messaging, document designer, AI comments, and future portals require separate product decisions and entitlement keys before gating.
+
 ### Feature entitlement and expiry
 
 - Tenant-aware feature entitlement helpers now check active subscriptions for the current school term. Expired subscriptions are denied and lazily marked expired with an audit event; records are retained.
