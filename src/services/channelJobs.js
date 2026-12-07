@@ -14,9 +14,12 @@ const PAUSE_BETWEEN_SMS_BLOCKS_MS = 1500;     // TextFlow allows 60 requests a m
 
 // Jobs that are running right now, so the same one is never started twice.
 const running = new Set();
-const key = (channel, announcementId) => `${channel}:${announcementId}`;
+const key = (channel, schoolId, announcementId) => `${channel}:${schoolId}:${announcementId}`;
 
-export const isRunning = (channel, announcementId) => running.has(key(channel, announcementId));
+export const isRunning = (channel, announcementId) => {
+  const schoolId = currentTenantId();
+  return schoolId ? running.has(key(channel, schoolId, announcementId)) : false;
+};
 
 
 // ---------------------------------------------------------------
@@ -148,15 +151,24 @@ async function sendPendingSms(announcementId, options) {
 }
 
 
-function start(channel, announcementId, work) {
-  const id = key(channel, announcementId);
+/**
+ * Schedule work with an explicit copy of the current school context. The
+ * tenant ID is captured before leaving the request/resumer and re-established
+ * inside the asynchronous callback, rather than relying only on implicit
+ * AsyncLocalStorage propagation through the scheduler.
+ */
+export function scheduleTenantJob(channel, announcementId, work) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('A school context is required to schedule a delivery job.');
 
+  const id = key(channel, schoolId, announcementId);
   if (running.has(id)) return false;
 
   running.add(id);
 
   setImmediate(() => {
-    work()
+    Promise.resolve()
+      .then(() => runWithTenantContext(schoolId, work))
       .catch((error) => console.error(`${channel} job failed:`, error))
       .finally(() => running.delete(id));
   });
@@ -167,11 +179,11 @@ function start(channel, announcementId, work) {
 
 /** Send the waiting (and failed) emails in the background. Returns false if already running. */
 export const startEmailJob = (announcementId, options = {}) =>
-  start('email', announcementId, () => sendPendingEmails(announcementId, options));
+  scheduleTenantJob('email', announcementId, () => sendPendingEmails(announcementId, options));
 
 /** Send the waiting (and failed) SMS messages in the background. */
 export const startSmsJob = (announcementId, options = {}) =>
-  start('sms', announcementId, () => sendPendingSms(announcementId, options));
+  scheduleTenantJob('sms', announcementId, () => sendPendingSms(announcementId, options));
 
 
 // ---------------------------------------------------------------
