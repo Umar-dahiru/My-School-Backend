@@ -657,3 +657,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Class-teacher display names use school-specific profile data where available.
 - Static source review only; automated tests, database validation, and migration/integration testing remain outstanding.
 
+## Latest implementation progress — report-card and broadsheet tenant scoping
+
+- Report-card rosters, scores, subject enrolments, development assessments, Head Teacher details, promotion recommendations, attendance history, cumulative broadsheets, and PDF/ZIP outputs now use the authenticated school's records.
+- Report-route class/student lookups and academic joins are tenant-scoped; teacher display names use school-specific profile data where available.
+- Static source review only. Automated tests, database execution, migration validation, and two-school integration tests remain outstanding.
+
