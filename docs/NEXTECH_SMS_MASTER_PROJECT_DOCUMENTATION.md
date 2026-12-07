@@ -709,3 +709,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Provisioning, status changes, and code rotation record platform audit events transactionally.
 - Runtime/database validation remains outstanding; the platform audit schema is still only a staged migration.
 
+## Latest implementation progress — optional feature billing
+
+- SaaS Admin can manage feature catalog entries and per-term prices. Schools can select features, view server-calculated term totals, and submit payment references and evidence.
+- SaaS Admin can approve or reject submitted orders. Approval creates school-specific feature subscriptions with an explicit expiry date; rejection does not activate features.
+- Price/name/key snapshots and order history are retained. The billing schema is staged only; module feature gates, automated expiry/renewal, payment-provider verification, and runtime/database tests remain outstanding.
+
