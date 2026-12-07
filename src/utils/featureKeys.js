@@ -7,6 +7,7 @@ export const FEATURE_KEYS = Object.freeze({
   ATTENDANCE: 'attendance',
   SCHOOL_ANALYTICS: 'school_analytics',
   SMS_MESSAGING: 'sms_messaging',
+  EMAIL_MESSAGING: 'email_messaging',
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -33,5 +34,11 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     name: 'SMS Messaging',
     description: 'Send and manage school SMS messages and SMS announcement delivery.',
     routes: Object.freeze(['/api/sms', '/api/announcements (when channels.sms=true)', '/api/announcements/:id/send (when smsRequested=true)', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.EMAIL_MESSAGING,
+    name: 'Email Messaging',
+    description: 'Send school announcements and transactional school email communications.',
+    routes: Object.freeze(['/api/announcements (when channels.email=true)', '/api/announcements/:id/send (when emailRequested=true)', '/api/announcements/email-test', '/api/announcements/:id/email']),
   }),
 ]);
