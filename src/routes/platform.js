@@ -5,6 +5,7 @@ import { query, queryOne, transaction, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
+import { amountsMatchToMinorUnit } from '../utils/money.js';
 
 const router = Router();
 
@@ -397,7 +398,7 @@ router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, r
     }
 
     if (input.decision === 'approve') {
-      if (Math.round(Number(order.total) * 100) !== Math.round(Number(order.amount_paid) * 100)) {
+      if (!amountsMatchToMinorUnit(order.total, order.amount_paid)) {
         throw httpError(409, 'The recorded payment amount does not match the order total.');
       }
       const { rows: items } = await client.query(
