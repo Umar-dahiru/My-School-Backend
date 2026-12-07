@@ -208,6 +208,13 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     const id = schoolId();
 
     const published = await transaction(async (client) => {
+      const template = (await client.query(
+        'select id, status from document_templates where school_id = $1 and id = $2 for update',
+        [id, templateId]
+      )).rows[0];
+      if (!template) throw httpError(404, 'Document template not found.');
+      if (template.status === 'archived') throw httpError(409, 'Archived templates cannot publish new versions.');
+
       const version = (await client.query(
         `select id, definition, status
            from document_template_versions
