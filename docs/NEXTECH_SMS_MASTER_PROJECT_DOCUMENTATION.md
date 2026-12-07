@@ -783,3 +783,12 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Added `test/featureBillingApi.test.js` for draft order creation and server-calculated totals, payment amount mismatch/exact match, pending-review transition, SaaS Admin approval/rejection, subscription activation, and expiry-date validation.
 - These tests use an in-memory database adapter and actual Express requests. They are not PostgreSQL integration tests and do not validate SQL semantics, database constraints, transaction rollback, or RLS.
 - The tests are authored but not yet executed. Full repository tests and database-backed integration remain outstanding.
+
+
+## Latest communications feature integration
+
+- Added separate canonical optional-feature keys for `sms_messaging` and `email_messaging`.
+- SMS entitlement protects the dedicated SMS API, SMS announcement creation, SMS retries/fallback/status actions, and the SMS channel of combined announcement sending.
+- Email entitlement protects email-enabled announcement creation, email test delivery, email send/retry actions, and the email channel of combined announcement sending.
+- The in-app announcement feed and announcement creation without external email/SMS delivery remain core functionality. Read-only announcement access is not blocked solely because a delivery subscription expires; delivery actions require the active entitlement.
+- Feature registry tests now include both communication keys and their route mappings. These tests have not been executed. No feature catalogue rows were seeded; SaaS Admin must create active entries for the exact keys before schools can order them.
