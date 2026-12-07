@@ -731,3 +731,5 @@ Documentation is consolidated but not formally final. The remaining items that c
 
 - Added an explicit manual command to grant platform-admin access to an existing active user. It was not executed; database selection and account authorization must be verified before use.
 
+- Background email and SMS delivery now checks school lifecycle status before sending, preventing queued work from running for suspended or archived schools.
+
