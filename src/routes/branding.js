@@ -40,7 +40,7 @@ router.get('/branding', async (req, res) => {
 // Public school logo for email headers and the signed-in application shell.
 router.get('/logo', async (req, res) => {
   const brand = await loadPublicBranding(requestedSchoolCode(req));
-  const match = /^data:(image\\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(brand.logo || '');
+  const match = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(brand.logo || '');
 
   if (!match) {
     return res.status(404).json({ error: 'The school has no logo.' });
