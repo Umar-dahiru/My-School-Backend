@@ -1,0 +1,239 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
+import { adminOnly } from '../middleware/auth.js';
+import { httpError } from '../middleware/errors.js';
+
+const router = Router();
+router.use(adminOnly);
+
+const TERMS = ['First Term', 'Second Term', 'Third Term'];
+const periodSchema = z.object({
+  academicYear: z.string().trim().min(4).max(20),
+  term: z.enum(TERMS),
+});
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
+
+async function currentPeriod(input = {}) {
+  if (input.academicYear && input.term) return periodSchema.parse(input);
+  const settings = await queryOne(
+    'select academic_year as "academicYear", current_term as term from settings where school_id = $1',
+    [currentSchoolId()]
+  );
+  if (!settings) throw httpError(409, 'School academic settings are not configured.');
+  return periodSchema.parse({
+    academicYear: input.academicYear || settings.academicYear,
+    term: input.term || settings.term,
+  });
+}
+
+async function loadOrder(orderId, schoolId) {
+  const order = await queryOne(
+    `select id, academic_year as "academicYear", term, status, currency,
+            subtotal::float as subtotal, total::float as total,
+            amount_paid::float as "amountPaid", payment_reference as "paymentReference",
+            payment_evidence_url as "paymentEvidenceUrl", submitted_at as "submittedAt",
+            reviewed_at as "reviewedAt", review_note as "reviewNote"
+       from school_feature_orders
+      where school_id = $1 and id = $2`,
+    [schoolId, orderId]
+  );
+  if (!order) throw httpError(404, 'Feature order not found.');
+  const { rows: items } = await query(
+    `select id, feature_id as "featureId", feature_key_snapshot as "featureKey",
+            feature_name_snapshot as "featureName",
+            price_per_term_snapshot::float as "pricePerTerm", currency
+       from school_feature_order_items
+      where school_id = $1 and order_id = $2
+      order by feature_name_snapshot`,
+    [schoolId, orderId]
+  );
+  return { ...order, items };
+}
+
+router.get('/catalog', async (req, res) => {
+  const period = await currentPeriod(req.query);
+  const schoolId = currentSchoolId();
+  const { rows } = await query(
+    `select f.id, f.feature_key as "featureKey", f.name, f.description,
+            f.price_per_term::float as "pricePerTerm", f.currency,
+            sub.status as "subscriptionStatus", sub.expires_at as "expiresAt"
+       from saas_features f
+       left join school_feature_subscriptions sub
+         on sub.school_id = $1 and sub.feature_id = f.id
+        and sub.academic_year = $2 and sub.term = $3
+      where f.is_active = true
+      order by f.name`,
+    [schoolId, period.academicYear, period.term]
+  );
+  res.json({ period, data: rows });
+});
+
+router.get('/orders/current', async (req, res) => {
+  const period = await currentPeriod(req.query);
+  const order = await queryOne(
+    'select id from school_feature_orders where school_id = $1 and academic_year = $2 and term = $3',
+    [currentSchoolId(), period.academicYear, period.term]
+  );
+  res.json({ period, order: order ? await loadOrder(order.id, currentSchoolId()) : null });
+});
+
+router.put('/orders/current', async (req, res) => {
+  const input = periodSchema.extend({
+    featureIds: z.array(z.string().uuid()).min(1).max(50),
+  }).parse(req.body);
+  if (new Set(input.featureIds).size !== input.featureIds.length) {
+    throw httpError(400, 'A feature can only be selected once.');
+  }
+
+  const schoolId = currentSchoolId();
+  const orderId = await transaction(async (client) => {
+    const existing = (await client.query(
+      `select id, status from school_feature_orders
+        where school_id = $1 and academic_year = $2 and term = $3
+        for update`,
+      [schoolId, input.academicYear, input.term]
+    )).rows[0];
+
+    if (existing && !['draft', 'rejected'].includes(existing.status)) {
+      throw httpError(409, 'This feature order is already submitted or approved and cannot be edited.');
+    }
+
+    const features = (await client.query(
+      `select id, feature_key, name, price_per_term, currency
+         from saas_features
+        where is_active = true and id = any($1::uuid[])
+        order by name`,
+      [input.featureIds]
+    )).rows;
+    if (features.length !== input.featureIds.length) {
+      throw httpError(400, 'One or more selected features are unavailable.');
+    }
+
+    const currencies = new Set(features.map((feature) => feature.currency.trim()));
+    if (currencies.size !== 1) {
+      throw httpError(409, 'Selected features must use the same billing currency.');
+    }
+
+    const currency = features[0].currency;
+    const total = features.reduce((sum, feature) => sum + Number(feature.price_per_term), 0);
+    let order;
+
+    if (existing) {
+      order = (await client.query(
+        `update school_feature_orders
+            set status = 'draft', currency = $1, subtotal = $2, total = $2,
+                amount_paid = 0, payment_reference = '', payment_evidence_url = '',
+                submitted_at = null, reviewed_by = null, reviewed_at = null,
+                review_note = '', updated_at = now()
+          where school_id = $3 and id = $4
+          returning id`,
+        [currency, total, schoolId, existing.id]
+      )).rows[0];
+      await client.query(
+        'delete from school_feature_order_items where school_id = $1 and order_id = $2',
+        [schoolId, existing.id]
+      );
+    } else {
+      order = (await client.query(
+        `insert into school_feature_orders
+           (school_id, academic_year, term, status, currency, subtotal, total, created_by)
+         values ($1, $2, $3, 'draft', $4, $5, $5, $6)
+         returning id`,
+        [schoolId, input.academicYear, input.term, currency, total, req.user.id]
+      )).rows[0];
+    }
+
+    for (const feature of features) {
+      await client.query(
+        `insert into school_feature_order_items
+           (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+            price_per_term_snapshot, currency)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [schoolId, order.id, feature.id, feature.feature_key, feature.name, feature.price_per_term, feature.currency]
+      );
+    }
+
+    await client.query(
+      `insert into school_feature_order_events
+         (school_id, order_id, event_type, actor_user_id, note, details)
+       values ($1, $2, $3, $4, '', $5::jsonb)`,
+      [schoolId, order.id, existing ? 'items_changed' : 'created', req.user.id,
+        JSON.stringify({ featureIds: input.featureIds, total, currency })]
+    );
+
+    return order.id;
+  });
+
+  res.json(await loadOrder(orderId, schoolId));
+});
+
+router.post('/orders/:orderId/submit-payment', async (req, res) => {
+  const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
+  const input = z.object({
+    paymentReference: z.string().trim().min(3).max(160),
+    amountPaid: z.number().finite().positive(),
+    paymentEvidenceUrl: z.string().trim().url().max(1000).optional(),
+  }).parse(req.body);
+  const schoolId = currentSchoolId();
+
+  await transaction(async (client) => {
+    const order = (await client.query(
+      `select id, total, currency, status
+         from school_feature_orders
+        where school_id = $1 and id = $2
+        for update`,
+      [schoolId, orderId]
+    )).rows[0];
+    if (!order) throw httpError(404, 'Feature order not found.');
+    if (!['draft', 'rejected'].includes(order.status)) {
+      throw httpError(409, 'This order is not awaiting payment submission.');
+    }
+    if (Math.abs(Number(order.total) - input.amountPaid) > 0.01) {
+      throw httpError(400, 'The submitted payment amount must match the order total.');
+    }
+
+    await client.query(
+      `update school_feature_orders
+          set status = 'pending_review', amount_paid = $1, payment_reference = $2,
+              payment_evidence_url = $3, submitted_at = now(),
+              reviewed_by = null, reviewed_at = null, review_note = '', updated_at = now()
+        where school_id = $4 and id = $5`,
+      [input.amountPaid, input.paymentReference, input.paymentEvidenceUrl || '', schoolId, orderId]
+    );
+    await client.query(
+      `insert into school_feature_order_events
+         (school_id, order_id, event_type, actor_user_id, note, details)
+       values ($1, $2, 'payment_submitted', $3, '', $4::jsonb)`,
+      [schoolId, orderId, req.user.id, JSON.stringify({
+        amountPaid: input.amountPaid,
+        currency: order.currency,
+        paymentReference: input.paymentReference,
+        paymentEvidenceUrl: input.paymentEvidenceUrl || '',
+      })]
+    );
+  });
+
+  res.json(await loadOrder(orderId, schoolId));
+});
+
+router.get('/subscriptions', async (req, res) => {
+  const period = await currentPeriod(req.query);
+  const { rows } = await query(
+    `select id, feature_key_snapshot as "featureKey", feature_name_snapshot as "featureName",
+            academic_year as "academicYear", term, price_per_term_snapshot::float as "pricePerTerm",
+            currency, status, starts_at as "startsAt", expires_at as "expiresAt"
+       from school_feature_subscriptions
+      where school_id = $1 and academic_year = $2 and term = $3
+      order by feature_name_snapshot`,
+    [currentSchoolId(), period.academicYear, period.term]
+  );
+  res.json({ period, data: rows });
+});
+
+export default router;
