@@ -86,7 +86,7 @@ async function lockState(user, classId, date) {
       where school_id = $1 and class_id = $2 and attendance_date = $3 and requested_by = $4
       order by created_at desc
       limit 1`,
-    [classId, date, user.id]
+    [currentSchoolId(), classId, date, user.id]
   );
 
   return { locked: true, permission: false, editDays, request: latest || null };
@@ -324,17 +324,17 @@ router.post('/requests', async (req, res) => {
     throw httpError(409, 'You already asked for permission for this date. Please wait for the administrator.');
   }
 
-  const classRow = await queryOne('select name from classes where id = $1', [input.classId]);
+  const classRow = await queryOne('select name from classes where school_id = $1 and id = $2', [currentSchoolId(), input.classId]);
 
   if (!classRow) {
     throw httpError(404, 'Class not found.');
   }
 
   const request = await queryOne(
-    `insert into attendance_edit_requests (class_id, attendance_date, requested_by, reason)
-     values ($1, $2, $3, $4)
+    `insert into attendance_edit_requests (school_id, class_id, attendance_date, requested_by, reason)
+     values ($1, $2, $3, $4, $5)
      returning id, status`,
-    [input.classId, input.date, req.user.id, input.reason]
+    [currentSchoolId(), input.classId, input.date, req.user.id, input.reason]
   );
 
   await logActivity(req.user, 'Attendance edit requested', `${classRow.name}, ${input.date}. Reason: ${input.reason}`);
@@ -361,14 +361,15 @@ router.get('/requests', async (req, res) => {
             r.decided_at as "decidedAt",
             r.created_at as "createdAt"
        from attendance_edit_requests r
-       join classes c on c.id = r.class_id
+       join classes c on c.id = r.class_id and c.school_id = r.school_id
        join users u on u.id = r.requested_by
        left join users d on d.id = r.decided_by
-      where ($1::boolean or r.requested_by = $2)
-        and ($3::text is null or r.status = $3)
+      where r.school_id = $1
+        and ($2::boolean or r.requested_by = $3)
+        and ($4::text is null or r.status = $4)
       order by (r.status = 'pending') desc, r.created_at desc
       limit 100`,
-    [req.user.role === 'admin', req.user.id, status]
+    [currentSchoolId(), req.user.role === 'admin', req.user.id, status]
   );
 
   res.json({ data: rows });
@@ -383,10 +384,10 @@ router.patch('/requests/:id', adminOnly, async (req, res) => {
   const request = await queryOne(
     `select r.id, r.status, r.attendance_date::text as date, c.name as "className", u.name as "requestedByName"
        from attendance_edit_requests r
-       join classes c on c.id = r.class_id
+       join classes c on c.id = r.class_id and c.school_id = r.school_id
        join users u on u.id = r.requested_by
-      where r.id = $1`,
-    [req.params.id]
+      where r.school_id = $1 and r.id = $2`,
+    [currentSchoolId(), req.params.id]
   );
 
   if (!request) {
@@ -404,8 +405,8 @@ router.patch('/requests/:id', adminOnly, async (req, res) => {
             decided_at = now(),
             decision_note = $4,
             expires_at = case when $5::boolean then now() + make_interval(hours => $6::int) else null end
-      where id = $1`,
-    [request.id, approving ? 'approved' : 'rejected', req.user.id, input.note, approving, input.hours]
+      where school_id = $1 and id = $2`,
+    [currentSchoolId(), request.id, approving ? 'approved' : 'rejected', req.user.id, input.note, approving, input.hours]
   );
 
   await logActivity(
