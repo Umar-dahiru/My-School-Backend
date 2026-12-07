@@ -465,7 +465,7 @@ Changes committed to `main`:
 ### Canonical feature-key registry
 
 - Added `src/utils/featureKeys.js` as the single source of truth for the initial feature keys and their route-group definitions. Protected routers now reference those constants instead of repeating string literals.
-- Added `test/featureKeys.test.js` to check key uniqueness/format, route mapping, and registry immutability. The test file was added but has not been executed in this session.
+- Added `test/featureKeys.test.js` to check key uniqueness/format, route mapping, and registry immutability. It passed in GitHub Actions run 314.
 
 ## Latest implementation progress — fail-closed feature period resolution
 
@@ -497,7 +497,7 @@ Changes committed to `main`:
 - Refactored the school feature and platform routers to expose router factories with injectable database operations. Production exports continue to create the normal routers with the existing PostgreSQL helpers; the injection seam is used by isolated HTTP tests.
 - Added `test/featureBillingApi.test.js`, which starts an Express HTTP server and exercises school feature-order creation and server-side totals, incorrect and exact payment submissions, SaaS Admin approval and rejection, subscription activation, and approval-expiry validation.
 - The API tests use a deterministic in-memory database adapter and do not connect to PostgreSQL. They exercise the actual Express route handlers and HTTP validation/response paths, but do not prove SQL execution, transaction rollback behavior in PostgreSQL, RLS, or database constraints.
-- The test file has been authored but has not yet been executed in the repository environment. Run `npm test` in a safe local environment with no production database configuration before treating the tests as passing. Database-backed integration tests remain outstanding.
+- GitHub Actions run 314 completed successfully: source and test JavaScript syntax checks passed and all 23 Node tests passed, including five HTTP-level billing API tests. The tests use an in-memory database adapter; PostgreSQL integration, migration, RLS, and real transaction behavior remain unverified.
 
 
 ## Implementation progress — SMS optional-feature integration
@@ -506,7 +506,7 @@ Changes committed to `main`:
 - Protected the complete `/api/sms` router and SMS-specific announcement send, retry, fallback, and status actions with the entitlement. The combined announcement-send endpoint checks the entitlement only when SMS delivery is requested; creating an SMS-enabled announcement also checks the entitlement before saving or queuing it.
 - Ordinary in-app announcements and email-only announcement workflows remain available without an SMS subscription. This avoids making the core announcement feed dependent on SMS billing.
 - Added the SMS route mapping to `test/featureKeys.test.js`. No catalogue rows were seeded. A SaaS Admin must create an active `sms_messaging` catalogue entry before a school can order it.
-- Static source review only; the full test suite and entitlement/database integration tests have not been executed. Existing subscriptions and current deployments have not been changed.
+- Static source review only for the entitlement integration; GitHub Actions run 314 passed the feature registry tests, but no dedicated HTTP entitlement-denial test or database-backed entitlement test has been added. Existing subscriptions and current deployments have not been changed.
 
 
 ## Implementation progress — optional email and SMS delivery entitlements
@@ -516,3 +516,10 @@ Changes committed to `main`:
 - Email checks cover email-enabled announcement creation, combined announcement send when email is requested, email test delivery, and email send/retry endpoints.
 - In-app announcement reads and announcements that do not request an external delivery channel remain core. Historical announcement/read-only data remains available after delivery entitlements expire; new delivery actions are gated.
 - Updated feature-key mapping tests. No catalogue data, migration, database, or deployment changes were made. API entitlement integration tests and the full test suite remain unexecuted.
+
+
+## CI verification — billing API tests and communication feature registry
+
+- Updated `.github/workflows/ci.yml` to syntax-check JavaScript in both `src/` and `test/`, then execute `npm test` using dummy database configuration and no database service.
+- GitHub Actions run 314 (`a37102298547015477ce9920d568549371a11218`) completed successfully. All 23 tests passed, including five HTTP API tests for school ordering, payment submission, SaaS Admin approval/rejection, subscription activation, and approval expiry validation.
+- The API tests use injected in-memory database operations and exercise real Express requests. They do not validate PostgreSQL SQL execution, RLS, migration correctness, or actual rollback semantics. No database connection was made by CI.
