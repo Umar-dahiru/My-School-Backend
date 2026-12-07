@@ -221,7 +221,7 @@ router.put('/', adminOnly, async (req, res) => {
   });
 
   return res.json({
-    ...(await queryOne(SELECT_SETTINGS)),
+    ...(await queryOne(SELECT_SETTINGS, [req.user.schoolId])),
     educationSections: await getEducationLevelSettings(),
     admissionSectionPrefixes: await getAdmissionSectionPrefixes(req.user.schoolId),
   });
