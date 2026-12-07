@@ -697,3 +697,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Platform routes are mounted separately from school-member APIs. The initial registry is read-only; provisioning, lifecycle changes, feature billing, subscriptions, and payment approval are not yet implemented.
 - Static review only; runtime and database tests remain outstanding.
 
+## Latest implementation progress — platform school provisioning
+
+- Platform administrators can now provision a school through one transaction, including its school code, initial administrator membership, tenant settings, and initial code-history record.
+- Existing active global user identities can be linked without changing their global password. Disabled or platform-admin identities are rejected.
+- Source review only. The provisioning transaction has not been executed or database-tested; production use remains blocked pending migration and rollback validation.
+
