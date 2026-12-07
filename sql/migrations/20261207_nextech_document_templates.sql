@@ -30,8 +30,8 @@ create table if not exists document_template_versions (
   definition jsonb not null check (jsonb_typeof(definition) = 'object'),
   status text not null default 'draft'
     check (status in ('draft', 'published')),
-  created_by uuid references users(id) on delete set null,
-  published_by uuid references users(id) on delete set null,
+  created_by uuid references users(id) on delete restrict,
+  published_by uuid references users(id) on delete restrict,
   created_at timestamptz not null default now(),
   published_at timestamptz,
   unique (template_id, version_number),
@@ -40,7 +40,7 @@ create table if not exists document_template_versions (
     references document_templates(id, school_id) on delete restrict,
   check (
     (status = 'draft' and published_at is null and published_by is null)
-    or (status = 'published' and published_at is not null)
+    or (status = 'published' and published_at is not null and published_by is not null)
   )
 );
 
