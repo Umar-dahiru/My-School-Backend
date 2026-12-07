@@ -371,7 +371,7 @@ router.post('/schools/:schoolId/feature-orders/:orderId/decision', async (req, r
     }
 
     if (input.decision === 'approve') {
-      if (Math.abs(Number(order.total) - Number(order.amount_paid)) > 0.01) {
+      if (Math.round(Number(order.total) * 100) !== Math.round(Number(order.amount_paid) * 100)) {
         throw httpError(409, 'The recorded payment amount does not match the order total.');
       }
       const { rows: items } = await client.query(
