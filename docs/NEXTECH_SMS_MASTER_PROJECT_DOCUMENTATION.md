@@ -572,13 +572,14 @@ Documentation is considered complete when it includes:
 - [x] Tenant data architecture and isolation requirements.
 - [x] Current backend technology and repository conventions.
 - [x] Core academic module scope.
-- [x] Optional feature billing workflow.
-- [x] Document designer requirements.
-- [x] AI-assisted report comment workflow and human approval boundary.
+- [x] Optional feature billing workflow and proposed technical data model.
+- [x] Document designer requirements and technical design.
+- [x] AI-assisted report comment workflow, human approval boundary, and technical design.
 - [x] Environment/data safety rules and environment-variable reference.
 - [x] Migration and rollout gates.
 - [x] Current implementation snapshot and known blockers.
 - [x] Requirements traceability matrix linking product scope, documentation, and implementation status.
+- [x] Phased implementation roadmap with dependencies and exit criteria.
 - [x] Open product-decision register for permissions, billing, identity, and future-scope approvals.
 - [x] Partial tenant-isolation audit with high-risk paths and a two-tenant test matrix.
 - [x] API route inventory extracted from the current Express route registrations; full request/response schemas and a formal OpenAPI contract remain outstanding.
