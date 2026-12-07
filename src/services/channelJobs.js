@@ -65,7 +65,15 @@ async function setNote(column, announcementId, note) {
 // ---------------------------------------------------------------
 // Email job
 // ---------------------------------------------------------------
+async function schoolIsActive() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required for announcement delivery.');
+  const school = await queryOne('select status from schools where id = $1', [schoolId]);
+  return school?.status === 'active';
+}
+
 async function sendPendingEmails(announcementId, options) {
+  if (!(await schoolIsActive())) return;
   const announcement = await queryOne(
     'select title, body, body_format as "bodyFormat" from announcements where school_id = $1 and id = $2',
     [currentTenantId(), announcementId]
@@ -122,6 +130,7 @@ async function sendPendingEmails(announcementId, options) {
 // SMS job
 // ---------------------------------------------------------------
 async function sendPendingSms(announcementId, options) {
+  if (!(await schoolIsActive())) return;
   const announcement = await queryOne('select sms_text from announcements where school_id = $1 and id = $2', [currentTenantId(), announcementId]);
 
   if (!announcement || !announcement.sms_text) return;
