@@ -113,7 +113,7 @@ router.get('/', async (req, res) => {
 
   // Without a saved date, the current term still shows the resumption date from Settings.
   if (!period.nextTermBegins && settings.year === year && settings.term === term) {
-    period.nextTermBegins = (await queryOne('select next_term_begins::text as d from settings where school_id = $1'[req.user.schoolId]))?.d || null;
+    period.nextTermBegins = (await queryOne('select next_term_begins::text as d from settings where school_id = $1', [req.user.schoolId]))?.d || null;
   }
 
   const { rows: feeRows } = await query(
@@ -245,7 +245,7 @@ router.put('/period', async (req, res) => {
 
     // Keep the resumption date in Settings in step when this is the current term.
     await client.query(
-      `update settings set next_term_begins = $3::date
+      `update settings set next_term_begins = $4::date
         where school_id = $1 and academic_year = $2 and current_term = $3`,
       [req.user.schoolId, input.year, input.term, resumes]
     );
@@ -276,7 +276,7 @@ router.put('/signature/:level', async (req, res) => {
      values ($1, $2, $3, $4)
      on conflict (school_id, level) do update
         set principal_name = excluded.principal_name,
-            signature = case when $4::boolean then excluded.signature
+            signature = case when $5::boolean then excluded.signature
                              else report_level_signatures.signature end`,
     [req.user.schoolId, level, input.principalName, newSignature, changeSignature]
   );
