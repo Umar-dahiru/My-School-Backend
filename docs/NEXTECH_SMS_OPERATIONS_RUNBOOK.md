@@ -1,0 +1,175 @@
+# Nextech SMS — Operations and Release Runbook
+
+**Status:** Draft operational procedure; production rollout is blocked until the multi-tenant migration and isolation gates pass.  
+**Audience:** Platform engineering and authorized operators.
+
+## 1. Operating principles
+
+- Never infer the target database or hosting environment.
+- Never run a migration, seed, reset, or deployment without explicit authorization for the exact target.
+- Never use a production database for migration experiments.
+- Preserve recoverable backups before any schema or data change.
+- Do not expose database URLs, JWT secrets, provider tokens, or personal data in logs or support tickets.
+- Treat staging and production as separate systems with separate credentials.
+
+## 2. Environment inventory
+
+The project owner has identified these separate database environments:
+
+| Environment | Intended purpose | Operational restriction |
+|---|---|---|
+| Neon Sava1 | Testing/staging | Do not connect or modify without explicit authorization |
+| Neon Sava2 | Real school production data | Production data; no access or change without explicit authorization |
+| Nextech SMS Cloudflare Neon DB | Separate new Nextech database | Keep isolated; no access or change without explicit authorization |
+
+The exact connection strings and hosting URLs belong in the approved secret manager/environment configuration, not in this document or Git.
+
+## 3. Required environment configuration
+
+The backend currently depends on environment-driven configuration. Confirm actual names and validation in `src/config.js` before provisioning.
+
+Typical categories:
+- PostgreSQL connection string and SSL configuration.
+- JWT signing secret and token expiry.
+- Server port and production mode.
+- CORS allowed origins.
+- Public API base URL.
+- Email provider credentials and sender settings.
+- SMS provider token and sender ID.
+- Demo reset flag (must remain disabled in production).
+
+Never commit `.env` files or real credentials. Use separate secrets for local, staging, and production.
+
+## 4. Safe local development
+
+1. Confirm the repository and branch before editing.
+2. Install dependencies using the repository lockfile and package manager.
+3. Review the current implementation document and outstanding blockers.
+4. Run unit tests that do not require a database.
+5. Do not start the API if startup would connect to an unapproved database.
+6. Do not run `npm run migrate`, `npm run seed`, `npm run db:setup`, or `npm run db:init` unless explicitly authorized for a disposable local database.
+7. Review diffs and SQL placeholders before committing.
+8. Keep all authorized repository edits on `main` until the owner changes the branch instruction.
+
+## 5. Migration validation procedure
+
+The staged migration is not approved for staging or production yet.
+
+Before any execution:
+1. Obtain explicit authorization naming the disposable database.
+2. Restore a fresh disposable copy of the exact legacy schema and representative data.
+3. Record baseline row counts, primary keys, unique constraints, foreign keys, and important academic aggregates.
+4. Verify the migration's table list against `sql/schema.sql`.
+5. Inspect every migration statement for restart safety and destructive behavior.
+6. Run the migration only on the disposable copy.
+7. Capture the full migration output and errors.
+8. Compare row counts, identifiers, scores, attendance, report settings, snapshots, and attachment relationships.
+9. Test school-code uniqueness and legacy-school membership backfill.
+10. Test composite foreign keys, unique constraints, and RLS using the same privilege level as the application.
+11. Test rollback/recovery from the pre-migration backup.
+12. Update the migration validation report with database engine/version, schema revision, test date, result, and operator.
+
+Do not proceed to staging if any table, key, row count, or constraint is unexplained.
+
+## 6. Release gates
+
+A multi-tenant release requires all of the following:
+- All tenant-owned tables and columns are verified.
+- Composite tenant foreign keys and tenant-aware uniqueness constraints are complete.
+- Every route, utility, report/export, and background job is tenant-safe.
+- Public branding resolves a school explicitly.
+- Platform administration is separated from school administration.
+- Two-tenant isolation tests pass for read, create, update, delete, export, print, and messaging.
+- Tenant context does not leak across pooled connections or concurrent requests.
+- Legacy data migration and recovery have been tested on a disposable copy.
+- Backups and monitoring are operational.
+- A staging release has been explicitly approved and verified.
+- Production release has separate explicit approval.
+
+## 7. Backup and restore procedure
+
+This runbook defines the required process, not a command to access a database.
+
+Before a database change:
+- Identify the exact environment and owner.
+- Confirm backup method, retention, encryption, and restore point.
+- Create a recoverable backup using the database provider's approved mechanism.
+- Verify backup completion and metadata.
+- Where possible, restore into an isolated disposable environment and validate it.
+- Record the backup identifier and operator in the change record.
+
+Restore:
+- Stop application writes if required by the recovery plan.
+- Confirm the exact target environment and recovery point.
+- Obtain explicit owner approval.
+- Restore into the intended environment using the provider's approved procedure.
+- Validate schema, record counts, and critical academic data before reopening traffic.
+- Record the outcome and any data-loss window.
+
+Never test restore by overwriting Sava2 or the separate Cloudflare database.
+
+## 8. Application health and monitoring
+
+Current health endpoint:
+- `GET /api/health`
+
+Current server startup also checks database connectivity before listening and starts the channel-job resumer after startup. This behavior requires review before multi-tenant deployment because background resumption must carry explicit tenant context.
+
+Monitor at minimum:
+- API availability and latency.
+- Database pool saturation and connection errors.
+- Authentication failures and rate limiting.
+- Cross-tenant authorization denials.
+- Email/SMS queue age, retries, and failures.
+- PDF generation errors.
+- Migration/schema version.
+- Backup freshness and restore-test age.
+
+Do not log passwords, bearer tokens, full guardian contact lists, or sensitive student records.
+
+## 9. Incident response
+
+For suspected cross-tenant data exposure:
+1. Treat as a security incident.
+2. Preserve relevant application and database logs.
+3. Restrict the affected endpoint or tenant access if necessary.
+4. Do not delete or rewrite evidence.
+5. Identify the affected schools, records, time window, and access path.
+6. Notify the authorized product/security owner.
+7. Correct the authorization/query defect.
+8. Add a regression test that reproduces the failure.
+9. Verify isolation before restoring the affected functionality.
+10. Record the incident, impact, remediation, and notification decisions.
+
+For credential compromise:
+- Rotate affected credentials using the approved secret-management process.
+- Revoke affected sessions/tokens where supported.
+- Review audit logs and access history.
+- Never paste secrets into GitHub issues or chat logs.
+
+## 10. Deployment and rollback
+
+Deployment provider and exact production project settings must be confirmed before using this procedure.
+
+For each release:
+1. Identify commit SHA and release notes.
+2. Confirm staging environment and current schema version.
+3. Confirm backup and migration status.
+4. Deploy to staging only after approval.
+5. Run smoke tests and two-tenant isolation tests.
+6. Verify reports, exports, attendance, teacher entry, and messaging.
+7. Obtain production release approval.
+8. Deploy using the provider's approved process.
+9. Monitor error rates and tenant authorization behavior.
+10. Roll back application code if the release fails; database rollback must follow a separately validated recovery plan.
+
+Do not assume rolling back application code automatically reverses a database migration.
+
+## 11. Current operational blockers
+
+- The staged multi-tenant migration has not been executed or validated.
+- Legacy seed/reset scripts are not safe for production multi-tenancy.
+- Background channel jobs require explicit tenant-context propagation.
+- Public branding/logo routes require explicit school resolution.
+- Full monitoring, backup/restore validation, and incident response procedures have not been demonstrated.
+- No deployment is authorized by this runbook.
