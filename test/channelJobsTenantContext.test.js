@@ -27,9 +27,10 @@ test('background delivery work captures and re-establishes its originating schoo
     }), true);
 
     assert.equal(isRunning('test', 'announcement-1'), true);
-    runWithTenantContext(SCHOOL_B, () => {
-      assert.equal(isRunning('test', 'announcement-1'), false);
-    });
+  });
+
+  runWithTenantContext(SCHOOL_B, () => {
+    assert.equal(isRunning('test', 'announcement-1'), false);
   });
 
   await completed;
