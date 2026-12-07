@@ -16,7 +16,7 @@ router.get('/attention', async (_req, res) => {
 
 // Classes and subjects that have nobody teaching them.
 router.get('/coverage', async (_req, res) => {
-  const settings = await queryOne('select academic_year as year from settings');
+  const settings = await queryOne('select academic_year as year from settings where school_id = $1', [_req.user.schoolId]);
 
   res.json({ year: settings.year, ...(await loadCoverage(settings.year)) });
 });
