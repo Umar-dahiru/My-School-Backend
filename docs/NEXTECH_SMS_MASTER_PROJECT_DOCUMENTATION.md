@@ -729,3 +729,5 @@ Documentation is consolidated but not formally final. The remaining items that c
 
 - Orders cannot be submitted or approved if any selected feature has since been deactivated; schools must create a revised selection first.
 
+- Added an explicit manual command to grant platform-admin access to an existing active user. It was not executed; database selection and account authorization must be verified before use.
+
