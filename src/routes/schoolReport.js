@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireFeature } from '../utils/featureAccess.js';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -8,6 +9,9 @@ import { gradeFor } from '../utils/grading.js';
 import { streamSchoolReportPdf } from '../utils/schoolReportPdf.js';
 
 const router = Router();
+
+// This optional module is available only with an active school subscription.
+router.use(requireFeature('school_analytics'));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
