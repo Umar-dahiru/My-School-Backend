@@ -196,3 +196,8 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Delivery jobs now capture the originating tenant ID and explicitly re-establish that school context when asynchronous work begins. Running-job keys are school-specific, and the periodic resumer processes each active school separately.
 - Added unit coverage for asynchronous tenant-context capture and isolation of running-job identity. The new tests are awaiting the next CI run.
 - Remaining: audit every delivery store/provider callback and validate concurrent jobs for two schools against a disposable PostgreSQL database.
+
+## Optional-module access-control test coverage
+
+- Added HTTP tests for the entitlement middleware's allow/deny behavior and error propagation using an injected entitlement lookup.
+- These tests complement the billing lifecycle API tests; actual subscription lookup and route-level entitlement integration still require database-backed verification.
