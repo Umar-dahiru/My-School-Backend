@@ -140,7 +140,7 @@ Additional code committed to `main`:
 
 This branch is an intermediate migration state and must not be deployed or used against an existing database yet:
 - The new school-code login requires the staged migration to have created `schools`, `school_memberships`, and `platform_admins`.
-- The staged migration has not been executed.
-- Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. The database policies and composite foreign keys are not yet complete, so this is not yet a tenant-isolation guarantee.
+- The staged migration has not been executed. It now defines tenant-context RLS policies for the 37 school-owned tables, but those policies have not been validated against the actual database role and schema.
+- Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. Composite tenant foreign keys and school-scoped uniqueness constraints remain outstanding, so this is not yet a tenant-isolation guarantee.
 - Platform administration APIs, school onboarding/code rotation, school-scoped uniqueness and foreign-key constraints, and end-to-end tests remain outstanding.
 - No database was connected, no SQL was executed, and no deployment was performed.
