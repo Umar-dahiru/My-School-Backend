@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireFeature } from '../utils/featureAccess.js';
+import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
@@ -9,10 +9,12 @@ import { logActivity } from '../utils/activity.js';
 import { gradeFor } from '../utils/grading.js';
 import { streamSchoolReportPdf } from '../utils/schoolReportPdf.js';
 
-const router = Router();
+export function createSchoolReportRouter(dependencies = {}) {
+  const { requireFeature = defaultRequireFeature } = dependencies;
+  const router = Router();
 
-// This optional module is available only with an active school subscription.
-router.use(requireFeature(FEATURE_KEYS.SCHOOL_ANALYTICS));
+  // This optional module is available only with an active school subscription.
+  router.use(requireFeature(FEATURE_KEYS.SCHOOL_ANALYTICS));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
@@ -150,4 +152,7 @@ router.get('/pdf', adminOnly, async (req, res) => {
 });
 
 
-export default router;
+  return router;
+}
+
+export default createSchoolReportRouter();
