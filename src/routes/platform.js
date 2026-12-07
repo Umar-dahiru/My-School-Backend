@@ -97,6 +97,12 @@ router.post('/schools', async (req, res) => {
       [school.id, schoolCode, req.user.id]
     );
 
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.provisioned', 'school', $2, $3::jsonb)`,
+      [req.user.id, school.id, JSON.stringify({ schoolCode, administratorEmail: user.email })]
+    );
+
     return { school, administrator: { id: user.id, name: user.name, email: user.email }, membershipId: membership.id };
   });
 
@@ -147,6 +153,11 @@ router.patch('/schools/:schoolId/status', async (req, res) => {
       [input.status, schoolId]
     );
     if (!result.rowCount) throw httpError(404, 'School not found.');
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.status_changed', 'school', $2, $3::jsonb)`,
+      [req.user.id, schoolId, JSON.stringify({ status: input.status, reason: input.reason })]
+    );
     return result.rows[0];
   });
 
@@ -190,6 +201,12 @@ router.post('/schools/:schoolId/rotate-code', async (req, res) => {
       [schoolId, current.school_code, nextCode, req.user.id, input.reason]
     );
 
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.code_rotated', 'school', $2, $3::jsonb)`,
+      [req.user.id, schoolId, JSON.stringify({ previousCode: current.school_code, newCode: nextCode, reason: input.reason })]
+    );
+
     return result.rows[0];
   });
 
@@ -217,6 +234,32 @@ router.get('/schools/:schoolId', async (req, res) => {
   );
 
   res.json({ ...school, counts });
+});
+
+router.get('/audit-logs', async (req, res) => {
+  const { page, limit, offset } = getPagination(req, 50);
+  const filter = new SqlFilter();
+  const input = z.object({
+    entityType: z.string().trim().max(80).optional(),
+    action: z.string().trim().max(100).optional(),
+  }).parse(req.query);
+  if (input.entityType) filter.add('entity_type = ?', input.entityType);
+  if (input.action) filter.add('action = ?', input.action);
+
+  const count = await queryOne(
+    `select count(*)::int as total from platform_audit_logs ${filter.where}`,
+    filter.params
+  );
+  const { rows } = await query(
+    `select id, actor_user_id as "actorUserId", action, entity_type as "entityType",
+            entity_id as "entityId", details, created_at as "createdAt"
+       from platform_audit_logs
+       ${filter.where}
+      order by created_at desc
+      limit ${limit} offset ${offset}`,
+    filter.params
+  );
+  res.json({ data: rows, total: count.total, page, limit });
 });
 
 router.get('/schools/:schoolId/code-history', async (req, res) => {
