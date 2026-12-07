@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
-import { hasActiveFeature } from '../utils/featureAccess.js';
+import { hasActiveFeature, requireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -239,6 +239,10 @@ router.post('/', adminOnly, async (req, res) => {
   const wantsEmail = input.channels.email || input.sendEmail;
   const wantsSms = forParents && input.channels.sms;
 
+  if (wantsEmail && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
+    throw httpError(403, 'Email messaging is not active for your school in the current term.');
+  }
+
   if (wantsSms && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
     throw httpError(403, 'SMS messaging is not active for your school in the current term.');
   }
@@ -434,7 +438,7 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
 
 
 // Send ONE test email to the admin who is logged in. If it fails, say exactly why.
-router.post('/email-test', adminOnly, async (req, res) => {
+router.post('/email-test', adminOnly, requireFeature(FEATURE_KEYS.EMAIL_MESSAGING), async (req, res) => {
   if (!isEmailConfigured()) {
     throw httpError(409, 'Email is not set up yet. Fill in the email settings in .env and restart the server.');
   }
@@ -477,7 +481,7 @@ router.post('/email-test', adminOnly, async (req, res) => {
 
 
 // Send the emails now, or retry the ones that failed (admin only). Works for parents and staff.
-router.post('/:id/email', adminOnly, async (req, res) => {
+router.post('/:id/email', adminOnly, requireFeature(FEATURE_KEYS.EMAIL_MESSAGING), async (req, res) => {
   const announcement = await queryOne(
     `select id, title, audience, level, class_id as "classId" from announcements where school_id = $1 and id = $2`,
     [currentSchoolId(), req.params.id]
