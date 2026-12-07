@@ -260,3 +260,16 @@ Changes committed to `main`:
 - Assessment-sheet and assessment-draft lifecycle routes, review/approval actions, exports, and background jobs require independent review for tenant predicates and tenant-aware conflict keys.
 - The staged migration's table/key definitions and all SQL changes remain unexecuted and unvalidated against PostgreSQL. The old assessment uniqueness constraint has not yet been proven compatible with the final tenant-aware key strategy.
 - No automated tests were executed. No database, migration, seed, reset, or deployment was used.
+
+
+## Implementation progress — tenant-scoped academic insights
+
+- `src/utils/insights.js`: sheet-status summaries, incomplete-score details, draft counts, teacher coverage, class/subject coverage, and pending attendance approval counts now require the active tenant context and include explicit `school_id` predicates.
+- Coverage CTEs and class/subject joins are tenant-filtered. Sheet-status joins also match the tenant for assessments, students, drafts, and assessment sheets.
+- Static source checks confirmed the presence of tenant context checks and core SQL predicates. They do not prove SQL execution correctness or database isolation.
+
+### Outstanding dashboard and results risks
+
+- `src/routes/dashboard.js` still contains global/unscoped aggregates and joins. This is a high-priority tenant-isolation task before multiple schools share the application.
+- `src/routes/results.js` still contains unscoped sheet, draft, settings, review, correction-validation, and status operations. The shared official-score persistence helper is tenant-aware, but this route needs its own complete update.
+- Public branding/logo resolution, SaaS/platform administration, and tenant-aware API authorization still require implementation and review.
