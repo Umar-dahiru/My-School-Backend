@@ -285,7 +285,7 @@ The SaaS platform administrator manages:
 - An expired feature must not erase or corrupt records created while it was active.
 - Feature availability checks must be enforced by the backend, not only hidden in the frontend.
 
-The feature catalogue, activation APIs, payment verification, and SaaS administrator review dashboard remain a distinct implementation milestone unless verified elsewhere in the repository.
+Backend feature-catalogue, school-order, payment-submission, and SaaS Admin approval/rejection APIs now exist in `src/routes/platform.js` and `src/routes/schoolFeatures.js`. Payment-provider verification and a complete SaaS Admin frontend dashboard are not implemented. The billing migration remains staged and unvalidated; optional academic modules still need backend entitlement middleware, and automated renewal is not implemented.
 
 ---
 
