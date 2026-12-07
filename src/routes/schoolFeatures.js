@@ -1,12 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction, currentTenantId } from '../db.js';
+import { query as defaultQuery, queryOne as defaultQueryOne, transaction as defaultTransaction, currentTenantId as defaultCurrentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { toMinorUnits, amountsMatchToMinorUnit } from '../utils/money.js';
 
-const router = Router();
-router.use(adminOnly);
+export function createSchoolFeaturesRouter(dependencies = {}) {
+  const {
+    query = defaultQuery,
+    queryOne = defaultQueryOne,
+    transaction = defaultTransaction,
+    currentTenantId = defaultCurrentTenantId,
+  } = dependencies;
+  const router = Router();
+  router.use(adminOnly);
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 const periodSchema = z.object({
@@ -323,4 +330,7 @@ router.get('/subscriptions', async (req, res) => {
   res.json({ period, data: rows });
 });
 
-export default router;
+  return router;
+}
+
+export default createSchoolFeaturesRouter();
