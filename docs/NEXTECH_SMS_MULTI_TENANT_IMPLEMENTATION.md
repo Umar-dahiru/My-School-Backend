@@ -466,3 +466,10 @@ Changes committed to `main`:
 
 - Added `src/utils/featureKeys.js` as the single source of truth for the initial feature keys and their route-group definitions. Protected routers now reference those constants instead of repeating string literals.
 - Added `test/featureKeys.test.js` to check key uniqueness/format, route mapping, and registry immutability. The test file was added but has not been executed in this session.
+
+## Latest implementation progress — fail-closed feature period resolution
+
+- Added `src/utils/featurePeriod.js` to resolve requested academic periods against school settings. Explicit nonblank values take precedence; missing values fall back to the school's configured period.
+- Feature entitlement checks now deny access when the resolved academic year or term is missing, rather than issuing a subscription lookup with an incomplete period.
+- Added `test/featurePeriod.test.js` for explicit periods, partial overrides, configured defaults, missing/incomplete settings, and blank-value fallback.
+- Tests were authored but not executed in this environment. No database access, migration, seed, or deployment was performed.
