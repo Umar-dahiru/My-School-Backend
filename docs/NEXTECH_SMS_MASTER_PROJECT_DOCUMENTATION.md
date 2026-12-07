@@ -691,3 +691,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - School administrator membership changes now explicitly include tenant scope.
 - The global demo-reset endpoint is disabled to prevent any school administrator from resetting another school's data.
 
+## Latest implementation progress — SaaS platform registry
+
+- Platform administrators now have a separate authorization guard and dedicated /api/platform routes for listing/searching schools, viewing school details and membership counts, and reviewing school-code history.
+- Platform routes are mounted separately from school-member APIs. The initial registry is read-only; provisioning, lifecycle changes, feature billing, subscriptions, and payment approval are not yet implemented.
+- Static review only; runtime and database tests remain outstanding.
+
