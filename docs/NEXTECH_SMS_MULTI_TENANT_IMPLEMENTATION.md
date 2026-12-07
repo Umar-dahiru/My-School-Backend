@@ -338,3 +338,11 @@ Changes committed to `main`:
 - Assessment/class and attendance/class joins require tenant equality.
 - Static source review only; no automated tests, PostgreSQL validation, migration, seed, reset, database connection, or deployment was performed.
 
+## Implementation progress — tenant-scoped report cards and broadsheets
+
+- `src/routes/reports.js` now scopes historical/current class rosters, subject enrolments, assessment records, approval status, report settings, student development ratings, promotion recommendations, attendance history, and class-history decisions to the authenticated school.
+- Class-teacher labels prefer school-specific teacher profile data. Class/student lookups for development assessments, Head Teacher details, JSON reports, PDF reports, cumulative broadsheets, and school-wide ZIP downloads are tenant-scoped.
+- Assessment, class, subject, sheet, and attendance joins now require tenant equality where those records are combined.
+- Static source review searched the report route's core school-owned table reads and found no remaining unscoped candidate query blocks. This is not a runtime SQL validation.
+- Automated tests, PostgreSQL execution, migration validation, seed/reset, database access, and deployment were not performed. Cross-tenant integration tests and the staged migration's composite constraints remain outstanding.
+
