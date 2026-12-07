@@ -1,0 +1,599 @@
+# Nextech SMS — Master Project Documentation
+
+**Document status:** Consolidated product and engineering reference  
+**Product:** Nextech SMS  
+**Repository:** `Umar-dahiru/My-School-Backend`  
+**Active implementation branch:** `main`  
+**Initial market:** Nigeria  
+**Long-term market:** International  
+**Primary architecture:** Multi-tenant school-management SaaS
+
+> This document distinguishes confirmed product requirements, current repository implementation, and work that remains planned or unverified. A feature described as a target is not necessarily implemented or production-ready.
+
+---
+
+## 1. Product vision
+
+Nextech SMS is a multi-tenant School Management System operated as a SaaS product. It provides a shared application platform for multiple schools while keeping each school's users, academic records, configuration, reports, communications, and enabled features isolated.
+
+The platform owner operates the SaaS control plane. Each school controls its own academic operations and school data. Schools may use the shared platform without receiving access to another school's records.
+
+The product is Nigeria-first, with support for Nigerian school structures and workflows, while keeping the architecture extensible for other countries, grading conventions, currencies, languages, and academic calendars.
+
+### Product principles
+
+1. **Tenant isolation by design:** every school-owned record belongs to exactly one school.
+2. **Global identity, school-scoped membership:** a person may work with more than one school without duplicating their sign-in identity.
+3. **School autonomy:** school administrators manage their school's users, classes, subjects, academic settings, and records.
+4. **Modular SaaS:** optional capabilities can be enabled per school and billed independently.
+5. **Preserve school data:** migrations and upgrades must preserve existing IDs, scores, attendance, reports, and history.
+6. **Human accountability:** AI can assist staff but cannot autonomously approve or alter academic decisions.
+7. **Operational safety:** migrations, seeds, resets, and production deployments require explicit authorization and a verified target.
+
+---
+
+## 2. Product ownership and responsibilities
+
+### SaaS/platform operator
+
+The platform operator is responsible for:
+- Creating and managing school tenants.
+- Issuing and maintaining unique school codes.
+- Managing platform-wide users and platform administrators.
+- Configuring optional feature catalogue entries and their prices.
+- Reviewing school feature-payment requests.
+- Approving or rejecting feature activations.
+- Managing platform-wide service health, releases, and subscription operations.
+- Auditing cross-tenant administrative actions.
+
+Platform administrators are global identities. A platform administrator must not gain school access merely by passing a school-admin role check. Any cross-tenant support access must be explicit, authorized, and audited.
+
+### School
+
+Each school is responsible for:
+- Its school profile and branding.
+- School administrators, teachers, and other permitted school memberships.
+- Classes, subjects, teacher assignments, students, and academic records.
+- Academic year, term, grading, attendance, and report configuration.
+- Selecting optional features and paying for requested activations.
+- Reviewing and approving AI-generated report comments before publication.
+
+A school owns and controls its own tenant data. Platform operation does not imply ownership of school academic records.
+
+---
+
+## 3. Tenant identification and sign-in
+
+### School code
+
+Every school receives a platform-generated, globally unique school code. Current format:
+
+`NXT-XXXXXX`
+
+Example: `NXT-A7K92P`.
+
+Implementation utility:
+- `normalizeSchoolCode(value)`
+- `isValidSchoolCode(value)`
+- `generateSchoolCode()`
+
+The current validator expects `NXT-` followed by six uppercase letters/digits from an ambiguity-reduced alphabet. The database must enforce uniqueness, and creation must retry on collisions.
+
+School codes are case-insensitive for lookup and immutable by default. A code change or regeneration must be an audited platform-level operation with old/new values and actor information recorded.
+
+### Login contract
+
+School-member login uses:
+- School Code
+- Email
+- Password
+
+The school code identifies the tenant. A custom domain or subdomain may provide branded access and help resolve the school context in a future URL-routing flow, but it does not silently replace the current school-code authentication contract unless that contract is deliberately revised and documented.
+
+Platform administrators use a separate platform login and authorization path; they do not sign in as school administrators.
+
+### Authentication requirements
+
+- Normalize school code and email before lookup.
+- Verify school, user, and membership are all active.
+- Return a generic authentication failure for invalid code, email, password, inactive school, or inactive membership.
+- Apply rate limiting to login attempts.
+- Bind the issued school JWT to the global user ID, school ID, membership ID, and membership role.
+- Revalidate user, school, and membership status on authenticated requests.
+- Do not trust a client-supplied school ID as the source of tenant authorization.
+- Provide a revocation/version strategy if session revocation requirements expand.
+
+---
+
+## 4. Identity, roles, and membership model
+
+### Global identity
+
+`users` represents a global sign-in identity. Authentication credentials and globally applicable identity fields live here.
+
+A user may hold memberships in multiple schools. Removing a school membership must not delete the global identity or other memberships.
+
+### School membership
+
+`school_memberships` binds a global user to a school and stores that user's school-scoped role and status.
+
+Current/target role model:
+- **SaaS Admin / Platform Admin:** global platform authority.
+- **School Admin:** administrative authority within one school.
+- **Teacher:** teaching authority within one school.
+- **Academic Coordinator:** school-scoped academic oversight, subject to finalized permission rules.
+- **Parent/Guardian:** planned future role.
+- **Student:** planned future role.
+
+The legacy API maps the membership role `school_admin` to the existing request-facing role `admin` for compatibility. Authorization checks must use membership role and school context, not a global `users.role` value.
+
+### Teacher employment profile
+
+Teacher employment data is school-specific. `school_teacher_profiles` stores:
+- School ID
+- Global user ID
+- School-specific display name
+- Phone
+- Gender
+- Qualification
+- Employment date
+- Created/updated timestamps
+
+This prevents one school's employment details from overwriting another school's profile for the same global identity.
+
+A school administrator must not change a shared global email or password through a school-specific teacher profile operation.
+
+---
+
+## 5. Multi-tenant data architecture
+
+### Core platform tables
+
+- `schools`: tenant identity, name, school code, status, timestamps.
+- `school_memberships`: school/user membership and school-scoped role/status.
+- `platform_admins`: global platform administrator membership.
+- `school_code_history`: school-code issuance and change history.
+- `users`: global sign-in identities.
+- `school_teacher_profiles`: school-specific teacher employment details.
+
+### Tenant-owned records
+
+Every school-owned academic, configuration, communication, report, and operational record must carry `school_id`. The current legacy schema contains 38 tables, including the global `users` identity table. The staged migration's tenant list covers the legacy school-owned tables and adds `school_teacher_profiles`; exact schema/table coverage still requires database-level verification.
+
+At minimum, tenant ownership must cover:
+- Classes, subjects, class-subject relations, students, and teacher assignments.
+- Assessments, assessment sheets/drafts, results and corrections.
+- Attendance, attendance edit requests, term attendance sheets/records.
+- Academic history and promotions.
+- School settings, admission settings, grading settings, and education-level settings.
+- Report headers, term periods, fees, signatures, layouts, development assessments, and comments.
+- Announcements, announcement reads/deliveries, attachments, SMS records, and audio assets.
+- Activity/audit logs and future billing/feature-activation records.
+
+### Database isolation layers
+
+1. Application-level tenant scope on every query and join.
+2. Tenant-aware foreign keys and unique constraints.
+3. Request-scoped tenant context.
+4. Transaction-local PostgreSQL tenant setting.
+5. Row-level security (RLS) as defense in depth.
+6. Automated tests proving that one school's identity cannot access another school's records.
+
+RLS must not be treated as the only security boundary. Database roles with superuser or `BYPASSRLS` privileges may bypass policies. Application SQL must still explicitly scope tenant data.
+
+### Request-scoped database context
+
+The current database helper uses `AsyncLocalStorage` to carry the authenticated school ID through the asynchronous request chain.
+
+- `currentTenantId()` returns the current school ID.
+- `runWithTenantContext(schoolId, callback)` establishes an immutable tenant context.
+- `query()` executes tenant-aware queries in a short transaction and applies transaction-local `app.tenant_id`.
+- `transaction()` sets the same transaction-local setting and passes a client to the callback.
+
+All transaction statements must use the provided transaction client. Direct `pool.query` and background jobs require explicit review because they can bypass request context.
+
+---
+
+## 6. Academic modules
+
+The current product is intended to support the following school workflow areas. Individual route coverage and tenant safety are tracked separately in the implementation status document.
+
+### School structure
+- Nursery
+- Primary
+- Junior Secondary (JSS)
+- Senior Secondary (SSS)
+- Classes and class sections
+- Subjects and class-subject assignments
+- Teacher-to-class/subject assignments
+
+### Student records
+- Student admission and profile management
+- Admission numbers and school-specific admission prefixes
+- Class placement and transfer history
+- Student import from spreadsheet
+- Student status and academic history
+
+### Teaching and assessment
+- Teacher dashboard and assigned classes/subjects
+- Assessment sheets and drafts
+- Continuous assessment and examination scores
+- Result compilation and approval workflows
+- Teacher activity history
+
+### Attendance
+- Daily attendance
+- Present, absent, late, and excused states
+- Class-level attendance
+- Attendance edit requests and approval
+- Term attendance summary
+- Configurable attendance editing window
+
+### Promotion and graduation
+- Promotion between classes
+- Graduation between education levels
+- Graduation from final SSS class
+- Preservation of student class history
+
+### Reports
+- Nigeria-style report cards
+- Configurable grading and CA/exam weights by education level
+- Report periods and term dates
+- School and level-specific signatures/layouts
+- Attendance and development summaries
+- Printing and PDF output
+- Immutable historical report snapshots and template version references
+
+The precise scoring rules must remain configurable per school and education level; defaults must not silently override a school's saved settings.
+
+---
+
+## 7. Modular SaaS features and billing
+
+Optional capabilities are independently configurable and chargeable.
+
+### Feature catalogue
+
+The SaaS platform administrator manages:
+- Feature name and description.
+- Availability/status.
+- Price per billing period/term.
+- Currency.
+- Any feature-specific eligibility or dependency.
+- Effective dates/versioning of price configuration.
+
+### School activation workflow
+
+1. A school views the optional feature catalogue.
+2. The school selects one or more features to activate.
+3. The system calculates each feature's charge and the cumulative total for the selected billing period.
+4. The school submits the activation/payment request and payment evidence/reference.
+5. The SaaS administrator reviews the request.
+6. The SaaS administrator approves or rejects it.
+7. Activation occurs only after approval.
+8. The system records activation, billing period, price snapshot, currency, payment reference, reviewer, decision, and timestamps.
+9. Features expire or become due for renewal according to their billing period.
+10. Expiry must not delete the school's data.
+
+### Billing integrity
+
+- Store price snapshots on each request/activation. Do not recalculate historical invoices from a changed catalogue price.
+- Prevent duplicate approval and duplicate activation.
+- Keep an auditable state history.
+- Support multiple selected features and an accurate aggregate total.
+- A rejected request must not activate the feature.
+- An expired feature must not erase or corrupt records created while it was active.
+- Feature availability checks must be enforced by the backend, not only hidden in the frontend.
+
+The feature catalogue, activation APIs, payment verification, and SaaS administrator review dashboard remain a distinct implementation milestone unless verified elsewhere in the repository.
+
+---
+
+## 8. Document designer
+
+The document designer is intended to begin with report cards and academic documents.
+
+### Target capabilities
+
+- Visual template editor.
+- Configurable page layout, sections, text, tables, images, signatures, and school branding.
+- Approved data-binding catalogue for school, student, class, term, grades, attendance, and development data.
+- Validation and versioning of template JSON.
+- Preview and print layout.
+- HTML/CSS rendering to PDF using Puppeteer/Chromium.
+- PDFKit fallback during migration until the new renderer is fully validated.
+- Tenant-scoped template assets and media.
+- Published template versions are immutable.
+- Generated PDFs retain the template version used to create them.
+
+### Security constraints
+
+- No arbitrary JavaScript execution in templates.
+- No arbitrary SQL in template bindings.
+- Only approved data-binding identifiers and validated template JSON are accepted.
+- Asset access must be tenant-scoped.
+- Rendering must not expose data from another school.
+
+---
+
+## 9. AI-assisted academic features
+
+### Initial AI feature: Report Card Comment Generator
+
+AI may draft narrative comments using approved academic context.
+
+Required workflow:
+1. Gather only the permitted student/report context.
+2. Generate a draft comment.
+3. Show the draft to the responsible teacher.
+4. Allow the teacher to review and edit.
+5. Require explicit teacher approval before inclusion in a report.
+6. Preserve who approved the final comment and when, where audit requirements apply.
+
+AI must not autonomously:
+- Change scores or grades.
+- Approve or publish results.
+- Alter student attendance.
+- Make promotion/graduation decisions.
+- Replace teacher or school-administrator accountability.
+
+Data sent to an AI provider must be minimized, access-controlled, and handled under an explicit privacy policy and vendor configuration.
+
+---
+
+## 10. Messaging and notifications
+
+The legacy application includes announcement and messaging capabilities, including email and SMS delivery workflows.
+
+For multi-tenancy:
+- Announcement records must be scoped by school.
+- Recipient resolution must use students/guardians/staff from the same school.
+- Attachments and delivery records must carry tenant ownership or be reachable only through a tenant-owned parent record with enforced constraints.
+- Background delivery jobs must retain the school ID and load the correct school's branding.
+- Retries and resumptions must not lose tenant context.
+- Delivery logs and SMS costs must be attributable to the correct school.
+- Public logo/branding URLs must resolve the intended school explicitly.
+
+A single global settings lookup or global public logo endpoint is not sufficient for a multi-school deployment.
+
+---
+
+## 11. Technology and repository architecture
+
+### Current backend stack
+
+- Node.js (ES modules; Node.js 18+)
+- Express 5
+- PostgreSQL
+- `pg` connection pool
+- JWT authentication
+- bcryptjs password hashing
+- Zod request validation
+- Helmet, CORS, Morgan, express-rate-limit
+- PDFKit (current report/PDF fallback)
+- Node built-in test runner
+
+### Repository conventions
+
+- Route handlers live under `src/routes/`.
+- Authentication and authorization middleware live under `src/middleware/`.
+- Database helpers and tenant context live in `src/db.js`.
+- Shared business logic lives under `src/utils/` and `src/services/`.
+- SQL schema and staged migrations live under `sql/`.
+- Tests live under `test/`.
+- Product and implementation documentation live under `docs/`.
+
+### Main commands
+
+- `npm start`: start the API server.
+- `npm run dev`: run the development server with nodemon.
+- `npm test`: run Node's built-in test suite.
+- `npm run db:check`: database connectivity/schema check.
+- `npm run migrate`: migration runner.
+- `npm run seed`: demo seed.
+- `npm run db:setup`: migration followed by seed.
+- `npm run db:init`: initialization script.
+
+**Safety warning:** Do not run database or seed commands as part of repository-only code review. The legacy seed/reset workflow contains destructive behavior and must be redesigned before use in a multi-tenant environment.
+
+---
+
+## 12. Environment and data safety
+
+The project has distinct database environments:
+- **Neon Sava1:** testing/staging.
+- **Neon Sava2:** real school production data.
+- **Nextech SMS Cloudflare Neon database:** separate new database.
+
+These environments must never be treated as interchangeable.
+
+Repository work must not connect to or modify any of these databases unless the owner explicitly authorizes a specific operation and target. Never infer the intended database from a branch name, environment variable, or deployment.
+
+Current repository editing authorization:
+- Work on GitHub repository `Umar-dahiru/My-School-Backend`.
+- Use branch `main`.
+- Do not create unrelated branches.
+- Do not run migrations, seeds, resets, or deployments.
+- Do not change Render, Vercel, Cloudflare, or other hosting configuration without explicit authorization.
+- Preserve all existing data and identifiers.
+
+---
+
+## 13. Security and privacy requirements
+
+- Tenant ID is derived from a verified school membership token, not request input.
+- Every school-owned SQL read/write includes tenant predicates and tenant-consistent joins.
+- Every school-owned insert sets `school_id`.
+- Update/delete statements include tenant scope.
+- Foreign-key relationships between tenant-owned records include tenant identity where needed.
+- Global identities are not deleted when a single school membership is removed.
+- School administrators cannot grant platform-level authority.
+- Platform endpoints are separate from generic school APIs.
+- Background workers carry tenant context explicitly.
+- Public endpoints must resolve a school explicitly and must not default to a legacy tenant.
+- Uploads, exports, PDFs, logos, and document assets are tenant-scoped.
+- Audit logs capture sensitive administrative actions.
+- Secrets and credentials must never be committed to the repository.
+
+---
+
+## 14. Migration and release strategy
+
+The staged multi-tenant migration is additive in intent. It must preserve:
+- Existing user IDs and password hashes.
+- Student IDs and admission numbers.
+- Class/subject/assignment relationships.
+- Scores, assessments, attendance, and correction history.
+- Report settings, comments, signatures, and historical snapshots.
+- Existing files/attachments and their parent relationships.
+
+### Required migration process before rollout
+
+1. Confirm exact legacy schema and database target.
+2. Take and verify a recoverable backup.
+3. Restore a disposable copy of the exact schema/data shape.
+4. Run the migration only against that disposable copy.
+5. Verify row counts and IDs before/after.
+6. Verify every legacy record is assigned to the correct legacy school.
+7. Verify all primary keys, unique constraints, foreign keys, and RLS policies.
+8. Verify behavior under the actual least-privileged application database role.
+9. Test rollback/recovery procedures.
+10. Run the complete application test suite and cross-tenant isolation tests.
+11. Obtain explicit approval for the chosen staging database.
+12. Deploy to staging, verify, then plan production separately.
+
+No migration is production-ready solely because its SQL file exists or has passed static inspection.
+
+---
+
+## 15. Current implementation snapshot
+
+The following items have code changes committed to `main`, but remain subject to integration and migration validation:
+
+- School-code normalization, validation, and generation utility.
+- Staged schools/memberships/platform-admin/school-code-history schema foundation.
+- School-code + email + password login contract.
+- Separate platform login path.
+- JWT membership binding and request authentication revalidation.
+- AsyncLocalStorage tenant context and transaction-local PostgreSQL tenant setting.
+- Tenant-aware RLS policies in the staged migration.
+- School-scoped school-admin membership management.
+- Tenant-scoped education, admission, grading, and report configuration updates.
+- Tenant-scoped student, class, subject, and assignment route changes.
+- School-scoped teacher management and school-specific teacher profiles.
+- SQL filter multi-placeholder parameter binding and unit test coverage added.
+
+These changes do **not** mean the multi-tenant upgrade is complete or safe to deploy.
+
+---
+
+## 16. Known blockers and unfinished work
+
+### Critical architecture blockers
+
+- Staged migration has not been executed or validated against a disposable copy of the exact schema.
+- Migration constraints and report table names/keys require database-level verification.
+- Composite tenant foreign keys are incomplete.
+- Tenant-aware unique constraints are incomplete for business keys such as admission numbers, class names, subject codes, and teacher assignments.
+- Direct `pool.query` calls and non-request code paths still require a repository-wide audit.
+- Background email/SMS workers currently load announcements/settings without an explicit tenant context.
+- Public branding routes currently read a global settings row and need school resolution.
+- Global/demo reset routes and seed scripts are not safe for a multi-tenant production system.
+- Platform administrator APIs and explicit audited cross-tenant operations are not complete.
+- School onboarding and school-code lifecycle management are not complete.
+
+### Route and service audit still required
+
+Audit and convert every query, join, insert, update, delete, export, and aggregate in:
+- Dashboard and overview.
+- Assessments and exam papers.
+- Attendance and term attendance.
+- Promotions and student class history.
+- Results and result corrections.
+- School reports and report approvals.
+- Announcements, recipients, SMS, email, and attachment handling.
+- Public branding and logo delivery.
+- Activity/audit history.
+- Background delivery jobs and resumers.
+
+### Product features not yet evidenced as implemented
+
+- SaaS feature catalogue and configurable term prices.
+- School feature-selection and cumulative billing workflow.
+- Payment reference/evidence submission and SaaS admin approval.
+- Feature activation/expiry/renewal lifecycle.
+- Document designer and immutable template versioning.
+- Puppeteer/Chromium report renderer.
+- AI Report Card Comment Generator with teacher approval.
+- Parent/guardian and student portals.
+- Complete SaaS admin dashboard and tenant onboarding workflow.
+
+### Testing still required
+
+- Run existing unit tests in a safe local environment.
+- Add route tests for school membership and tenant scope.
+- Add two-school integration tests.
+- Test pooled-connection tenant context isolation.
+- Test cross-tenant relationship and foreign-key rejection.
+- Test duplicate school-code collision handling.
+- Test school-specific teacher profiles for a user who belongs to multiple schools.
+- Test background job tenant separation.
+- Test legacy backfill counts and historical data preservation.
+- Test public branding resolution for multiple schools.
+- Test feature activation/payment approval/expiry once implemented.
+
+---
+
+## 17. Definition of done: multi-tenant foundation
+
+The multi-tenant foundation is complete only when all of the following are true:
+
+- [ ] School onboarding creates a school, school code, and first school administrator safely.
+- [ ] School login and platform login are separate and fully tested.
+- [ ] Global identity and school memberships support multi-school users.
+- [ ] Every tenant-owned table has a verified `school_id`.
+- [ ] Tenant-aware unique constraints and composite foreign keys are complete.
+- [ ] Every route/service/background worker is tenant-scoped.
+- [ ] Public branding resolves the requested school explicitly.
+- [ ] Platform administrator APIs are separate, authorized, and audited.
+- [ ] Seeds, resets, and operational scripts are safe or disabled for production.
+- [ ] RLS is tested with the actual application database role.
+- [ ] Two-tenant integration tests prove isolation across read/write/export/print/delete.
+- [ ] Legacy migration and recovery are validated on a disposable copy.
+- [ ] Staging rollout is approved and verified.
+- [ ] Production rollout receives separate explicit authorization.
+
+## 18. Definition of done: complete product documentation
+
+Documentation is considered complete when it includes:
+- [x] Product vision and ownership boundaries.
+- [x] Confirmed login and school-code contract.
+- [x] Global identity and school membership model.
+- [x] Tenant data architecture and isolation requirements.
+- [x] Current backend technology and repository conventions.
+- [x] Core academic module scope.
+- [x] Optional feature billing workflow.
+- [x] Document designer requirements.
+- [x] AI-assisted report comment workflow and human approval boundary.
+- [x] Environment/data safety rules.
+- [x] Migration and rollout gates.
+- [x] Current implementation snapshot and known blockers.
+- [ ] Complete endpoint/API reference with request/response schemas.
+- [ ] Complete database data dictionary and ER diagram verified against the final schema.
+- [ ] Final role-permission matrix approved by the product owner.
+- [ ] Operations runbook for backup, restore, monitoring, and incident response.
+- [ ] School onboarding and feature-billing user guides.
+- [ ] Final migration and rollback runbook based on a validated migration.
+
+This is a consolidated master reference, not a claim that every implementation detail or operational manual is finished. The remaining documentation items must be completed from verified source code and approved product decisions.
+
+---
+
+## 19. Change-control rules
+
+- Update this document when a product decision changes.
+- Update the implementation status document whenever code changes are committed.
+- Mark features as implemented only when supported by repository code and tests.
+- Record migration assumptions and unverified constraints explicitly.
+- Do not remove unresolved blockers merely to make the project appear complete.
+- Do not change production data, environment configuration, or hosting without explicit authorization.
