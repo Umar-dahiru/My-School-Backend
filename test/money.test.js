@@ -15,7 +15,7 @@ test('compares monetary amounts at the minor-unit boundary', () => {
 });
 
 test('rejects non-finite and negative monetary values', () => {
-  for (const value of [NaN, Infinity, -1, '-0.01', 'not-money']) {
+  for (const value of [NaN, Infinity, -1, '-0.01', 'not-money', '', null, true, 1.005, '1.005']) {
     assert.throws(() => toMinorUnits(value), TypeError);
   }
 });
