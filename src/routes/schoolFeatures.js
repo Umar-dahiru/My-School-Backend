@@ -51,7 +51,7 @@ async function currentPeriod(input = {}) {
 
 async function loadOrder(orderId, schoolId) {
   const order = await queryOne(
-    `select id, academic_year as "academicYear", term, status, currency,
+    `select id, academic_year as "academicYear", term, revision, status, currency,
             subtotal::float as subtotal, total::float as total,
             amount_paid::float as "amountPaid", payment_reference as "paymentReference",
             payment_evidence_url as "paymentEvidenceUrl", submitted_at as "submittedAt",
@@ -94,7 +94,7 @@ router.get('/catalog', async (req, res) => {
 router.get('/orders/current', async (req, res) => {
   const period = await currentPeriod(req.query);
   const order = await queryOne(
-    'select id from school_feature_orders where school_id = $1 and academic_year = $2 and term = $3',
+    'select id from school_feature_orders where school_id = $1 and academic_year = $2 and term = $3 order by revision desc limit 1',
     [currentSchoolId(), period.academicYear, period.term]
   );
   res.json({ period, order: order ? await loadOrder(order.id, currentSchoolId()) : null });
@@ -111,9 +111,9 @@ router.put('/orders/current', async (req, res) => {
   const schoolId = currentSchoolId();
   const orderId = await transaction(async (client) => {
     const existing = (await client.query(
-      `select id, status from school_feature_orders
+      `select id, revision, status from school_feature_orders
         where school_id = $1 and academic_year = $2 and term = $3
-        for update`,
+        order by revision desc limit 1 for update`,
       [schoolId, input.academicYear, input.term]
     )).rows[0];
 
@@ -140,32 +140,28 @@ router.put('/orders/current', async (req, res) => {
     const currency = features[0].currency;
     const totalCents = features.reduce((sum, feature) => sum + Math.round(Number(feature.price_per_term) * 100), 0);
     const total = totalCents / 100;
-    let order;
-
-    if (existing) {
-      order = (await client.query(
-        `update school_feature_orders
-            set status = 'draft', currency = $1, subtotal = $2, total = $2,
-                amount_paid = 0, payment_reference = '', payment_evidence_url = '',
-                submitted_at = null, reviewed_by = null, reviewed_at = null,
-                review_note = '', updated_at = now()
-          where school_id = $3 and id = $4
-          returning id`,
-        [currency, total, schoolId, existing.id]
-      )).rows[0];
+    const revision = existing ? existing.revision + 1 : 1;
+    if (existing && existing.status === 'draft') {
       await client.query(
-        'delete from school_feature_order_items where school_id = $1 and order_id = $2',
+        `update school_feature_orders set status = 'cancelled', updated_at = now()
+          where school_id = $1 and id = $2`,
         [schoolId, existing.id]
       );
-    } else {
-      order = (await client.query(
-        `insert into school_feature_orders
-           (school_id, academic_year, term, status, currency, subtotal, total, created_by)
-         values ($1, $2, $3, 'draft', $4, $5, $5, $6)
-         returning id`,
-        [schoolId, input.academicYear, input.term, currency, total, req.user.id]
-      )).rows[0];
+      await client.query(
+        `insert into school_feature_order_events
+           (school_id, order_id, event_type, actor_user_id, note, details)
+         values ($1, $2, 'cancelled', $3, 'Superseded by a new feature selection', $4::jsonb)`,
+        [schoolId, existing.id, req.user.id, JSON.stringify({ supersededByRevision: revision })]
+      );
     }
+
+    const order = (await client.query(
+      `insert into school_feature_orders
+         (school_id, academic_year, term, revision, status, currency, subtotal, total, created_by)
+       values ($1, $2, $3, $4, 'draft', $5, $6, $6, $7)
+       returning id`,
+      [schoolId, input.academicYear, input.term, revision, currency, total, req.user.id]
+    )).rows[0];
 
     for (const feature of features) {
       await client.query(
@@ -182,7 +178,7 @@ router.put('/orders/current', async (req, res) => {
          (school_id, order_id, event_type, actor_user_id, note, details)
        values ($1, $2, $3, $4, '', $5::jsonb)`,
       [schoolId, order.id, existing ? 'items_changed' : 'created', req.user.id,
-        JSON.stringify({ featureIds: input.featureIds, total, currency })]
+        JSON.stringify({ featureIds: input.featureIds, total, currency, revision })]
     );
 
     return order.id;
@@ -202,7 +198,7 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
 
   await transaction(async (client) => {
     const order = (await client.query(
-      `select id, total, currency, status
+      `select id, total, currency, status, revision, academic_year, term
          from school_feature_orders
         where school_id = $1 and id = $2
         for update`,
@@ -211,6 +207,13 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
     if (!order) throw httpError(404, 'Feature order not found.');
     if (!['draft', 'rejected'].includes(order.status)) {
       throw httpError(409, 'This order is not awaiting payment submission.');
+    }
+    const latestRevision = (await client.query(
+      'select max(revision) as revision from school_feature_orders where school_id = $1 and academic_year = $2 and term = $3',
+      [schoolId, order.academic_year, order.term]
+    )).rows[0].revision;
+    if (Number(order.revision) !== Number(latestRevision)) {
+      throw httpError(409, 'This feature order has been superseded by a newer revision.');
     }
     const amountPaidCents = Math.round(input.amountPaid * 100);
     if (Math.round(Number(order.total) * 100) !== amountPaidCents) {
