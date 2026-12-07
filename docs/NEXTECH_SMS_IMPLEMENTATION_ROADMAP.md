@@ -1,0 +1,161 @@
+# Nextech SMS — Implementation Roadmap
+
+**Status:** Proposed sequencing based on current repository state and documented product requirements.  
+**Constraint:** Continue repository work on `main`; no database operation or deployment without separate explicit authorization.
+
+## Phase 0 — Stabilize the existing foundation
+
+**Goal:** Make the current intermediate branch internally consistent before extending the SaaS surface.
+
+Tasks:
+- Review the staged migration against every table/column/constraint in `sql/schema.sql`.
+- Resolve any missing tables, invalid report keys, unsafe assumptions, and non-idempotent DDL.
+- Review SQL parameter ordering in every changed route.
+- Audit teacher creation, global identity reuse, and school-specific profile behavior.
+- Replace the predictable teacher default-password onboarding with secure invitation/reset.
+- Strengthen production JWT secret policy.
+- Add isolated unit tests for utility functions and validation.
+- Keep the migration unexecuted until disposable-database testing is authorized.
+
+Exit criteria:
+- Static schema review is complete.
+- Changed route SQL is reviewed.
+- Unit tests run safely in a local environment with no database connection.
+- Known blockers are documented.
+
+## Phase 1 — Complete tenant data integrity
+
+**Goal:** Establish tenant ownership at the database and application layers.
+
+Tasks:
+- Verify all tenant-owned tables.
+- Convert global unique constraints to tenant-aware unique constraints.
+- Add composite tenant foreign keys for school-owned relationships.
+- Verify school-specific primary keys for singleton/report configuration.
+- Audit every SELECT/INSERT/UPDATE/DELETE, join, subquery, aggregate, export, and download.
+- Add explicit school scope to attendance, assessment, exams, results, promotions, overview, dashboard, and school reports.
+- Make public branding resolve the intended school explicitly.
+- Ensure uploads, logos, report PDFs, and attachments are tenant-scoped.
+
+Exit criteria:
+- Query-level review complete.
+- Composite constraints verified on a disposable database.
+- Cross-tenant integration tests pass.
+
+## Phase 2 — Tenant-aware messaging and background processing
+
+**Goal:** Prevent asynchronous work from losing school context.
+
+Tasks:
+- Include `schoolId` in every queued email/SMS job payload.
+- Validate announcement ownership before sending.
+- Load school-specific settings, branding, attachments, and recipients.
+- Scope delivery records, retries, SMS stats, and provider callbacks.
+- Make job resumption idempotent and tenant-aware.
+- Add tests for concurrent jobs across two schools.
+
+Exit criteria:
+- School A jobs cannot read or deliver School B content.
+- Retry/resume and partial-failure handling preserve tenant context.
+
+## Phase 3 — Platform administration and onboarding
+
+**Goal:** Make the SaaS control plane usable without mixing platform and school roles.
+
+Tasks:
+- Build platform-admin school list/detail/lifecycle APIs.
+- Build school onboarding and initial administrator invitation.
+- Implement school-code collision handling and audited rotation.
+- Build platform audit logs and explicit support-access policy.
+- Create a SaaS dashboard for school and feature management.
+
+Exit criteria:
+- Platform and school authorization paths are separate.
+- Onboarding and school lifecycle workflows are tested.
+- No default/shared credentials are used for first login.
+
+## Phase 4 — Optional feature catalogue and billing
+
+**Goal:** Deliver the modular SaaS pricing/activation model.
+
+Tasks:
+- Implement the feature catalogue and versioned price configuration.
+- Implement school feature requests with itemized immutable price snapshots.
+- Implement payment reference/evidence submission.
+- Implement SaaS admin review/approval/rejection.
+- Implement entitlement activation, expiry, suspension, and renewal.
+- Enforce entitlements in backend routes/services.
+- Add idempotency and audit history.
+
+Exit criteria:
+- Pending/rejected requests never activate features.
+- Approval cannot double-activate.
+- Expiry does not delete school data.
+- Totals/currencies are calculated and validated server-side.
+
+## Phase 5 — Document designer and report renderer
+
+**Goal:** Allow schools to configure branded academic documents safely.
+
+Tasks:
+- Implement template JSON schema and visual editor.
+- Implement approved data-binding registry.
+- Implement tenant-scoped assets.
+- Implement immutable published versions.
+- Implement sanitized HTML/CSS rendering with Puppeteer/Chromium.
+- Preserve PDFKit fallback during transition.
+- Record template version on every generated document.
+
+Exit criteria:
+- Cross-tenant template/asset tests pass.
+- Arbitrary JavaScript/SQL is rejected.
+- Historical PDFs retain their original template version.
+
+## Phase 6 — AI Report Card Comment Generator
+
+**Goal:** Add AI drafting without transferring academic authority to AI.
+
+Tasks:
+- Finalize privacy/provider and school opt-in decisions.
+- Implement tenant-scoped context assembly and data minimization.
+- Implement draft generation, editing, regeneration, discard, and approval.
+- Store prompt/model metadata and audit approval.
+- Ensure official report output uses only teacher-approved text.
+
+Exit criteria:
+- AI cannot change scores or grades.
+- No unapproved draft appears in an official report.
+- Manual comment workflow remains available during provider outage.
+
+## Phase 7 — Migration validation and staged rollout
+
+**Goal:** Prove legacy data preservation and operational readiness.
+
+Tasks:
+- Obtain authorization for a named disposable database.
+- Test migration against an exact restored copy of the legacy schema.
+- Compare IDs, counts, grades, attendance, report snapshots, and attachment relationships.
+- Test RLS with the actual application database role.
+- Validate backup and restore procedures.
+- Deploy only to an explicitly approved staging environment.
+- Run smoke tests and full two-tenant isolation tests.
+- Obtain separate production approval.
+
+Exit criteria:
+- Migration/recovery report signed off.
+- Test evidence complete.
+- Staging verification passed.
+- Production deployment explicitly approved.
+
+## Priority order
+
+1. Phase 0 — stabilize the intermediate implementation.
+2. Phase 1 — complete tenant integrity and application isolation.
+3. Phase 2 — secure background messaging.
+4. Phase 3 — complete platform onboarding/control plane.
+5. Phase 4 — implement optional feature billing.
+6. Phase 5 — document designer.
+7. Phase 6 — AI report comments.
+8. Phase 7 — migration validation and rollout.
+
+Do not advance to rollout simply because the product features are complete. Tenant isolation and data recovery are release gates.
