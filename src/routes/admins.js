@@ -28,20 +28,6 @@ const ADMIN_COLUMNS = `
   sm.created_at as "createdAt"
 `;
 
-async function otherActiveAdmins(excludeMembershipId, client = null) {
-  const run = client ? (sql, params) => client.query(sql, params) : query;
-  const result = await run(
-    `select count(*)::int as total
-       from school_memberships
-      where school_id = $1
-        and role = 'school_admin'
-        and status = 'active'
-        and id <> $2`,
-    [null, excludeMembershipId]
-  );
-  return result.rows[0].total;
-}
-
 router.get('/', async (req, res) => {
   const { rows } = await query(
     `select ${ADMIN_COLUMNS}
