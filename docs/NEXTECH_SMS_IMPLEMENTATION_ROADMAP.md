@@ -259,3 +259,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added HTTP-level allow/deny tests for all three route groups, verifying each router checks its canonical feature key before route handling.
 - GitHub Actions run 372 completed successfully: JavaScript syntax validation passed and `npm test` reported 54 passed, 0 failed.
 - These tests validate middleware wiring and route-level denial/allowance with injected gates; they do not query live subscriptions or verify PostgreSQL RLS. The entitlement lookup remains covered separately by middleware tests.
+
+
+## CI verification — academic optional-module entitlement gates
+
+- GitHub Actions run 372 passed JavaScript syntax validation and the full repository suite: 54 passed, 0 failed.
+- The six new HTTP tests exercise inactive-denial and active-pass-through behaviour for examination papers, attendance, and school analytics.
+- The routers use injectable entitlement middleware factories in tests; normal app imports continue using the production entitlement lookup.
+- These are middleware wiring tests, not PostgreSQL subscription or RLS integration tests.
