@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { adminOnly } from '../middleware/auth.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 const periodSchema = z.object({
   classId: z.string().uuid(),
@@ -27,10 +33,10 @@ async function canManageClass(user, classId) {
   if (user.role === 'admin') return true;
   const row = await queryOne(
     `select 1 from classes c
-      where c.id = $1 and
-        (c.class_teacher_id = $2 or c.id in
-          (select class_id from teacher_assignments where teacher_id = $2 and status = 'active'))`,
-    [classId, user.id]
+      where c.school_id = $1 and c.id = $2 and
+        (c.class_teacher_id = $3 or c.id in
+          (select class_id from teacher_assignments where school_id = $1 and teacher_id = $3 and status = 'active'))`,
+    [currentSchoolId(), classId, user.id]
   );
   return Boolean(row);
 }
@@ -45,8 +51,8 @@ router.get('/sheet', async (req, res) => {
     `select id, total_school_days as "totalSchoolDays", status,
             created_at as "createdAt", reviewed_at as "reviewedAt"
        from term_attendance_sheets
-      where class_id = $1 and academic_year = $2 and term = $3`,
-    [input.classId, input.year, input.term]
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+    [currentSchoolId(), input.classId, input.year, input.term]
   );
   const { rows } = await query(
     `select s.id as "studentId", s.full_name as name, s.admission_no as "admissionNo",
@@ -57,12 +63,12 @@ router.get('/sheet', async (req, res) => {
             (r.student_id is not null) as saved
        from students s
        left join term_attendance_records r
-         on r.student_id = s.id and r.sheet_id = $2
-      where (s.class_id = $1 and s.status = 'Active')
+         on r.school_id = s.school_id and r.student_id = s.id and r.sheet_id = $2
+      where s.school_id = $4 and ((s.class_id = $1 and s.status = 'Active')
          or exists (select 1 from student_class_history h
-                     where h.student_id = s.id and h.class_id = $1 and h.academic_year = $3)
+                     where h.school_id = $4 and h.student_id = s.id and h.class_id = $1 and h.academic_year = $3))
       order by s.full_name`,
-    [input.classId, sheet?.id || null, input.year]
+    [input.classId, sheet?.id || null, input.year, currentSchoolId()]
   );
 
   res.json({ sheet: sheet || null, data: rows });
@@ -84,47 +90,47 @@ router.put('/sheet', async (req, res) => {
 
   const { rows: students } = await query(
     `select s.id from students s
-      where (s.class_id = $1 and s.status = 'Active')
+      where s.school_id = $1 and ((s.class_id = $2 and s.status = 'Active')
          or exists (select 1 from student_class_history h
-                     where h.student_id = s.id and h.class_id = $1 and h.academic_year = $2)`,
-    [input.classId, input.year]
+                     where h.school_id = $1 and h.student_id = s.id and h.class_id = $2 and h.academic_year = $3))`,
+    [currentSchoolId(), input.classId, input.year]
   );
   const expected = new Set(students.map((s) => s.id));
   if (students.length !== ids.length || ids.some((id) => !expected.has(id))) {
     throw httpError(400, 'Attendance must include every active student in the selected class exactly once.');
   }
 
-  const classRow = await queryOne('select name from classes where id = $1', [input.classId]);
+  const classRow = await queryOne('select name from classes where school_id = $1 and id = $2', [currentSchoolId(), input.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   await transaction(async (client) => {
     const existing = await client.query(
       `select id, status from term_attendance_sheets
-        where class_id = $1 and academic_year = $2 and term = $3 for update`,
-      [input.classId, input.year, input.term]
+        where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4 for update`,
+      [currentSchoolId(), input.classId, input.year, input.term]
     );
     if (existing.rows[0] && existing.rows[0].status !== 'draft') {
       throw httpError(409, 'This term attendance sheet is submitted or approved. An administrator must reopen it before editing.');
     }
     const saved = await client.query(
       `insert into term_attendance_sheets
-        (class_id, academic_year, term, total_school_days, status, created_by, updated_at)
-       values ($1, $2, $3, $4, 'draft', $5, now())
+        (school_id, class_id, academic_year, term, total_school_days, status, created_by, updated_at)
+       values ($1, $2, $3, $4, $5, 'draft', $6, now())
        on conflict (class_id, academic_year, term)
        do update set total_school_days = excluded.total_school_days,
                      status = 'draft', updated_at = now()
        returning id`,
-      [input.classId, input.year, input.term, input.totalSchoolDays, req.user.id]
+      [currentSchoolId(), input.classId, input.year, input.term, input.totalSchoolDays, req.user.id]
     );
     const sheetId = saved.rows[0].id;
-    await client.query('delete from term_attendance_records where sheet_id = $1', [sheetId]);
+    await client.query('delete from term_attendance_records where school_id = $1 and sheet_id = $2', [currentSchoolId(), sheetId]);
     await client.query(
       `insert into term_attendance_records
-        (sheet_id, student_id, present, absent, late, excused)
-       select $1, x.student_id, x.present, x.absent, x.late, x.excused
-         from unnest($2::uuid[], $3::int[], $4::int[], $5::int[], $6::int[])
+        (school_id, sheet_id, student_id, present, absent, late, excused)
+       select $1, $2, x.student_id, x.present, x.absent, x.late, x.excused
+         from unnest($3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[])
            as x(student_id, present, absent, late, excused)`,
-      [sheetId, ids, input.records.map(r=>r.present), input.records.map(r=>r.absent),
+      [currentSchoolId(), sheetId, ids, input.records.map(r=>r.present), input.records.map(r=>r.absent),
         input.records.map(r=>r.late), input.records.map(r=>r.excused)]
     );
     await logActivity(req.user, 'Term attendance saved',
@@ -140,9 +146,9 @@ router.post('/submit', async (req, res) => {
   }
   const result = await query(
     `update term_attendance_sheets set status = 'submitted', submitted_at = now(), updated_at = now()
-      where class_id = $1 and academic_year = $2 and term = $3 and status = 'draft'
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4 and status = 'draft'
       returning id`,
-    [input.classId, input.year, input.term]
+    [currentSchoolId(), input.classId, input.year, input.term]
   );
   if (!result.rowCount) throw httpError(409, 'Save a draft first, or this sheet has already been submitted.');
   res.json({ submitted: true });
@@ -155,11 +161,11 @@ router.patch('/review', adminOnly, async (req, res) => {
     `update term_attendance_sheets
         set status = $4, reviewed_by = $5, reviewed_at = now(),
             review_note = $6, updated_at = now()
-      where class_id = $1 and academic_year = $2 and term = $3
-        and (( $7::text = 'approve' and status = 'submitted')
-          or ($7::text = 'reopen' and status in ('submitted', 'approved')))
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
+        and (( $8::text = 'approve' and status = 'submitted')
+          or ($8::text = 'reopen' and status in ('submitted', 'approved')))
       returning id`,
-    [input.classId, input.year, input.term, status, req.user.id, input.note,
+    [currentSchoolId(), input.classId, input.year, input.term, status, req.user.id, input.note,
       input.decision]
   );
   if (!result.rowCount) throw httpError(409, 'The sheet is not in a state that can receive this decision.');
