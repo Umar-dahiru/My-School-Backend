@@ -234,3 +234,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added a staged migration with tenant RLS, composite school/template ownership, and a database trigger protecting published versions from update/delete.
 - Added HTTP-level tests for creation, validation/publication, immutable version behaviour, entitlement denial, and rejection of image references until tenant asset storage is available.
 - The migration has not been executed. CI verification for this milestone is pending. Preview, tenant asset upload, data-binding resolution, rendering, generated-document records, and PDF delivery remain unfinished.
+
+
+## CI verification — document template lifecycle APIs
+
+- GitHub Actions run 357 passed JavaScript syntax validation and the complete repository test suite: 47 passed, 0 failed.
+- Five HTTP-level tests cover template creation, draft validation/publication, published-version immutability, creation of the next draft version, feature-entitlement denial, and image-reference rejection before tenant asset storage exists.
+- The document-template SQL migration is staged only. No database connection, migration, seed, or deployment was performed.
+- Next document-designer milestones: tenant-scoped asset registry/upload, safe preview and approved binding resolution, then PDF rendering and generated-document history. Before rollout, validate the staged migration and trigger/RLS behaviour against an authorized disposable PostgreSQL copy.
