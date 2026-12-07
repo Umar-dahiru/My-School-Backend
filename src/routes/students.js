@@ -83,20 +83,21 @@ const SELECT_STUDENT = `
          s.admission_date   as "admissionDate",
          s.status
     from students s
-    join classes c on c.id = s.class_id
-    left join subjects es on es.id = s.elective_subject_id
+    join classes c on c.id = s.class_id and c.school_id = s.school_id
+    left join subjects es on es.id = s.elective_subject_id and es.school_id = s.school_id
 `;
 
 const INSERT_STUDENT = `
   insert into students (
-    admission_no, full_name, gender, dob, class_id, elective_subject_id,
+    school_id, admission_no, full_name, gender, dob, class_id, elective_subject_id,
     guardian_name, guardian_phone, guardian_email, admission_date, status
   )
-  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `;
 
-function studentValues(student, admissionNo) {
+function studentValues(student, admissionNo, schoolId) {
   return [
+    schoolId,
     admissionNo,
     student.name,
     student.gender,
@@ -112,8 +113,8 @@ function studentValues(student, admissionNo) {
 }
 
 
-async function validateElective(classId, electiveSubjectId) {
-  const classRow = await queryOne('select level from classes where id = $1', [classId]);
+async function validateElective(classId, electiveSubjectId, schoolId) {
+  const classRow = await queryOne('select level from classes where school_id = $1 and id = $2', [schoolId, classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
 
   const enabled = await electivesEnabledForLevel(classRow.level);
@@ -127,8 +128,8 @@ async function validateElective(classId, electiveSubjectId) {
   const { rows: electives } = await query(
     `select cs.subject_id as id
        from class_subjects cs join subjects s on s.id = cs.subject_id
-      where cs.class_id = $1 and cs.subject_type = 'elective' and s.status = 'active'`,
-    [classId]
+      where cs.school_id = $1 and cs.class_id = $2 and s.school_id = $1 and cs.subject_type = 'elective' and s.status = 'active'`,
+    [schoolId, classId]
   );
   if (electives.length === 0) {
     if (electiveSubjectId) throw httpError(400, 'This class has no elective subjects available.');
@@ -141,16 +142,16 @@ async function validateElective(classId, electiveSubjectId) {
   return electiveSubjectId;
 }
 
-async function loadPrefix(level = null) {
+async function loadPrefix(schoolId, level = null) {
   if (level) {
     const section = await queryOne(
-      'select prefix from admission_level_settings where level = $1',
-      [level]
+      'select prefix from admission_level_settings where school_id = $1 and level = $2',
+      [schoolId, level]
     );
     if (section) return section.prefix || '';
   }
 
-  const settings = await queryOne('select admission_prefix from settings');
+  const settings = await queryOne('select admission_prefix from settings where school_id = $1', [schoolId]);
   return settings.admission_prefix || '';
 }
 
@@ -158,13 +159,13 @@ async function loadPrefix(level = null) {
 /**
  * Stop two students sharing one admission number, with a clear message.
  */
-async function assertAdmissionFree(admissionNo, exceptStudentId = null) {
+async function assertAdmissionFree(schoolId, admissionNo, exceptStudentId = null) {
   const used = await queryOne(
     `select full_name
        from students
-      where lower(admission_no) = lower($1)
-        and ($2::uuid is null or id <> $2::uuid)`,
-    [admissionNo, exceptStudentId]
+      where school_id = $1 and lower(admission_no) = lower($2)
+        and ($3::uuid is null or id <> $3::uuid)`,
+    [schoolId, admissionNo, exceptStudentId]
   );
 
   if (used) {
@@ -182,13 +183,15 @@ router.get('/', async (req, res) => {
   const { page, limit, offset } = getPagination(req, 2000);
   const { q: search, classId, level, status } = req.query;
   const filter = new SqlFilter();
+  filter.add('s.school_id = ?', req.user.schoolId);
 
   if (req.user.role === 'teacher') {
     filter.add(
       `s.class_id in (
          select class_id from teacher_assignments
-          where teacher_id = ? and status = 'active'
+          where school_id = ? and teacher_id = ? and status = 'active'
        )`,
+      req.user.schoolId,
       req.user.id
     );
   }
@@ -204,7 +207,7 @@ router.get('/', async (req, res) => {
   const count = await queryOne(
     `select count(*)::int as total
        from students s
-       join classes c on c.id = s.class_id
+       join classes c on c.id = s.class_id and c.school_id = s.school_id
        ${filter.where}`,
     filter.params
   );
@@ -225,20 +228,20 @@ router.get('/', async (req, res) => {
 // knows where to continue from. (Must stay above the "/:id" route.)
 router.get('/last-admission', adminOnly, async (req, res) => {
   const classRow = req.query.classId
-    ? await queryOne('select level from classes where id = $1', [req.query.classId])
+    ? await queryOne('select level from classes where school_id = $1 and id = $2', [req.user.schoolId, req.query.classId])
     : null;
   if (req.query.classId && !classRow) throw httpError(404, 'Class not found.');
-  const prefix = await loadPrefix(classRow?.level || null);
+  const prefix = await loadPrefix(req.user.schoolId, classRow?.level || null);
 
   const last = await queryOne(
     `select admission_no as "admissionNo",
             substring(admission_no from char_length($1) + 1) as suffix
        from students
-      where admission_no like $2
+      where school_id = $3 and admission_no like $2
         and substring(admission_no from char_length($1) + 1) ~ '^[0-9]+$'
       order by substring(admission_no from char_length($1) + 1)::bigint desc
       limit 1`,
-    [prefix, `${prefix}%`]
+    [prefix, `${prefix}%`, req.user.schoolId]
   );
 
   // Next number keeps the same width, for example 0042 -> 0043
@@ -255,7 +258,7 @@ router.get('/last-admission', adminOnly, async (req, res) => {
 
 
 router.get('/:id', async (req, res) => {
-  const student = await queryOne(`${SELECT_STUDENT} where s.id = $1`, [req.params.id]);
+  const student = await queryOne(`${SELECT_STUDENT} where s.school_id = $1 and s.id = $2`, [req.user.schoolId, req.params.id]);
 
   if (!student) {
     throw httpError(404, 'Student not found.');
@@ -272,27 +275,27 @@ router.get('/:id', async (req, res) => {
 router.post('/', adminOnly, async (req, res) => {
   const student = createSchema.parse(req.body);
   // Keep the existing admission-number format; select only the prefix by the student's class section.
-  const classRow = await queryOne('select level from classes where id = $1', [student.classId]);
+  const classRow = await queryOne('select level from classes where school_id = $1 and id = $2', [req.user.schoolId, student.classId]);
   if (!classRow) throw httpError(404, 'Class not found.');
   const admissionNo = student.admissionNumber.includes('/')
     ? student.admissionNumber
-    : `${await loadPrefix(classRow.level)}${student.admissionNumber}`;
+    : `${await loadPrefix(req.user.schoolId, classRow.level)}${student.admissionNumber}`;
 
-  await assertAdmissionFree(admissionNo);
-  await validateElective(student.classId, student.electiveSubjectId || null);
+  await assertAdmissionFree(req.user.schoolId, admissionNo);
+  await validateElective(student.classId, student.electiveSubjectId || null, req.user.schoolId);
 
-  const created = await queryOne(`${INSERT_STUDENT} returning id`, studentValues(student, admissionNo));
+  const created = await queryOne(`${INSERT_STUDENT} returning id`, studentValues(student, admissionNo, req.user.schoolId));
 
   await logActivity(req.user, 'Student created', `${student.name} (${admissionNo})`);
 
-  res.status(201).json(await queryOne(`${SELECT_STUDENT} where s.id = $1`, [created.id]));
+  res.status(201).json(await queryOne(`${SELECT_STUDENT} where s.school_id = $1 and s.id = $2`, [req.user.schoolId, created.id]));
 });
 
 
 router.put('/:id', adminOnly, async (req, res) => {
   const student = updateSchema.parse(req.body);
 
-  await assertAdmissionFree(student.admissionNo, req.params.id);
+  await assertAdmissionFree(req.user.schoolId, student.admissionNo, req.params.id);
   await validateElective(student.classId, student.electiveSubjectId || null);
 
   const updated = await queryOne(
@@ -301,9 +304,9 @@ router.put('/:id', adminOnly, async (req, res) => {
             dob = $4,           class_id = $5,       elective_subject_id = $6,
             guardian_name = $7, guardian_phone = $8, guardian_email = $9,
             admission_date = $10, status = $11
-      where id = $12
+      where school_id = $12 and id = $13
       returning id`,
-    [...studentValues(student, student.admissionNo), req.params.id]
+    [...studentValues(student, student.admissionNo, req.user.schoolId), req.user.schoolId, req.params.id]
   );
 
   if (!updated) {
@@ -312,15 +315,15 @@ router.put('/:id', adminOnly, async (req, res) => {
 
   await logActivity(req.user, 'Student updated', student.name);
 
-  res.json(await queryOne(`${SELECT_STUDENT} where s.id = $1`, [updated.id]));
+  res.json(await queryOne(`${SELECT_STUDENT} where s.school_id = $1 and s.id = $2`, [req.user.schoolId, updated.id]));
 });
 
 
 // Deleting a student also deletes their assessments (ON DELETE CASCADE).
 router.delete('/:id', adminOnly, async (req, res) => {
   const removed = await queryOne(
-    'delete from students where id = $1 returning full_name',
-    [req.params.id]
+    'delete from students where school_id = $1 and id = $2 returning full_name',
+    [req.user.schoolId, req.params.id]
   );
 
   if (!removed) {
@@ -336,18 +339,18 @@ router.delete('/:id', adminOnly, async (req, res) => {
 // Bulk import. The browser reads the Excel file and sends the rows as JSON.
 router.post('/import', adminOnly, async (req, res) => {
   const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
-  const defaultPrefix = await loadPrefix();
-  const { rows: configuredPrefixes } = await query('select level, prefix from admission_level_settings');
+  const defaultPrefix = await loadPrefix(req.user.schoolId);
+  const { rows: configuredPrefixes } = await query('select level, prefix from admission_level_settings where school_id = $1', [req.user.schoolId]);
   const prefixByLevel = Object.fromEntries(configuredPrefixes.map((row) => [row.level, row.prefix]));
   
-  const classRows = (await query('select id, name, level from classes')).rows;
+  const classRows = (await query('select id, name, level from classes where school_id = $1', [req.user.schoolId])).rows;
   const classByName = new Map(classRows.map((c) => [c.name.toLowerCase(), c]));
   const educationSections = await getEducationLevelSettings();
-  const { rows: offered } = await query(`select cs.class_id as "classId", s.id as "subjectId", s.code, cs.subject_type as type from class_subjects cs join subjects s on s.id = cs.subject_id where s.status = 'active'`);
+  const { rows: offered } = await query(`select cs.class_id as "classId", s.id as "subjectId", s.code, cs.subject_type as type from class_subjects cs join subjects s on s.id = cs.subject_id where cs.school_id = $1 and s.school_id = $1 and s.status = 'active'`, [req.user.schoolId]);
   const offeredByClass = new Map();
   for (const subject of offered) { if (!offeredByClass.has(subject.classId)) offeredByClass.set(subject.classId, []); offeredByClass.get(subject.classId).push(subject); }
 
-  const existing = (await query('select lower(admission_no) as admission_no from students')).rows;
+  const existing = (await query('select lower(admission_no) as admission_no from students where school_id = $1', [req.user.schoolId])).rows;
   const usedNumbers = new Set(existing.map((row) => row.admission_no));
 
   const accepted = [];
@@ -408,7 +411,7 @@ router.post('/import', adminOnly, async (req, res) => {
 
   await transaction(async (client) => {
     for (const student of accepted) {
-      await client.query(INSERT_STUDENT, studentValues(student, student.admissionNo));
+      await client.query(INSERT_STUDENT, studentValues(student, student.admissionNo, req.user.schoolId));
     }
   });
 
