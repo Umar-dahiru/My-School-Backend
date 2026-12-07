@@ -24,6 +24,8 @@ function createState() {
     subscriptions: [],
     events: [],
     audit: [],
+    lockKeys: [],
+    statements: [],
   };
 }
 
@@ -31,7 +33,12 @@ function createDatabase(state) {
   const client = {
     async query(sql, params = []) {
       const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
+      state.statements.push(statement);
 
+      if (statement.startsWith('select pg_advisory_xact_lock(hashtextextended($1, 0))')) {
+        state.lockKeys.push(params[0]);
+        return { rows: [], rowCount: 1 };
+      }
       if (statement.startsWith('with expired as (')) {
         return { rows: [], rowCount: 0 };
       }
@@ -219,6 +226,24 @@ test('school feature ordering creates an itemized draft and calculates its total
   assert.deepEqual(response.body.items.map((item) => item.featureKey).sort(), ['exam_papers', 'school_analytics']);
   assert.equal(api.state.events.length, 1);
   assert.equal(api.state.subscriptions.length, 0);
+});
+
+test('school feature ordering takes a school-and-period advisory lock before reading revisions', async (t) => {
+  const api = await startApi(createState());
+  t.after(() => api.close());
+
+  const response = await api.request('/api/school-features/orders/current', {
+    academicYear: '2026/2027', term: 'First Term', featureIds: [FEATURE_ONE],
+  }, 'PUT');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(api.state.lockKeys, [
+    `school-feature-order:${SCHOOL_ID}:2026/2027:First Term`,
+  ]);
+  const lockIndex = api.state.statements.findIndex((sql) => sql.startsWith('select pg_advisory_xact_lock'));
+  const revisionIndex = api.state.statements.findIndex((sql) => sql.startsWith('select id, revision, status from school_feature_orders'));
+  assert.ok(lockIndex >= 0);
+  assert.ok(revisionIndex > lockIndex);
 });
 
 test('payment submission rejects an incorrect amount and moves a valid exact payment to review without activating features', async (t) => {
