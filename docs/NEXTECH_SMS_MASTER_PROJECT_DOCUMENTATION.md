@@ -680,3 +680,9 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Background delivery resumption runs within an explicit tenant context for each active school; email logo URLs resolve the correct school branding.
 - Static source review only. Provider sends, runtime tests, PostgreSQL validation, migration testing, and multi-tenant background-worker integration remain outstanding.
 
+## Latest implementation progress — school messaging and SMS administration
+
+- Messaging and SMS history, retries, delivery status, provider references, and account statistics are now tenant-scoped.
+- Background delivery jobs carry explicit school context, including scheduled recovery of pending deliveries.
+- Static review only. Provider integration, runtime, database, and migration tests remain outstanding.
+
