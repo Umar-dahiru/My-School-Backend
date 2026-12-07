@@ -138,7 +138,8 @@ router.put('/orders/current', async (req, res) => {
     }
 
     const currency = features[0].currency;
-    const total = features.reduce((sum, feature) => sum + Number(feature.price_per_term), 0);
+    const totalCents = features.reduce((sum, feature) => sum + Math.round(Number(feature.price_per_term) * 100), 0);
+    const total = totalCents / 100;
     let order;
 
     if (existing) {
