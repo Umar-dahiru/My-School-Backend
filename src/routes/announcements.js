@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -17,6 +17,12 @@ import { describeEmailError } from '../utils/emailErrors.js';
 import { MAX_SMS_CHARS } from '../utils/smsText.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 
 // ---------------------------------------------------------------
@@ -97,26 +103,27 @@ const createSchema = z
  * $1 is always the user's id.
  */
 function visibleTo(user) {
+  const schoolId = currentSchoolId();
   // Messages sent from the SMS page (kind = 'sms') are not announcements.
   if (user.role === 'admin') {
-    // $1 is referenced so the user id parameter is always used by the query
-    return { conditions: ['$1::uuid is not null', `a.kind = 'announcement'`], params: [user.id] };
+    return { conditions: ['a.school_id = $1', '$2::uuid is not null', `a.kind = 'announcement'`], params: [schoolId, user.id] };
   }
 
   return {
-    params: [user.id],
+    params: [schoolId, user.id],
     conditions: [
+      `a.school_id = $1`,
       `a.kind = 'announcement'`,
       '(a.expires_at is null or a.expires_at > now())',
       `(
         a.audience in ('staff', 'teachers', 'parents_all')
         or (a.audience = 'parents_class' and a.class_id in (
               select class_id from teacher_assignments
-               where teacher_id = $1 and status = 'active'))
+               where school_id = $1 and teacher_id = $2 and status = 'active'))
         or (a.audience = 'parents_level' and a.level in (
               select c.level from teacher_assignments ta
-                join classes c on c.id = ta.class_id
-               where ta.teacher_id = $1 and ta.status = 'active'))
+                join classes c on c.id = ta.class_id and c.school_id = ta.school_id
+               where ta.school_id = $1 and ta.teacher_id = $2 and ta.status = 'active'))
       )`,
     ],
   };
@@ -150,15 +157,15 @@ router.get('/', async (req, res) => {
             a.created_at              as "createdAt",
             a.email_requested         as "emailRequested",
             a.sms_requested           as "smsRequested",
-            (select count(*)::int from announcement_deliveries d where d.announcement_id = a.id)                         as "emailTotal",
-            (select count(*)::int from announcement_deliveries d where d.announcement_id = a.id and d.status = 'sent')   as "emailSent",
-            (select count(*)::int from announcement_sms m where m.announcement_id = a.id)                                as "smsTotal",
-            (select count(*)::int from announcement_sms m where m.announcement_id = a.id and m.status = 'sent')          as "smsSent",
+            (select count(*)::int from announcement_deliveries d where d.school_id = a.school_id and d.announcement_id = a.id)                         as "emailTotal",
+            (select count(*)::int from announcement_deliveries d where d.school_id = a.school_id and d.announcement_id = a.id and d.status = 'sent')   as "emailSent",
+            (select count(*)::int from announcement_sms m where m.school_id = a.school_id and m.announcement_id = a.id)                                as "smsTotal",
+            (select count(*)::int from announcement_sms m where m.school_id = a.school_id and m.announcement_id = a.id and m.status = 'sent')          as "smsSent",
             (a.expires_at is not null and a.expires_at <= now()) as expired,
             not exists (select 1 from announcement_reads r
-                         where r.announcement_id = a.id and r.user_id = $1) as unread
+                         where r.school_id = a.school_id and r.announcement_id = a.id and r.user_id = $2) as unread
        from announcements a
-       left join classes c on c.id = a.class_id
+       left join classes c on c.id = a.class_id and c.school_id = a.school_id
        ${where}
       order by a.pinned desc, a.created_at desc
       limit ${limit} offset ${offset}`,
@@ -169,9 +176,9 @@ router.get('/', async (req, res) => {
   const files = rows.length === 0 ? [] : (await query(
     `select id, announcement_id as "announcementId", filename, content_type as "contentType", size
        from announcement_attachments
-      where announcement_id = any($1::uuid[])
+      where school_id = $1 and announcement_id = any($2::uuid[])
       order by created_at`,
-    [rows.map((row) => row.id)]
+    [currentSchoolId(), rows.map((row) => row.id)]
   )).rows;
 
   res.json({
@@ -192,7 +199,7 @@ router.get('/unread-count', async (req, res) => {
 
   conditions.push('(a.expires_at is null or a.expires_at > now())');
   conditions.push(
-    `not exists (select 1 from announcement_reads r where r.announcement_id = a.id and r.user_id = $1)`
+    `not exists (select 1 from announcement_reads r where r.school_id = a.school_id and r.announcement_id = a.id and r.user_id = $2)`
   );
 
   const row = await queryOne(
@@ -209,10 +216,12 @@ router.post('/read', async (req, res) => {
 
   if (ids.length > 0) {
     await query(
-      `insert into announcement_reads (announcement_id, user_id)
-       select unnest($1::uuid[]), $2
+      `insert into announcement_reads (school_id, announcement_id, user_id)
+       select $1::uuid, ids.announcement_id, $3::uuid
+         from unnest($2::uuid[]) as ids(announcement_id)
+         join announcements a on a.school_id = $1 and a.id = ids.announcement_id
        on conflict do nothing`,
-      [ids, req.user.id]
+      [currentSchoolId(), ids, req.user.id]
     );
   }
 
@@ -229,7 +238,7 @@ router.post('/', adminOnly, async (req, res) => {
   const wantsSms = forParents && input.channels.sms;
 
   if (input.audience === 'parents_class') {
-    const classRow = await queryOne('select id from classes where id = $1', [input.classId]);
+    const classRow = await queryOne('select id from classes where school_id = $1 and id = $2', [currentSchoolId(), input.classId]);
 
     if (!classRow) {
       throw httpError(404, 'Class not found.');
@@ -263,11 +272,12 @@ router.post('/', adminOnly, async (req, res) => {
 
   const created = await queryOne(
     `insert into announcements
-            (title, body, body_format, audience, level, class_id, pinned, expires_at,
+            (school_id, title, body, body_format, audience, level, class_id, pinned, expires_at,
              created_by, created_by_name, email_requested, sms_requested, sms_text)
-     values ($1, $2, $3, $4, $5, $6, $7, ($8::date + 1)::timestamptz, $9, $10, $11, $12, $13)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, ($9::date + 1)::timestamptz, $10, $11, $12, $13, $14)
      returning id, title, audience, level, class_id as "classId"`,
     [
+      currentSchoolId(),
       input.title,
       body,
       input.bodyFormat,
@@ -330,8 +340,8 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
     `select id, title, body, body_format as "bodyFormat", audience, level, class_id as "classId",
             email_requested as "emailRequested", sms_requested as "smsRequested",
             sms_text as "smsText", email_note as "emailNote", sms_note as "smsNote"
-       from announcements where id = $1`,
-    [req.params.id]
+       from announcements where school_id = $1 and id = $2`,
+    [currentSchoolId(), req.params.id]
   );
 
   if (!announcement) {
@@ -348,13 +358,13 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
       }));
 
   const { rows: deliveries } = await query(
-    'select email, status, error from announcement_deliveries where announcement_id = $1',
-    [announcement.id]
+    'select email, status, error from announcement_deliveries where school_id = $1 and announcement_id = $2',
+    [currentSchoolId(), announcement.id]
   );
 
   const { rows: texts } = await query(
-    'select phone, status, error, cost::float as cost from announcement_sms where announcement_id = $1',
-    [announcement.id]
+    'select phone, status, error, cost::float as cost from announcement_sms where school_id = $1 and announcement_id = $2',
+    [currentSchoolId(), announcement.id]
   );
 
   const byEmail = new Map(deliveries.map((delivery) => [delivery.email, delivery]));
@@ -386,10 +396,10 @@ router.get('/:id/recipients', adminOnly, async (req, res) => {
             count(*) filter (where status = 'failed')::int       as failed,
             count(*) filter (where status = 'pending')::int      as pending
        from ${table}
-      where announcement_id = $1
+      where school_id = $1 and announcement_id = $2
       group by batch
       order by batch`,
-    [announcement.id]
+    [currentSchoolId(), announcement.id]
   )).rows;
 
   res.json({
@@ -427,7 +437,7 @@ router.post('/email-test', adminOnly, async (req, res) => {
     throw httpError(400, 'Your account has no email address to send the test to.');
   }
 
-  const school = await queryOne('select school_name, logo from settings');
+  const school = await queryOne('select school_name, logo from settings where school_id = $1', [currentSchoolId()]);
   const logo = logoForEmail(school);
 
   const message = buildEmailMessage(
@@ -458,8 +468,8 @@ router.post('/email-test', adminOnly, async (req, res) => {
 // Send the emails now, or retry the ones that failed (admin only). Works for parents and staff.
 router.post('/:id/email', adminOnly, async (req, res) => {
   const announcement = await queryOne(
-    `select id, title, audience, level, class_id as "classId" from announcements where id = $1`,
-    [req.params.id]
+    `select id, title, audience, level, class_id as "classId" from announcements where school_id = $1 and id = $2`,
+    [currentSchoolId(), req.params.id]
   );
 
   if (!announcement) {
@@ -478,15 +488,15 @@ router.post('/:id/email', adminOnly, async (req, res) => {
   const { batch } = z.object({ batch: z.number().int().min(1).optional() }).parse(req.body || {});
 
   await queueAnnouncementEmails(announcement);
-  await query('update announcements set email_requested = true where id = $1', [announcement.id]);
+  await query('update announcements set email_requested = true where school_id = $1 and id = $2', [currentSchoolId(), announcement.id]);
 
   const waiting = await queryOne(
     `select count(*)::int as total
        from announcement_deliveries
-      where announcement_id = $1
+      where school_id = $1 and announcement_id = $2
         and status in ('pending', 'failed')
-        and ($2::int is null or batch = $2)`,
-    [announcement.id, batch ?? null]
+        and ($3::int is null or batch = $3)`,
+    [currentSchoolId(), announcement.id, batch ?? null]
   );
 
   startEmailJob(announcement.id, { onlyBatch: batch ?? null });
@@ -504,7 +514,7 @@ router.post(
   adminOnly,
   express.raw({ type: ALLOWED_TYPES, limit: MAX_FILE_BYTES + 1024 }),
   async (req, res) => {
-    const announcement = await queryOne('select id from announcements where id = $1', [req.params.id]);
+    const announcement = await queryOne('select id from announcements where school_id = $1 and id = $2', [currentSchoolId(), req.params.id]);
 
     if (!announcement) {
       throw httpError(404, 'Announcement not found.');
@@ -523,8 +533,8 @@ router.post(
     }
 
     const existing = await queryOne(
-      'select count(*)::int as total from announcement_attachments where announcement_id = $1',
-      [announcement.id]
+      'select count(*)::int as total from announcement_attachments where school_id = $1 and announcement_id = $2',
+      [currentSchoolId(), announcement.id]
     );
 
     if (existing.total >= MAX_FILES) {
@@ -534,10 +544,10 @@ router.post(
     const name = Array.isArray(req.query.name) ? req.query.name[0] : req.query.name;
 
     const saved = await queryOne(
-      `insert into announcement_attachments (announcement_id, filename, content_type, size, data)
-       values ($1, $2, $3, $4, $5)
+      `insert into announcement_attachments (school_id, announcement_id, filename, content_type, size, data)
+       values ($1, $2, $3, $4, $5, $6)
        returning id, filename, content_type as "contentType", size`,
-      [announcement.id, cleanFileName(name, type), type, file.length, file]
+      [currentSchoolId(), announcement.id, cleanFileName(name, type), type, file.length, file]
     );
 
     res.status(201).json(saved);
@@ -563,8 +573,8 @@ router.get('/:id/attachments/:fileId', async (req, res) => {
   const file = await queryOne(
     `select filename, content_type as "contentType", data
        from announcement_attachments
-      where id = $1 and announcement_id = $2`,
-    [req.params.fileId, req.params.id]
+      where school_id = $1 and id = $2 and announcement_id = $3`,
+    [currentSchoolId(), req.params.fileId, req.params.id]
   );
 
   if (!file) {
@@ -579,7 +589,7 @@ router.get('/:id/attachments/:fileId', async (req, res) => {
 
 
 router.delete('/:id', adminOnly, async (req, res) => {
-  const removed = await queryOne('delete from announcements where id = $1 returning title', [req.params.id]);
+  const removed = await queryOne('delete from announcements where school_id = $1 and id = $2 returning title', [currentSchoolId(), req.params.id]);
 
   if (!removed) {
     throw httpError(404, 'Announcement not found.');
