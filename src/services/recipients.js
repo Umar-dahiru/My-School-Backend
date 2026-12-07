@@ -1,4 +1,4 @@
-import { query } from '../db.js';
+import { query, currentTenantId } from '../db.js';
 import { firstPhone, toInternational } from '../utils/phone.js';
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
@@ -14,8 +14,10 @@ const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
  *   email      a valid email address, or ""
  */
 export async function findParents(announcement) {
-  const params = [];
-  const conditions = [`s.status = 'Active'`];
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to resolve announcement recipients.');
+  const params = [schoolId];
+  const conditions = [`s.school_id = $1`, `s.status = 'Active'`];
 
   if (announcement.audience === 'parents_level') {
     params.push(announcement.level);
@@ -34,7 +36,7 @@ export async function findParents(announcement) {
             s.guardian_phone as phone,
             s.guardian_email as email
        from students s
-       join classes c on c.id = s.class_id
+       join classes c on c.id = s.class_id and c.school_id = s.school_id
       where ${conditions.join(' and ')}
       order by s.full_name`,
     params
@@ -73,16 +75,20 @@ export async function findParents(announcement) {
 
 /** Administrators and/or teachers who should receive a staff announcement. */
 export async function findStaff(announcement) {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw new Error('School context is required to resolve announcement recipients.');
   const roles = announcement.audience === 'teachers' ? ['teacher']
-    : announcement.audience === 'admins' ? ['admin']
-    : ['admin', 'teacher'];
+    : announcement.audience === 'admins' ? ['school_admin']
+    : ['school_admin', 'teacher'];
 
   const { rows } = await query(
-    `select id, name, email, role
-       from users
-      where status = 'active' and role = any($1)
-      order by role, name`,
-    [roles]
+    `select u.id, u.name, u.email, m.role
+       from school_memberships m
+       join users u on u.id = m.user_id
+      where m.school_id = $1 and m.status = 'active'
+        and m.role = any($2) and u.status = 'active'
+      order by m.role, u.name`,
+    [schoolId, roles]
   );
 
   return rows.map((row) => ({
