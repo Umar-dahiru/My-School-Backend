@@ -523,3 +523,11 @@ Changes committed to `main`:
 - Updated `.github/workflows/ci.yml` to syntax-check JavaScript in both `src/` and `test/`, then execute `npm test` using dummy database configuration and no database service.
 - GitHub Actions run 314 (`a37102298547015477ce9920d568549371a11218`) completed successfully. All 23 tests passed, including five HTTP API tests for school ordering, payment submission, SaaS Admin approval/rejection, subscription activation, and approval expiry validation.
 - The API tests use injected in-memory database operations and exercise real Express requests. They do not validate PostgreSQL SQL execution, RLS, migration correctness, or actual rollback semantics. No database connection was made by CI.
+
+
+## Implementation progress — explicit tenant context for background delivery jobs
+
+- Updated the in-process delivery scheduler to capture the originating school ID at scheduling time, include school ID in its running-job identity, and re-establish that tenant context inside the asynchronous callback.
+- The periodic resumer continues to enumerate active schools and schedule pending email/SMS work separately within each school's tenant context.
+- Added `test/channelJobsTenantContext.test.js` for context capture across asynchronous scheduling, school-specific running-job identity, and rejection of scheduling without tenant context.
+- This does not prove every delivery-store/provider callback query is tenant-safe. A complete worker query audit and concurrent two-school integration test remain outstanding.
