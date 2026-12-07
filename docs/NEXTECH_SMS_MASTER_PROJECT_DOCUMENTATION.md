@@ -725,3 +725,5 @@ Documentation is consolidated but not formally final. The remaining items that c
 - Feature orders now use immutable revisions. Replaced drafts are cancelled, rejected orders remain in history, and each new selection receives a new revision with fresh price snapshots.
 - Schools can inspect order revisions and event history; payment can only be submitted for the latest revision.
 
+- Payment evidence links require HTTPS, payment amounts are matched to the cent, and payment approval is committed atomically with its platform audit event.
+
