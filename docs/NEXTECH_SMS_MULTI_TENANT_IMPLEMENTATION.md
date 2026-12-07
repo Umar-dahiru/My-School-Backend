@@ -450,3 +450,5 @@ Changes committed to `main`:
 - Platform: `GET/POST /api/platform/features`, `PUT /api/platform/features/:featureId`, `GET /api/platform/schools/:schoolId/feature-orders`, and `POST /api/platform/schools/:schoolId/feature-orders/:orderId/decision`.
 - School administrator: `GET /api/school-features/catalog`, `GET/PUT /api/school-features/orders/current`, `POST /api/school-features/orders/:orderId/submit-payment`, `GET /api/school-features/orders`, `GET /api/school-features/orders/:orderId/events`, and `GET /api/school-features/subscriptions`.
 
+- Feature catalog updates now store both previous and new pricing/configuration values in the platform audit log, in addition to immutable school order-item snapshots.
+
