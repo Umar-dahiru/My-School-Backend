@@ -438,3 +438,5 @@ Changes committed to `main`:
 
 - Payment evidence links are restricted to HTTPS URLs. Payment submission and approval amounts are compared in integer cents, and approval plus platform audit logging is one transaction.
 
+- Payment submission and platform approval both recheck that every selected feature remains active. If a feature was deactivated after selection, the order cannot be paid/activated until the school submits a revised selection.
+
