@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { requireFeature } from '../utils/featureAccess.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { httpError } from '../middleware/errors.js';
 import { config } from '../config.js';
 import { logActivity } from '../utils/activity.js';
@@ -33,6 +35,7 @@ function currentSchoolId() {
 }
 
 router.use(adminOnly);
+router.use(requireFeature(FEATURE_KEYS.SMS_MESSAGING));
 
 
 const nairaText = (amount) => {
