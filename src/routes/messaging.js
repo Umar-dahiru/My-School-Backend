@@ -104,6 +104,10 @@ router.post('/:id/send', adminOnly, async (req, res) => {
     throw httpError(403, 'SMS messaging is not active for your school in the current term.');
   }
 
+  if (announcement.emailRequested && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
+    throw httpError(403, 'Email messaging is not active for your school in the current term.');
+  }
+
   if (announcement.emailRequested) {
     if (!isEmailConfigured()) {
       throw httpError(409, 'Email is not set up yet. Fill in the email settings in .env and restart the server.');
