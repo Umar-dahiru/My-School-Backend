@@ -169,4 +169,58 @@ begin
   end loop;
 end $$;
 
+
+-- Convert singleton settings keys into tenant-aware keys. Existing records keep
+-- their original school_id backfill; IDs and payload values are preserved.
+do $
+declare
+  target_table text;
+  constraint_name text;
+begin
+  -- settings used to be a global singleton keyed by id=1.
+  for constraint_name in
+    select conname from pg_constraint
+     where conrelid = 'settings'::regclass and contype = 'p'
+  loop
+    execute format('alter table settings drop constraint %I', constraint_name);
+  end loop;
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'settings'::regclass and contype = 'p'
+       and pg_get_constraintdef(oid) = 'PRIMARY KEY (school_id)'
+  ) then
+    alter table settings add constraint settings_pkey primary key (school_id);
+  end if;
+
+  foreach target_table in array array[
+    'education_level_settings',
+    'admission_level_settings',
+    'grading_level_settings'
+  ] loop
+    for constraint_name in
+      select conname from pg_constraint
+       where conrelid = to_regclass(target_table) and contype = 'p'
+    loop
+      execute format('alter table %I drop constraint %I', target_table, constraint_name);
+    end loop;
+
+    if target_table = 'education_level_settings' and not exists (
+      select 1 from pg_constraint where conrelid = to_regclass(target_table)
+        and contype = 'p' and pg_get_constraintdef(oid) = 'PRIMARY KEY (school_id, level)'
+    ) then
+      alter table education_level_settings add constraint education_level_settings_pkey primary key (school_id, level);
+    elsif target_table = 'admission_level_settings' and not exists (
+      select 1 from pg_constraint where conrelid = to_regclass(target_table)
+        and contype = 'p' and pg_get_constraintdef(oid) = 'PRIMARY KEY (school_id, level)'
+    ) then
+      alter table admission_level_settings add constraint admission_level_settings_pkey primary key (school_id, level);
+    elsif target_table = 'grading_level_settings' and not exists (
+      select 1 from pg_constraint where conrelid = to_regclass(target_table)
+        and contype = 'p' and pg_get_constraintdef(oid) = 'PRIMARY KEY (school_id, level)'
+    ) then
+      alter table grading_level_settings add constraint grading_level_settings_pkey primary key (school_id, level);
+    end if;
+  end loop;
+end $;
+
 commit;
