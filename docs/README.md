@@ -4,6 +4,8 @@ This directory contains the product, engineering, API, data, and operational ref
 
 ## Core project references
 
+- [Implementation Roadmap](NEXTECH_SMS_IMPLEMENTATION_ROADMAP.md) — phased engineering sequence, dependencies, and exit criteria.
+
 - [Document Designer Technical Design](NEXTECH_SMS_DOCUMENT_DESIGNER_DESIGN.md) — target template editor, validated versioning, safe bindings, and PDF renderer.
 - [AI Report Comment Design](NEXTECH_SMS_AI_REPORT_COMMENT_DESIGN.md) — draft-only AI workflow with teacher review and approval.
 - [Feature Billing Design](NEXTECH_SMS_FEATURE_BILLING_DESIGN.md) — proposed catalogue, price snapshots, payment review, activation, and expiry model.
