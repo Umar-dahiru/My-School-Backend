@@ -491,3 +491,10 @@ Changes committed to `main`:
 ## Feature catalogue identifier integrity
 
 - SaaS Admin feature updates now reject changes to an existing `featureKey`. Entitlement keys are integration identifiers used by backend route gates and copied into immutable order/subscription snapshots; renaming one in place could otherwise leave a paid feature disconnected from its protected routes. To introduce a different entitlement, create a separate catalogue entry and handle any route/key migration explicitly.
+
+## Latest billing API test coverage
+
+- Refactored the school feature and platform routers to expose router factories with injectable database operations. Production exports continue to create the normal routers with the existing PostgreSQL helpers; the injection seam is used by isolated HTTP tests.
+- Added `test/featureBillingApi.test.js`, which starts an Express HTTP server and exercises school feature-order creation and server-side totals, incorrect and exact payment submissions, SaaS Admin approval and rejection, subscription activation, and approval-expiry validation.
+- The API tests use a deterministic in-memory database adapter and do not connect to PostgreSQL. They exercise the actual Express route handlers and HTTP validation/response paths, but do not prove SQL execution, transaction rollback behavior in PostgreSQL, RLS, or database constraints.
+- The test file has been authored but has not yet been executed in the repository environment. Run `npm test` in a safe local environment with no production database configuration before treating the tests as passing. Database-backed integration tests remain outstanding.
