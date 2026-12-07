@@ -580,3 +580,11 @@ Changes committed to `main`:
 - Added an HTTP test that asserts the lock key includes the tenant and academic period and that the lock statement runs before the revision lookup.
 - GitHub Actions run 363 completed successfully: 48 passed, 0 failed.
 - The test uses an injected in-memory adapter and does not establish real PostgreSQL concurrency semantics. Disposable-PostgreSQL concurrency verification remains outstanding.
+
+
+## CI verification — academic optional-module entitlement routes
+
+- Examination papers, attendance, and school analytics now expose injectable router factories for focused HTTP tests while retaining the existing production exports.
+- Added six HTTP tests: inactive entitlement denial and active entitlement pass-through for each of the three route groups.
+- GitHub Actions run 372 passed syntax validation and all 54 repository tests.
+- This proves each router wires the expected canonical feature key into its middleware. It does not replace database-backed subscription lookup, route data-query testing, or cross-tenant PostgreSQL validation.
