@@ -1,12 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne } from '../db.js';
+import { query, queryOne, currentTenantId } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { gradeFor } from '../utils/grading.js';
 import { streamSchoolReportPdf } from '../utils/schoolReportPdf.js';
 
 const router = Router();
+
+function currentSchoolId() {
+  const schoolId = currentTenantId();
+  if (!schoolId) throw httpError(401, 'School context is required.');
+  return schoolId;
+}
 
 const periodSchema = z.object({
   year: z.string().min(4),
@@ -22,14 +29,17 @@ router.get('/pdf', adminOnly, async (req, res) => {
 
   const school = await queryOne(
     `select school_name as "schoolName", short_name as "shortName", address, principal, logo
-       from settings`
+       from settings
+      where school_id = $1`,
+    [currentSchoolId()]
   );
 
   const overview = await queryOne(
-    `select (select count(*) from students where status = 'Active')::int as students,
-            (select count(*) from users where role = 'teacher' and status = 'active')::int as teachers,
-            (select count(*) from classes where status = 'active')::int as classes,
-            (select count(*) from subjects where status = 'active')::int as subjects`
+    `select (select count(*) from students where school_id = $1 and status = 'Active')::int as students,
+            (select count(*) from school_memberships where school_id = $1 and role = 'teacher' and status = 'active')::int as teachers,
+            (select count(*) from classes where school_id = $1 and status = 'active')::int as classes,
+            (select count(*) from subjects where school_id = $1 and status = 'active')::int as subjects`,
+    [currentSchoolId()]
   );
 
   const { rows: byLevel } = await query(
@@ -38,33 +48,36 @@ router.get('/pdf', adminOnly, async (req, res) => {
             count(*) filter (where s.gender = 'Female')::int as girls,
             count(*)::int                                    as total
        from students s
-       join classes c on c.id = s.class_id
-      where s.status = 'Active'
+       join classes c on c.id = s.class_id and c.school_id = s.school_id
+      where s.school_id = $1 and s.status = 'Active'
       group by c.level
-      order by ${LEVEL_ORDER}`
+      order by ${LEVEL_ORDER}`,
+    [currentSchoolId()]
   );
 
   const { rows: byClass } = await query(
     `select c.name as "className",
-            u.name as "classTeacher",
+            coalesce(tp.display_name, u.name) as "classTeacher",
             count(s.id) filter (where s.gender = 'Male')::int   as boys,
             count(s.id) filter (where s.gender = 'Female')::int as girls,
             count(s.id)::int                                    as total
        from classes c
+       left join school_teacher_profiles tp on tp.school_id = c.school_id and tp.user_id = c.class_teacher_id
        left join users u on u.id = c.class_teacher_id
-       left join students s on s.class_id = c.id and s.status = 'Active'
-      where c.status = 'active'
-      group by c.id, u.name
-      order by ${LEVEL_ORDER}, c.name`
+       left join students s on s.school_id = c.school_id and s.class_id = c.id and s.status = 'Active'
+      where c.school_id = $1 and c.status = 'active'
+      group by c.id, tp.display_name, u.name
+      order by ${LEVEL_ORDER}, c.name`,
+    [currentSchoolId()]
   );
 
   // Grade distribution uses the grading scale in utils/grading.js
   const { rows: totals } = await query(
     `select total, count(*)::int as count
        from assessments
-      where academic_year = $1 and term = $2
+      where school_id = $1 and academic_year = $2 and term = $3
       group by total`,
-    [year, term]
+    [currentSchoolId(), year, term]
   );
 
   const counts = Object.fromEntries(['A', 'B', 'C', 'D', 'E', 'F'].map((grade) => [grade, 0]));
@@ -82,11 +95,11 @@ router.get('/pdf', adminOnly, async (req, res) => {
             count(distinct a.student_id)::int as students,
             round(avg(a.total), 1)::float     as average
        from assessments a
-       join classes c on c.id = a.class_id
-      where a.academic_year = $1 and a.term = $2
+       join classes c on c.id = a.class_id and c.school_id = a.school_id
+      where a.school_id = $1 and a.academic_year = $2 and a.term = $3
       group by c.id
       order by ${LEVEL_ORDER}, c.name`,
-    [year, term]
+    [currentSchoolId(), year, term]
   );
 
   const { rows: subjectAverages } = await query(
@@ -94,11 +107,11 @@ router.get('/pdf', adminOnly, async (req, res) => {
             count(*)::int                  as records,
             round(avg(a.total), 1)::float  as average
        from assessments a
-       join subjects sub on sub.id = a.subject_id
-      where a.academic_year = $1 and a.term = $2
+       join subjects sub on sub.id = a.subject_id and sub.school_id = a.school_id
+      where a.school_id = $1 and a.academic_year = $2 and a.term = $3
       group by sub.id
       order by average desc`,
-    [year, term]
+    [currentSchoolId(), year, term]
   );
 
   const { rows: attendanceRows } = await query(
@@ -107,10 +120,11 @@ router.get('/pdf', adminOnly, async (req, res) => {
             count(*) filter (where a.status in ('present', 'late'))::int            as attended,
             count(*) filter (where a.status in ('present', 'late', 'absent'))::int  as counted
        from attendance a
-       join classes c on c.id = a.class_id
-      where a.attendance_date >= current_date - 30
+       join classes c on c.id = a.class_id and c.school_id = a.school_id
+      where a.school_id = $1 and a.attendance_date >= current_date - 30
       group by c.id
-      order by ${LEVEL_ORDER}, c.name`
+      order by ${LEVEL_ORDER}, c.name`,
+    [currentSchoolId()]
   );
 
   const attendance = attendanceRows.map((row) => ({
