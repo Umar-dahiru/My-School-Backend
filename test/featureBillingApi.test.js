@@ -171,7 +171,10 @@ async function startApi(state) {
   const database = createDatabase(state);
   const app = express();
   app.use(express.json());
-  app.use('/api/school-features', createSchoolFeaturesRouter(database));
+  app.use('/api/school-features', (req, _res, next) => {
+    req.user = { id: ADMIN_ID, role: 'admin', schoolId: SCHOOL_ID };
+    next();
+  }, createSchoolFeaturesRouter(database));
   app.use('/api/platform', (req, _res, next) => {
     req.user = { id: ADMIN_ID, role: 'platform_admin', isPlatformAdmin: true };
     next();
