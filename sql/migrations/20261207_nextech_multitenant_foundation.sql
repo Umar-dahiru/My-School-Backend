@@ -52,6 +52,20 @@ create table if not exists school_code_history (
   created_at timestamptz not null default now()
 );
 
+-- Employment details are school-owned; users remains the global sign-in identity.
+create table if not exists school_teacher_profiles (
+  school_id uuid not null references schools(id) on delete restrict,
+  user_id uuid not null references users(id) on delete cascade,
+  display_name text not null,
+  phone text,
+  gender text check (gender in ('Male', 'Female')),
+  qualification text,
+  employment_date date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (school_id, user_id)
+);
+
 -- Provision exactly one legacy tenant from the existing settings row.
 -- The generated code is stable after the first successful insert.
 do $$
@@ -97,6 +111,15 @@ begin
     from users u
   on conflict (school_id, user_id) do nothing;
 
+  -- Preserve legacy teacher employment data in a tenant-owned profile.
+  insert into school_teacher_profiles
+    (school_id, user_id, display_name, phone, gender, qualification, employment_date)
+  select sm.school_id, u.id, u.name, u.phone, u.gender, u.qualification, u.employment_date
+    from school_memberships sm
+    join users u on u.id = sm.user_id
+   where sm.school_id = legacy_school_id and sm.role = 'teacher'
+  on conflict (school_id, user_id) do nothing;
+
   insert into school_code_history (school_id, previous_code, new_code, reason)
   select s.id, null, s.school_code, 'Initial legacy-school code'
     from schools s
@@ -112,7 +135,7 @@ do $$
 declare
   table_name text;
   tenant_tables text[] := array[
-    'classes', 'subjects', 'class_subjects', 'students',
+    'classes', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles',
     'teacher_assignments', 'assessments', 'activity_logs', 'settings',
     'student_class_history', 'announcements', 'announcement_reads',
     'announcement_deliveries', 'attendance', 'exam_papers', 'exam_questions',
