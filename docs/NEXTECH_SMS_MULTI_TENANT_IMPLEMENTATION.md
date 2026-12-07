@@ -387,3 +387,11 @@ Changes committed to `main`:
 - The legacy global demo-reset endpoint has been disabled. A school administrator can no longer trigger a reset that could affect other tenants.
 - No reset or destructive database operation was executed. This was a code-level safety change only.
 
+## Implementation progress — dedicated SaaS platform registry
+
+- Added `platformAdminOnly` authorization, which accepts only a revalidated platform-admin identity and is separate from school-admin role checks.
+- Added `src/routes/platform.js` with read-only school registry endpoints: paginated/searchable school list, school detail with membership/admin/teacher counts, and school-code history.
+- Mounted `/api/platform` before the generic school-membership middleware. Platform administrators can now reach dedicated platform APIs without being treated as school members; school members cannot pass the platform-admin guard.
+- This is deliberately read-only. School provisioning, school suspension/reactivation, code rotation, feature catalog/pricing, subscriptions, payment approval, and audit workflows remain future milestones.
+- Static source review only; no platform login, runtime API, database, migration, seed, reset, or deployment test was performed.
+
