@@ -1,3 +1,4 @@
+import 'dotenv/config';
 // Creates the two things an EMPTY database needs to be usable:
 //   1. the school settings row
 //   2. the first administrator login
