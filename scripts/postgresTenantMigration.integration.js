@@ -547,6 +547,7 @@ async function main() {
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
+    await client.query('revoke all on classes, students, school_teacher_profiles from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
     await client.query('revoke all on schools from nextech_tenant_probe');
