@@ -324,3 +324,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
 - Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
 - This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
+
+
+## Transaction callback client consistency — 8 December 2026
+
+- Fixed the results workflow's sheet-description helper to use the supplied transaction client inside draft-save, submit, and correction transactions, avoiding separate nested tenant transactions for audit descriptions.
+- Added a focused test for transaction-client usage and tenant parameter ordering.
+- Continue the callback/helper audit across the remaining routes and services; no PostgreSQL integration or database operation was performed.
