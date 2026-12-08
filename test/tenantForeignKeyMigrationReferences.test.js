@@ -75,15 +75,24 @@ test('operational composite FK migration includes the expected prerequisites and
 
 function originalDeleteActions(source) {
   const actions = new Map();
-  for (const piece of source.split(/create table if not exists\\s+/i).slice(1)) {
-    const table = piece.match(/^([a-z_]+)\\s*\\(/i)?.[1];
-    const end = piece.indexOf('\\n);');
-    if (!table || end < 0) continue;
-    for (const line of piece.slice(piece.indexOf('(') + 1, end).split('\\n')) {
-      const match = line.trim().match(/^([a-z_]+)\\s+.*references\\s+[a-z_]+\\s*\\(\\s*[a-z_]+\\s*\\)(?:\\s+on delete\\s+(cascade|restrict|set null|set default|no action))?/i);
-      if (match) actions.set(table + '.' + match[1], (match[2] || 'NO ACTION').toUpperCase());
+  const tableBlocks = source.split(/create table(?: if not exists)?\s+/i).slice(1);
+
+  for (const block of tableBlocks) {
+    const table = block.match(/^([a-z_]+)\s*\(/i)?.[1]?.toLowerCase();
+    const closing = block.indexOf('\n);');
+    if (!table || closing < 0) continue;
+
+    const body = block.slice(block.indexOf('(') + 1, closing);
+    for (const line of body.split('\n')) {
+      const match = line.trim().match(
+        /^([a-z_][a-z0-9_]*)\s+.*?\breferences\s+[a-z_][a-z0-9_]*\s*\(\s*[a-z_][a-z0-9_]*\s*\)(?:\s+on delete\s+(cascade|restrict|set null|set default|no action))?/i
+      );
+      if (match) {
+        actions.set(table + '.' + match[1].toLowerCase(), (match[2] || 'NO ACTION').toUpperCase());
+      }
     }
   }
+
   return actions;
 }
 
