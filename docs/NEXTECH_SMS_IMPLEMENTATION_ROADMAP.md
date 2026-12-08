@@ -339,3 +339,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
 - This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
 - No database connection, migration, seed, or deployment was performed.
+
+
+## Tenant-aware business-key uniqueness — 8 December 2026
+
+- Added a staged migration to convert 13 global school-owned business-key unique constraints into school-scoped composite unique constraints.
+- The migration preserves global user-email uniqueness, checks prerequisite tenant columns/tables, and drops only exact legacy unique constraints before adding tenant-aware keys.
+- Added static coverage tests. The migration remains unexecuted and is not wired into the migration runner.
+- Next: define composite tenant foreign keys for school-owned relationships and validate both migrations against an authorized disposable PostgreSQL copy before any rollout.
