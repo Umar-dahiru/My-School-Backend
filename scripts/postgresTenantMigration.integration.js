@@ -51,6 +51,7 @@ const migrationPaths = [
   '20261212_nextech_tenant_association_keys.sql',
   '20261214_nextech_ai_assistant.sql',
   '20261215_nextech_ai_platform_quota.sql',
+  '20261216_nextech_school_domains.sql',
 ];
 
 const tenantTables = [
@@ -70,6 +71,7 @@ const tenantTables = [
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
   'school_feature_order_events',
   'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
+  'school_domains', 'school_code_history',
 ];
 
 async function main() {
@@ -322,7 +324,9 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
-    await client.query('grant select on schools, users, school_memberships, platform_admins to nextech_tenant_probe');
+    await client.query('grant select on schools, users, school_memberships, platform_admins, school_code_history to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
+    await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
@@ -346,6 +350,12 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      `insert into school_domains (school_id, hostname, verification_status, verified_at, is_primary)
+       values ($1, 'tenant-a.nextech.test', 'verified', now(), true),
+              ($2, 'tenant-b.nextech.test', 'verified', now(), true)`,
+      [schoolAId, schoolBId],
+    );
     await client.query(
       'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
       [schoolAId, schoolBId],
@@ -733,29 +743,45 @@ async function main() {
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
-      const request = async (route, { method = 'GET', body, token } = {}) => {
+      const request = async (route, { method = 'GET', body, token, origin } = {}) => {
         const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
           method,
           headers: {
             ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             ...(token ? { authorization: 'Bearer ' + token } : {}),
+            ...(origin ? { origin } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-        return { status: response.status, body: await response.json().catch(() => ({})) };
+        return { status: response.status, body: await response.json().catch(() => ({})), headers: response.headers };
       };
 
       try {
         const loginA = await request('/api/auth/login', {
           method: 'POST',
-          body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
         });
         const loginB = await request('/api/auth/login', {
           method: 'POST',
-          body: { schoolCode: 'NXT-BBBBBB', email: 'tenant-login@nextech.test', password },
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://tenant-b.nextech.test',
         });
         assert.equal(loginA.status, 200);
         assert.equal(loginB.status, 200);
+        assert.equal(loginA.headers.get('access-control-allow-origin'), 'https://tenant-a.nextech.test');
+        assert.equal(loginB.headers.get('access-control-allow-origin'), 'https://tenant-b.nextech.test');
+        const unknownDomainLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://unregistered.nextech.test',
+        });
+        assert.equal(unknownDomainLogin.status, 401, 'Unregistered domains must not resolve to a tenant.');
+        const brandingA = await request('/api/public/branding', {
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(brandingA.status, 200);
+        assert.equal(brandingA.body.schoolName, 'Tenant A School');
         assert.equal(loginA.body.user.schoolId, schoolAId);
         assert.equal(loginB.body.user.schoolId, schoolBId);
         assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
@@ -810,6 +836,30 @@ async function main() {
         });
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+        const addedDomain = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          method: 'POST',
+          token: platformLogin.body.token,
+          body: { hostname: 'new-tenant.nextech.test', domainKind: 'platform_subdomain' },
+        });
+        assert.equal(addedDomain.status, 201);
+        assert.equal(addedDomain.body.verificationStatus, 'pending');
+        assert.equal(addedDomain.body.verificationInstructions.recordType, 'TXT');
+        const verifiedDomain = await request(`/api/platform/schools/${schoolAId}/domains/${addedDomain.body.id}`, {
+          method: 'PATCH',
+          token: platformLogin.body.token,
+          body: {
+            verificationStatus: 'verified',
+            isPrimary: true,
+            reason: 'Disposable integration test verified the DNS challenge.',
+          },
+        });
+        assert.equal(verifiedDomain.status, 200);
+        assert.equal(verifiedDomain.body.verificationStatus, 'verified');
+        assert.equal(verifiedDomain.body.isPrimary, true);
+        const schoolCannotManageDomains = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          token: loginA.body.token,
+        });
+        assert.equal(schoolCannotManageDomains.status, 403);
         const platformMe = await request('/api/auth/me', { token: platformLogin.body.token });
         assert.equal(platformMe.status, 200);
         assert.equal(platformMe.body.user.isPlatformAdmin, true);
@@ -818,7 +868,8 @@ async function main() {
 
         const platformAsSchool = await request('/api/auth/login', {
           method: 'POST',
-          body: { schoolCode: 'NXT-AAAAAA', email: 'platform-login@nextech.test', password },
+          body: { email: 'platform-login@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(platformAsSchool.status, 401, 'Active platform identities must not authenticate as school members.');
 
@@ -828,7 +879,7 @@ async function main() {
         );
         const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
         assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
-        console.log('Verified two-school login resolution, school-scoped class/student reads and writes, platform/school identity separation, and immediate membership revocation through the Express API.');
+        console.log('Verified verified-domain tenant resolution, school-scoped class/student reads and writes, platform/school identity separation, and immediate membership revocation through the Express API.');
       } finally {
         await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
       }
@@ -845,7 +896,7 @@ async function main() {
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
-    await client.query('revoke all on schools from nextech_tenant_probe');
+    await client.query('revoke all on schools, school_domains, platform_audit_logs, school_code_history from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);

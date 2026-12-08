@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 import { amountsMatchToMinorUnit, toMinorUnits } from '../utils/money.js';
+import { normalizeHostname } from '../utils/schoolDomain.js';
 
 export function createPlatformRouter(dependencies = {}) {
   const {
@@ -121,6 +122,133 @@ router.post('/schools', async (req, res) => {
   });
 
   res.status(201).json(created);
+});
+
+// School domains are registered by platform administrators. A domain stays
+// unusable for login/CORS until an administrator has verified ownership.
+router.get('/schools/:schoolId/domains', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const { rows } = await query(
+    `select id, hostname, domain_kind as "domainKind",
+            verification_status as "verificationStatus", status,
+            is_primary as "isPrimary", verification_token as "verificationToken",
+            verified_at as "verifiedAt", created_at as "createdAt"
+       from school_domains
+      where school_id = $1
+      order by is_primary desc, created_at asc`,
+    [schoolId]
+  );
+  res.json({ data: rows });
+});
+
+router.post('/schools/:schoolId/domains', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const input = z.object({
+    hostname: z.string().trim().min(4).max(253),
+    domainKind: z.enum(['platform_subdomain', 'custom']).default('custom'),
+  }).parse(req.body);
+  const hostname = normalizeHostname(input.hostname);
+  if (!hostname) throw httpError(400, 'Enter a valid hostname without a protocol, path, port, or spaces.');
+
+  const school = await queryOne('select id, name from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const created = await transaction(async (client) => {
+    const result = await client.query(
+      `insert into school_domains (school_id, hostname, domain_kind)
+       values ($1, $2, $3)
+       returning id, hostname, domain_kind as "domainKind",
+                 verification_status as "verificationStatus", status,
+                 is_primary as "isPrimary", verification_token as "verificationToken",
+                 created_at as "createdAt"`,
+      [schoolId, hostname, input.domainKind]
+    );
+    const domain = result.rows[0];
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.domain_added', 'school_domain', $2, $3::jsonb)`,
+      [req.user.id, domain.id, JSON.stringify({ schoolId, hostname, domainKind: input.domainKind })]
+    );
+    return domain;
+  });
+
+  res.status(201).json({
+    ...created,
+    verificationInstructions: {
+      recordType: 'TXT',
+      recordName: `_nextech-verify.${hostname}`,
+      recordValue: created.verificationToken,
+      note: 'Add this DNS TXT record, verify it externally, then mark the domain verified in the platform administration workflow.',
+    },
+  });
+});
+
+router.patch('/schools/:schoolId/domains/:domainId', async (req, res) => {
+  const { schoolId, domainId } = z.object({
+    schoolId: z.string().uuid(),
+    domainId: z.string().uuid(),
+  }).parse(req.params);
+  const input = z.object({
+    status: z.enum(['active', 'disabled']).optional(),
+    verificationStatus: z.enum(['pending', 'verified', 'rejected']).optional(),
+    isPrimary: z.boolean().optional(),
+    reason: z.string().trim().min(5).max(300),
+  }).refine((value) => value.status !== undefined || value.verificationStatus !== undefined || value.isPrimary !== undefined, {
+    message: 'Provide at least one domain change.',
+  }).parse(req.body);
+
+  const updated = await transaction(async (client) => {
+    const current = (await client.query(
+      'select id, hostname, verification_status, status from school_domains where school_id = $1 and id = $2 for update',
+      [schoolId, domainId]
+    )).rows[0];
+    if (!current) throw httpError(404, 'School domain not found.');
+
+    const nextStatus = input.status ?? current.status;
+    const nextVerificationStatus = input.verificationStatus ?? current.verification_status;
+    if (input.isPrimary && (nextStatus !== 'active' || nextVerificationStatus !== 'verified')) {
+      throw httpError(409, 'Only an active, verified domain can be the primary school domain.');
+    }
+
+    if (input.isPrimary) {
+      await client.query('update school_domains set is_primary = false where school_id = $1', [schoolId]);
+    }
+    const result = await client.query(
+      `update school_domains
+          set status = coalesce($1, status),
+              verification_status = coalesce($2, verification_status),
+              is_primary = case
+                when $1 = 'disabled' or $2 = 'rejected' then false
+                else coalesce($3, is_primary)
+              end,
+              verified_at = case when $2 = 'verified' then now()
+                                 when $2 = 'rejected' then null
+                                 else verified_at end,
+              updated_at = now()
+        where school_id = $4 and id = $5
+        returning id, hostname, domain_kind as "domainKind",
+                  verification_status as "verificationStatus", status,
+                  is_primary as "isPrimary", verified_at as "verifiedAt"`,
+      [input.status ?? null, input.verificationStatus ?? null, input.isPrimary ?? null, schoolId, domainId]
+    );
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.domain_updated', 'school_domain', $2, $3::jsonb)`,
+      [req.user.id, domainId, JSON.stringify({
+        schoolId, hostname: current.hostname, reason: input.reason,
+        previousStatus: current.status, previousVerificationStatus: current.verification_status,
+        status: input.status ?? current.status,
+        verificationStatus: input.verificationStatus ?? current.verification_status,
+        isPrimary: input.isPrimary ?? undefined,
+      })]
+    );
+    return result.rows[0];
+  });
+
+  res.json(updated);
 });
 
 router.get('/schools', async (req, res) => {

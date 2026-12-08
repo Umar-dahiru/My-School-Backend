@@ -1,32 +1,26 @@
 import { Router } from 'express';
 import { queryOne, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
+import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
 import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 
 const router = Router();
 
-function requestedSchoolCode(req) {
-  const raw = typeof req.query.schoolCode === 'string' ? req.query.schoolCode : '';
-  const schoolCode = normalizeSchoolCode(raw);
-  if (!isValidSchoolCode(schoolCode)) {
-    throw httpError(400, 'A valid schoolCode is required to load school branding.');
-  }
-  return schoolCode;
+function requestedHostname(req) {
+  const hostname = hostnameFromOrigin(req.get('origin'));
+  if (!hostname) throw httpError(400, 'A valid school-domain origin is required to load branding.');
+  return hostname;
 }
 
 export async function loadPublicBranding(
-  schoolCode,
+  hostname,
   includeLogo = true,
   dependencies = {}
 ) {
   const readOne = dependencies.queryOne || queryOne;
   const withTenant = dependencies.runWithTenantContext || runWithTenantContext;
-  const school = await readOne(
-    `select id
-       from schools
-      where upper(school_code) = $1 and status = 'active'`,
-    [schoolCode]
-  );
+  const resolveSchool = dependencies.resolveSchoolByHostname || resolveSchoolByHostname;
+  const school = await resolveSchool(hostname);
   if (!school) throw httpError(404, 'School not found or inactive.');
 
   const columns = includeLogo
@@ -40,17 +34,46 @@ export async function loadPublicBranding(
   return brand;
 }
 
-// Public login branding is resolved by the school code. There is deliberately
+/**
+ * Server-to-server email delivery still needs to resolve a public logo from
+ * the immutable school code because email providers do not send browser Origin.
+ * This path exposes only the school's public branding, never tenant records.
+ */
+export async function loadPublicBrandingBySchoolCode(schoolCode, dependencies = {}) {
+  const normalized = normalizeSchoolCode(schoolCode);
+  if (!isValidSchoolCode(normalized)) throw httpError(400, 'A valid school code is required for the public logo.');
+
+  const readOne = dependencies.queryOne || queryOne;
+  const withTenant = dependencies.runWithTenantContext || runWithTenantContext;
+  const school = await readOne(
+    "select id from schools where upper(school_code) = $1 and status = 'active'",
+    [normalized]
+  );
+  if (!school) throw httpError(404, 'School not found or inactive.');
+
+  const brand = await withTenant(school.id, () => readOne(
+    'select school_name as "schoolName", short_name as "shortName", logo from settings where school_id = $1',
+    [school.id]
+  ));
+  if (!brand) throw httpError(404, 'School branding is not configured.');
+  return brand;
+}
+
+// Public login branding is resolved by the verified request domain. There is deliberately
 // no single-school or legacy-tenant fallback.
 router.get('/branding', async (req, res) => {
-  const brand = await loadPublicBranding(requestedSchoolCode(req));
+  const brand = await loadPublicBranding(requestedHostname(req));
   res.set('Cache-Control', 'public, max-age=300');
   res.json(brand);
 });
 
 // Public school logo for email headers and the signed-in application shell.
 router.get('/logo', async (req, res) => {
-  const brand = await loadPublicBranding(requestedSchoolCode(req));
+  const hostname = hostnameFromOrigin(req.get('origin'));
+  const schoolCode = typeof req.query.schoolCode === 'string' ? req.query.schoolCode : '';
+  const brand = hostname
+    ? await loadPublicBranding(hostname)
+    : await loadPublicBrandingBySchoolCode(schoolCode);
   const match = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(brand.logo || '');
 
   if (!match) {

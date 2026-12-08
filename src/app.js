@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config.js';
+import { hostnameFromOrigin, resolveSchoolByHostname } from './utils/schoolDomain.js';
 import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
@@ -47,7 +48,19 @@ app.set('trust proxy', 1);
 
 // ---------- Security and request handling ----------
 app.use(helmet());
-app.use(cors({ origin: config.corsOrigins }));
+const corsOrigin = (origin, callback) => {
+  if (!origin) return callback(null, false);
+  if (config.corsOrigins.includes(origin)) return callback(null, true);
+
+  const hostname = hostnameFromOrigin(origin);
+  if (!hostname) return callback(null, false);
+
+  resolveSchoolByHostname(hostname)
+    .then((school) => callback(null, Boolean(school)))
+    .catch((error) => callback(error));
+};
+
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: '2mb' }));
 
 if (!config.isProduction) {

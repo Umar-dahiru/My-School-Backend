@@ -650,3 +650,24 @@ Changes committed to `main`:
 - It authenticates one global user into two schools, confirms membership-bound tokens, verifies school-specific class reads, creates a class in School A, and proves School B cannot see it.
 - It creates a student in School A using that school's configured admission prefix and proves School B cannot see the student.
 - GitHub Actions run 681 passed. This verifies selected HTTP/database workflows, not all academic modules, browser interactions, exports, or production operations.
+
+
+## Current tenant resolution design — 8 December 2026
+
+This section supersedes the earlier school-code login and branding notes above. Those notes are retained as implementation history.
+
+- School staff login requires **email and password only**.
+- The backend resolves the tenant from the browser's canonical `Origin` hostname. The hostname must exist in `school_domains`, be active, and have `verification_status = 'verified'`.
+- The backend does not accept a school ID, school code, arbitrary forwarded-host header, or request-body field as the tenant selector.
+- The school code remains a generated, globally unique internal platform identifier for school administration, audit history, and server-to-server workflows. It is not part of school staff login.
+- Public browser branding resolves from the verified browser domain. Server-to-server email logo retrieval retains the school-code fallback because email providers do not send a browser Origin.
+- CORS dynamically allows only configured platform origins or verified, active school domains.
+- Platform administrators manage domains through:
+  - `GET /api/platform/schools/:schoolId/domains`
+  - `POST /api/platform/schools/:schoolId/domains`
+  - `PATCH /api/platform/schools/:schoolId/domains/:domainId`
+- New domains are pending by default. The platform operator must verify the returned DNS TXT challenge externally before marking a domain verified. Only an active, verified domain can be primary or resolve a tenant.
+- The pre-authentication lookup uses the restricted transaction-local `app.domain_lookup` RLS context. `school_domains` and `school_code_history` have forced RLS.
+- See `docs/NEXTECH_DOMAIN_ROUTING_RUNBOOK.md` for the registration and DNS verification procedure.
+
+The implementation is subject to the PostgreSQL integration tests in `scripts/postgresTenantMigration.integration.js`. Production domain registration and frontend-host configuration are separate operational steps.
