@@ -833,6 +833,18 @@ async function main() {
           },
         });
         assert.equal(blockedStudent.status, 403, 'Student creation must be blocked before the student module is activated.');
+        const blockedTeacher = await request('/api/teachers', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {},
+        });
+        assert.equal(blockedTeacher.status, 403, 'Teacher creation must be blocked before the teacher module is activated.');
+        const blockedStaff = await request('/api/admins', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {},
+        });
+        assert.equal(blockedStaff.status, 403, 'Additional staff creation must be blocked before the staff module is activated.');
 
         const studentFeature = await client.query(
           "update saas_features set is_active = true where feature_key = 'student_management' returning id",
