@@ -818,3 +818,11 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Static tests cover the core and operational composite-FK migration definitions and tenant relationship lists. They do not execute SQL or validate PostgreSQL constraint semantics.
 - Teacher removal now clears current class-teacher links and removes the school-specific teacher profile before deleting the school membership. This preserves the intended global user identity and other-school memberships.
 - All tenant-integrity migrations remain staged and unexecuted. No database connection, migration, seed, or deployment was performed.
+
+
+## CI verification — public branding tenant context — 8 December 2026
+
+- GitHub Actions run 448 passed JavaScript syntax validation and the full test suite: 87 passed, 0 failed.
+- New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
+- This is mocked context coverage, not a live PostgreSQL/RLS integration test.
+- No database, migration, seed, or deployment operation was performed.
