@@ -1,32 +1,25 @@
 import { Router } from 'express';
 import { queryOne, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
-import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
+import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
 
 const router = Router();
 
-function requestedSchoolCode(req) {
-  const raw = typeof req.query.schoolCode === 'string' ? req.query.schoolCode : '';
-  const schoolCode = normalizeSchoolCode(raw);
-  if (!isValidSchoolCode(schoolCode)) {
-    throw httpError(400, 'A valid schoolCode is required to load school branding.');
-  }
-  return schoolCode;
+function requestedHostname(req) {
+  const hostname = hostnameFromOrigin(req.get('origin'));
+  if (!hostname) throw httpError(400, 'A valid school-domain origin is required to load branding.');
+  return hostname;
 }
 
 export async function loadPublicBranding(
-  schoolCode,
+  hostname,
   includeLogo = true,
   dependencies = {}
 ) {
   const readOne = dependencies.queryOne || queryOne;
   const withTenant = dependencies.runWithTenantContext || runWithTenantContext;
-  const school = await readOne(
-    `select id
-       from schools
-      where upper(school_code) = $1 and status = 'active'`,
-    [schoolCode]
-  );
+  const resolveSchool = dependencies.resolveSchoolByHostname || resolveSchoolByHostname;
+  const school = await resolveSchool(hostname);
   if (!school) throw httpError(404, 'School not found or inactive.');
 
   const columns = includeLogo
@@ -40,10 +33,10 @@ export async function loadPublicBranding(
   return brand;
 }
 
-// Public login branding is resolved by the school code. There is deliberately
+// Public login branding is resolved by the verified request domain. There is deliberately
 // no single-school or legacy-tenant fallback.
 router.get('/branding', async (req, res) => {
-  const brand = await loadPublicBranding(requestedSchoolCode(req));
+  const brand = await loadPublicBranding(requestedHostname(req));
   res.set('Cache-Control', 'public, max-age=300');
   res.json(brand);
 });
