@@ -153,3 +153,71 @@ test('AI draft endpoint rejects unrecognized client-supplied student fields', as
   assert.equal(response.status, 400);
   assert.equal(providerCalls, 0);
 });
+
+
+test('teacher approval atomically publishes the final comment to the report-card head-teacher field', async (t) => {
+  const statements = [];
+  const existing = {
+    id: DRAFT_ID,
+    studentId: STUDENT_ID,
+    classId: CLASS_ID,
+    academicYear: '2026/2027',
+    term: 'First Term',
+    createdBy: USER_ID,
+    draftText: 'Original AI draft.',
+    status: 'draft',
+  };
+
+  const router = createAiRouter({
+    queryOne: async (sql) => {
+      if (sql.includes('from ai_comment_drafts')) return existing;
+      throw new Error(`Unexpected queryOne: ${sql}`);
+    },
+    currentTenantId: () => SCHOOL_ID,
+    requireFeature: () => (_req, _res, next) => next(),
+    canViewClass: async () => true,
+    transaction: async (callback) => callback({
+      query: async (sql, params) => {
+        statements.push({ sql, params });
+        if (sql.includes('for update')) {
+          return { rows: [{
+            id: DRAFT_ID,
+            status: 'draft',
+            student_id: STUDENT_ID,
+            class_id: CLASS_ID,
+            academic_year: '2026/2027',
+            term: 'First Term',
+          }] };
+        }
+        if (sql.includes('insert into ai_comment_approvals')) {
+          return { rows: [{
+            id: '77777777-7777-4777-8777-777777777777',
+            finalText: 'Teacher-approved final wording.',
+            approvedBy: USER_ID,
+            edited: true,
+          }] };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+    }),
+  });
+  const baseUrl = await withServer(t, router);
+  const response = await fetch(`${baseUrl}/report-comments/${DRAFT_ID}/approve`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ finalText: 'Teacher-approved final wording.' }),
+  });
+
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.status, 'approved');
+  assert.equal(result.reportCardUpdated, true);
+  const writeThrough = statements.find((item) => item.sql.includes('insert into report_head_teacher_comments'));
+  assert.ok(writeThrough);
+  assert.deepEqual(writeThrough.params, [
+    SCHOOL_ID, STUDENT_ID, CLASS_ID, '2026/2027', 'First Term',
+    'Teacher-approved final wording.', USER_ID,
+  ]);
+  assert.ok(statements.some((item) => item.sql.includes("set status = 'approved'")));
+});
+
