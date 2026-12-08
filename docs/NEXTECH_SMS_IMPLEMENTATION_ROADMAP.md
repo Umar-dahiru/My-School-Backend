@@ -503,3 +503,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added tests for missing rows, September academic-year rollover, and preservation of saved values.
 - GitHub Actions run 567 passed syntax validation and all 113 automated tests (113 passed, 0 failed).
 - No database writes, migrations, or deployment were performed.
+
+
+## Production teacher credential hardening — 8 December 2026
+
+- Removed the shared `teacher123` fallback from production teacher creation. A newly created global teacher identity must receive an explicit password of at least eight characters; the configured fallback remains development-only.
+- Existing global users can be added to another school without changing their existing global password. Password hashing now occurs only when a new global teacher identity is inserted.
+- Added tests for production password enforcement, development fallback, and explicit-password handling. GitHub Actions run 578 passed 116 tests, 0 failed.
+- The existing frontend labels the initial teacher password as optional; production API validation now requires it when a new identity is created. The frontend copy should be aligned in a separate frontend task.
