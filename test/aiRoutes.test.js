@@ -69,7 +69,7 @@ test('AI draft endpoint requires school opt-in and sends only de-identified acad
 
   const transaction = async (callback) => callback({
     query: async (sql) => {
-      if (sql.includes('select enabled, policy_version from ai_feature_settings')) return { rows: [{ enabled: schoolEnabled, policyVersion: 'gemini-free-tier-data-use-v1' }] };
+      if (sql.includes('select enabled, policy_version as')) return { rows: [{ enabled: schoolEnabled, policyVersion: 'gemini-free-tier-data-use-v1' }] };
       if (sql.includes('select count(*)')) return { rows: [{ count: 0 }] };
       if (sql.includes('insert into ai_usage_events')) return { rows: [{ id: USAGE_ID }] };
       throw new Error(`Unexpected transaction query: ${sql}`);
