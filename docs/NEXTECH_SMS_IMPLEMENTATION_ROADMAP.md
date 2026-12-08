@@ -284,3 +284,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Text, visibility, tables, dividers, and spacers are supported. Image components fail closed pending tenant-scoped asset storage.
 - Added renderer tests for HTML injection payloads, safe style generation, table rendering, visibility, and unsupported image assets. CI must verify these additions.
 - Next: introduce an HTTP preview endpoint that assembles authorized tenant data through explicit per-document-type contracts; only then connect a browser/PDF renderer and generated-document history. Do not expose arbitrary template/data payload rendering to unauthenticated users.
+
+
+## Authenticated sample document preview — 8 December 2026
+
+- Added a school-admin and entitlement-protected preview endpoint for stored template versions. It loads by current school ID, template ID, and version ID, then renders representative sample data without querying real student records.
+- Added HTTP tests for successful draft preview and school-scoped not-found behaviour. Preview output is marked as sample data; no official document is generated.
+- Next: build tenant-authorized data assembly for real report-card records and a frontend sandboxed preview surface. Asset storage and PDF/history remain separate dependencies.
