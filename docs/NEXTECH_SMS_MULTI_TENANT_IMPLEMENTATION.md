@@ -140,10 +140,10 @@ Additional code committed to `main`:
 
 This branch is an intermediate migration state and must not be deployed or used against an existing database yet:
 - The new school-code login requires the staged migration to have created `schools`, `school_memberships`, and `platform_admins`.
-- The staged migration has not been executed. It now defines tenant-context RLS policies for the 38 tenant-owned table entries (37 legacy school-owned tables plus the new teacher profile table), but those policies have not been validated against the actual database role and schema.
-- Tenant-aware query context is infrastructure only. Route, service, background-worker, and direct pool audits are partial. Staged migrations now cover 13 school-scoped business keys and core/operational composite tenant relationships, but no migration has been executed and PostgreSQL/RLS isolation has not been proven.
-- Platform administration APIs and school provisioning/code rotation workflows exist in source. School-scoped uniqueness and composite foreign-key migrations are staged; PostgreSQL integration and end-to-end two-school tests remain outstanding.
-- No database was connected, no SQL was executed, and no deployment was performed.
+- The tenant migrations have been applied and validated in an isolated PostgreSQL 16 CI database with a representative legacy fixture. They define tenant-context RLS policies for the 43 tenant-owned tables, plus separate forced-RLS policies for global users and school memberships. No existing school database or production database has been migrated.
+- Tenant-aware query context is implemented for school, scoped identity-lookup, and platform contexts. Route/service/background-worker/direct-pool audits remain partial. Eight staged migrations cover school-scoped business keys, composite tenant relationships, and identity RLS; disposable PostgreSQL CI proves representative RLS isolation and pooled-context reset.
+- Platform administration APIs and an initial frontend portal cover school provisioning/lifecycle/code rotation, membership administration, feature catalogue, payment review, and audit history. Disposable PostgreSQL integration and actual Express two-school authentication tests now pass; browser end-to-end tests remain outstanding.
+- No existing school or production database was connected or modified. SQL was executed only against the disposable PostgreSQL CI service. No deployment was performed.
 
 ## Implementation progress — tenant-scoped configuration
 
@@ -258,7 +258,7 @@ Changes committed to `main`:
 
 - The `results.js` route still requires a separate end-to-end tenant audit. The shared official-score helper is now scoped, but other direct reads/writes in that route may still be unscoped.
 - Assessment-sheet and assessment-draft lifecycle routes, review/approval actions, exports, and background jobs require independent review for tenant predicates and tenant-aware conflict keys.
-- The staged tenant-unique migration converts the assessment-sheet key to include school_id, and runtime upsert targets now match that composite key. All migration SQL remains unexecuted and unvalidated against PostgreSQL.
+- The staged tenant-unique migration converts the assessment-sheet key to include school_id, and runtime upsert targets now match that composite key. All migration SQL has been validated in disposable PostgreSQL CI; it remains unexecuted against staging, existing school databases, and production.
 - No automated tests were executed. No database, migration, seed, reset, or deployment was used.
 
 
