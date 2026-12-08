@@ -69,6 +69,7 @@ Implemented backend foundation:
 - Feature catalogue create/update with immutable feature keys and per-term pricing.
 - School-specific feature-order review, payment approval/rejection, subscription activation, and audit history.
 - Platform audit-log listing.
+- School membership listing and audited access status changes; safeguards prevent disabling the last active school administrator.
 
 Implemented frontend foundation:
 - Separate platform login page and session storage namespace, independent from school login sessions.
@@ -551,3 +552,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - This validates migration semantics for the fixture, not every legacy data shape or every application route. Migrations remain staged and are not wired into the production migration runner.
 - Added a separate frontend platform login and dashboard for schools, feature catalogue, pending payment reviews, and audit logs. It uses a distinct platform token key and the existing platform-only API paths; school login/session behavior was not changed.
 - Added frontend JavaScript module syntax CI. Browser workflow tests, tenant domain resolution, invitation delivery, and production deployment remain outstanding.
+
+
+## SaaS school membership controls — 8 December 2026
+
+- Added platform-only, school-scoped membership listing with role/status filters and pagination.
+- Added audited membership status changes for a selected school. A final active school administrator cannot be disabled or moved to a non-active state, preventing accidental loss of school-level administration.
+- Added frontend school-detail/membership view with guarded enable/disable actions.
+- Backend GitHub Actions run 632 passed JavaScript validation and all 124 automated tests. The three new HTTP tests cover scoped listing/pagination, audited membership changes, and the last-active-administrator safeguard. The disposable PostgreSQL migration/RLS job also passed.
+- Frontend static JavaScript syntax workflow passed for the dashboard changes. No browser automation or production deployment has been performed.
