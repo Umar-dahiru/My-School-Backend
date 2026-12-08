@@ -93,7 +93,7 @@ test('SaaS Admin can list memberships for one school with school scope and pagin
   assert.equal(response.body.data[0].membershipId,MEMBERSHIP_ID);
   const listing=state.statements.find(x=>x.statement.startsWith('select sm.id as "membershipid"'));
   assert.deepEqual(listing.params,[SCHOOL_ID,'teacher','active']);
-  assert.match(listing.statement,/sm.school_id = \\$1/);
+  assert.ok(listing.statement.includes('where sm.school_id = $1'));
 });
 
 test('SaaS Admin can disable a school membership and the action is audited',async t=>{
