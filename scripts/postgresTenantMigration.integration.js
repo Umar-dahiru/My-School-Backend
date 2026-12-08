@@ -513,8 +513,8 @@ async function main() {
          returning id`,
       );
       const aiOrder = await client.query(
-        `insert into school_feature_orders (school_id, academic_year, term, status)
-         values ($1, '2026/2027', 'First Term', 'approved') returning id`,
+        `insert into school_feature_orders (school_id, academic_year, term, revision, status)
+         values ($1, '2026/2027', 'First Term', 2, 'approved') returning id`,
         [schoolAId],
       );
       const aiOrderItem = await client.query(
