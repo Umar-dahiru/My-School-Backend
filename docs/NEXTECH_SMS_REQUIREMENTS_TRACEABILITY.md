@@ -42,7 +42,7 @@ For each requirement, the implementation team must attach:
 
 ## Current release decision
 
-The multi-tenant implementation is **not production-ready**. GitHub Actions run 615 passed 121 unit tests and a new disposable PostgreSQL 16 integration job. The integration job successfully applied the baseline schema and seven staged tenant migrations, checked 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, and exercised two-school RLS read/insert isolation on a school-owned billing table. It is meaningful database evidence, but does not validate a populated legacy-school backfill, all tenant-owned queries, pooled app-role configuration, rollback/delete actions, or production operations.
+The multi-tenant implementation is **not production-ready**. GitHub Actions run 620 passed 121 unit tests and a new disposable PostgreSQL 16 integration job. The integration job successfully applied the baseline schema and seven staged tenant migrations, checked 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, and exercised two-school RLS read/insert isolation on a school-owned billing table. It is meaningful database evidence, but does not validate a populated legacy-school backfill, all tenant-owned queries, pooled app-role configuration, rollback/delete actions, or production operations.
 
 The principal release blockers are:
 1. Staged migrations have not been executed against a disposable copy of the exact legacy schema.
