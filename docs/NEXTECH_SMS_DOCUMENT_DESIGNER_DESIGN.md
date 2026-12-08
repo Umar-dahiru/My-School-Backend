@@ -149,3 +149,12 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - The five document-template HTTP tests cover school-admin creation, validation and publication, immutable published versions/new draft creation, inactive entitlement denial, and rejection of image components before tenant asset storage is available.
 - Tests use an injected in-memory database adapter. They do not verify PostgreSQL RLS, composite foreign keys, trigger behaviour, rollback, or real concurrent publication.
 - The migration remains staged and unexecuted. The document designer is not yet a complete end-user feature because asset management, visual editor UI, data resolution, preview, PDF rendering, and generated-document storage remain unfinished.
+
+
+## Safe document binding resolution milestone — 8 December 2026
+
+- Added a pure resolver for the existing schema-v1 approved binding registry. It resolves text values, visibility conditions, and approved subject-table fields from a preassembled data object.
+- Property traversal uses own properties only; no dynamic code, expressions, database queries, or arbitrary property paths are evaluated. Non-scalar text/table values are rejected, and subject-table output is capped at 1,000 rows.
+- The resolver is not a tenant authorization boundary: its caller must assemble data using tenant-scoped, authorized queries. It does not render or sanitize HTML, load assets, or generate PDFs.
+- Added unit tests for scalar and table resolution, inherited-property rejection, visibility rules, malformed values, and row limits. These tests are committed for CI; no local repository suite or PostgreSQL test has been run in this environment.
+- Asset upload remains blocked until a real storage provider and tenant-scoped upload contract are selected. No fake metadata-only upload endpoint was added.
