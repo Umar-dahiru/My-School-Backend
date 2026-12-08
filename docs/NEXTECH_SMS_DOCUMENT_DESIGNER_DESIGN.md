@@ -158,3 +158,11 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - The resolver is not a tenant authorization boundary: its caller must assemble data using tenant-scoped, authorized queries. It does not render or sanitize HTML, load assets, or generate PDFs.
 - Added unit tests for scalar and table resolution, inherited-property rejection, visibility rules, malformed values, and row limits. These tests are committed for CI; no local repository suite or PostgreSQL test has been run in this environment.
 - Asset upload remains blocked until a real storage provider and tenant-scoped upload contract are selected. No fake metadata-only upload endpoint was added.
+
+
+## Safe HTML preview renderer milestone — 8 December 2026
+
+- Added deterministic HTML rendering for validated schema-v1 templates after approved binding resolution.
+- Literal and bound text, table headers, and table cells are HTML-escaped. Page size/orientation/margins and typography are emitted only from schema-validated values; no template-supplied HTML, CSS, JavaScript, or URL is executed.
+- Visibility conditions, text, tables, dividers, and spacers render. Image components fail closed until tenant-scoped asset storage and authorized asset loading exist.
+- Added tests for XSS payload escaping, validated style/page tokens, table output, visibility handling, and image rejection. The renderer produces HTML only; no browser preview endpoint, PDF generation, or document-history persistence is included.
