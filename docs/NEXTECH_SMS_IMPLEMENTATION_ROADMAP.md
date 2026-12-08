@@ -93,20 +93,27 @@ Exit criteria:
 
 **Goal:** Deliver the modular SaaS pricing/activation model.
 
-Tasks:
-- Implement the feature catalogue and versioned price configuration.
-- Implement school feature requests with itemized immutable price snapshots.
-- Implement payment reference/evidence submission.
-- Implement SaaS admin review/approval/rejection.
-- Implement entitlement activation, expiry, suspension, and renewal.
-- Enforce entitlements in backend routes/services.
-- Add idempotency and audit history.
+Implemented:
+- Feature catalogue with stable feature keys, per-term prices, currency, and active/inactive status.
+- School feature orders with server-calculated totals, immutable price/name snapshots, revision locking, payment-reference/evidence URL submission, and event history.
+- SaaS Admin approval/rejection with amount verification, explicit future expiry, subscription activation, and platform audit logging.
+- Entitlement middleware on selected optional modules.
+- Tenant-aware subscription expiry service that processes each school in its own transaction and records expiry events.
+- Guarded scheduler entry point: npm run billing:expire-subscriptions; requires RUN_FEATURE_EXPIRY_JOB=true in a dedicated job environment.
+
+Remaining:
+- Wire the expiry command to a real scheduled execution environment; no scheduler has been configured or run.
+- Select and integrate a payment provider for transaction verification, webhook authentication, and reconciliation.
+- Add renewal requests/extension workflow and expiry notifications.
+- Complete entitlement coverage and payment workflow browser tests.
+- Resolve payment evidence storage; current API accepts a validated HTTPS evidence URL, not an uploaded receipt.
 
 Exit criteria:
 - Pending/rejected requests never activate features.
 - Approval cannot double-activate.
-- Expiry does not delete school data.
+- Expiry is idempotent, runs on a schedule, and does not delete school data.
 - Totals/currencies are calculated and validated server-side.
+- Payment verification and renewal have tested, auditable workflows.
 
 ## Phase 5 — Document designer and report renderer
 
@@ -561,3 +568,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added frontend school-detail/membership view with guarded enable/disable actions.
 - Backend GitHub Actions run 632 passed JavaScript validation and all 124 automated tests. The three new HTTP tests cover scoped listing/pagination, audited membership changes, and the last-active-administrator safeguard. The disposable PostgreSQL migration/RLS job also passed.
 - Frontend static JavaScript syntax workflow passed for the dashboard changes. No browser automation or production deployment has been performed.
+
+
+## Subscription expiry automation foundation — 8 December 2026
+
+- Added a tenant-aware expiry service that enumerates schools globally, enters each tenant context independently, and expires only active subscriptions whose expiry timestamp has passed. Each changed subscription creates a school-scoped expiry event in the same transaction.
+- The service is idempotent by status transition and isolates failures per school; the job reports failed tenant IDs and exits nonzero so an external scheduler can retry.
+- Added guarded CLI entry point npm run billing:expire-subscriptions. It refuses to run unless RUN_FEATURE_EXPIRY_JOB=true; .env.example defaults the flag to false.
+- GitHub Actions run 640 passed JavaScript validation, 126 automated tests, and the disposable PostgreSQL tenant migration/RLS integration job. The expiry service unit tests verify tenant-by-tenant execution, changed-row counting, and continuation after an individual tenant failure.
+- The job is implemented but not scheduled or executed against any database. The eventual scheduler must use a dedicated approved environment and secret set. Payment-provider verification, renewals, and expiry notifications remain open.
