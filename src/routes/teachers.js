@@ -8,6 +8,7 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { SqlFilter, emptyToNull } from '../utils/filters.js';
 import { assertNotActivePlatformAdmin } from '../utils/membership.js';
+import { resolveInitialTeacherPassword } from '../utils/teacherCredentials.js';
 
 const router = Router();
 
@@ -28,7 +29,6 @@ const teacherSchema = z.object({
   status: z.enum(['active', 'disabled']).default('active'),
 });
 
-const passwordSchema = z.string().min(8, 'Use at least 8 characters');
 
 const TEACHER_COLUMNS = `
   u.id,
@@ -123,7 +123,10 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
   const teacher = teacherSchema.parse(profile);
-  const plainPassword = passwordSchema.default(config.defaultTeacherPassword).parse(password || undefined);
+  const plainPassword = resolveInitialTeacherPassword(password, {
+    isProduction: config.isProduction,
+    developmentDefault: config.defaultTeacherPassword,
+  });
   const passwordHash = await bcrypt.hash(plainPassword, 10);
 
   const saved = await transaction(async (client) => {
