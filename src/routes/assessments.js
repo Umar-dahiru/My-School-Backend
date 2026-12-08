@@ -285,7 +285,7 @@ router.put('/bulk', async (req, res) => {
     const { rows: [sheet] } = await client.query(
       `insert into assessment_sheets (school_id, class_id, subject_id, academic_year, term, status, grading_config)
        values ($1, $2, $3, $4, $5, 'draft', $6::jsonb)
-       on conflict (class_id, subject_id, academic_year, term)
+       on conflict (school_id, class_id, subject_id, academic_year, term)
        do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
                      updated_at = now()
        returning status, grading_config as "gradingConfig"`,
