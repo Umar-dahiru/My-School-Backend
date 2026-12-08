@@ -67,9 +67,9 @@ begin
     select * from (values
       ('student_class_history', 'student_id', 'students', 'id', 'CASCADE'),
       ('student_class_history', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('student_class_history', 'to_class_id', 'classes', 'id', 'NO ACTION'),
+      ('student_class_history', 'to_class_id', 'classes', 'id', 'SET NULL (to_class_id)'),
 
-      ('announcements', 'class_id', 'classes', 'id', 'NO ACTION'),
+      ('announcements', 'class_id', 'classes', 'id', 'SET NULL (class_id)'),
       ('announcement_reads', 'announcement_id', 'announcements', 'id', 'CASCADE'),
       ('announcement_reads', 'user_id', 'school_memberships', 'user_id', 'CASCADE'),
       ('announcement_deliveries', 'announcement_id', 'announcements', 'id', 'CASCADE'),
@@ -88,9 +88,9 @@ begin
       ('assessment_drafts', 'sheet_id', 'assessment_sheets', 'id', 'CASCADE'),
       ('assessment_drafts', 'student_id', 'students', 'id', 'CASCADE'),
 
-      ('result_corrections', 'student_id', 'students', 'id', 'NO ACTION'),
-      ('result_corrections', 'class_id', 'classes', 'id', 'NO ACTION'),
-      ('result_corrections', 'subject_id', 'subjects', 'id', 'NO ACTION'),
+      ('result_corrections', 'student_id', 'students', 'id', 'SET NULL (student_id)'),
+      ('result_corrections', 'class_id', 'classes', 'id', 'SET NULL (class_id)'),
+      ('result_corrections', 'subject_id', 'subjects', 'id', 'SET NULL (subject_id)'),
 
       ('attendance_edit_requests', 'class_id', 'classes', 'id', 'CASCADE'),
       ('attendance_edit_requests', 'requested_by', 'school_memberships', 'user_id', 'CASCADE'),
