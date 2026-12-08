@@ -326,14 +326,18 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
-    await client.query('grant select on schools, users, school_memberships, platform_admins, school_code_history to nextech_tenant_probe');
+    await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
+    await client.query('grant select on platform_admins to nextech_tenant_probe');
+    await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
+    await client.query('grant usage, select on all sequences in schema public to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
-    await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select on subjects, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select, insert, update on settings to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
