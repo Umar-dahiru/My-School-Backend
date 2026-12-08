@@ -62,5 +62,28 @@ jobs:
           }
           test -n "$ADMIN_EMAIL" && test -n "$ADMIN_NAME"
 
+      - name: Verify the dedicated Nextech migration database
+        run: |
+          node --input-type=module -e '
+            import pg from "pg";
+            const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+            await client.connect();
+            try {
+              const { rows: [row] } = await client.query(`
+                select current_database() as database_name,
+                       current_user as role_name,
+                       to_regclass('public.platform_admins') is not null as platform_schema_ready
+              `);
+              if (row.database_name !== "nextech_sms" ||
+                  row.role_name !== "nextech_api" ||
+                  row.platform_schema_ready !== true) {
+                throw new Error("Refusing bootstrap: expected nextech_sms with nextech_api and the platform schema.");
+              }
+              console.log("Verified dedicated Nextech migration database and platform schema.");
+            } finally {
+              await client.end();
+            }
+          '
+
       - name: Create the initial platform administrator
         run: node src/scripts/grantPlatformAdmin.js "$ADMIN_EMAIL" "$ADMIN_NAME"
