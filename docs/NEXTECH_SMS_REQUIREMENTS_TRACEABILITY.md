@@ -128,3 +128,12 @@ GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used
 - Backend GitHub Actions run 754 passed syntax validation, all 155 unit/API tests, and disposable PostgreSQL 16 tenant migration/RLS integration.
 - The AI migration remains staged for deployment approval; no production or existing school database was modified.
 - Frontend AI opt-in and teacher controls are in progress on `My-school-frontend:testing-environment`.
+
+
+## AI frontend controls — 8 December 2026
+
+- Implemented school administrator privacy acknowledgement and AI enable/disable controls on `My-school-frontend:testing-environment`.
+- Added teacher-facing per-student AI draft generation, saved-draft reopening, editing, saving, regeneration, approval/publication, and discard.
+- After approval, the frontend invalidates its cached report PDF so the newly published Head Teacher comment can be previewed.
+- Frontend GitHub Actions run 31 passed JavaScript syntax validation. This is not browser E2E and does not prove the UI is connected to a deployed backend.
+- The frontend testing API URL has not been changed. The backend branch, AI migration, and server-side Gemini key still require controlled deployment/configuration before live use.
