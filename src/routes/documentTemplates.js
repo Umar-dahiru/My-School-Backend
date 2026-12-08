@@ -6,6 +6,8 @@ import { httpError } from '../middleware/errors.js';
 import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { validateDocumentTemplate } from '../utils/documentTemplate.js';
+import { renderDocumentTemplateHtml } from '../utils/documentTemplateRenderer.js';
+import { createDocumentPreviewData } from '../utils/documentPreviewData.js';
 
 const DOCUMENT_TYPES = ['report_card', 'broadsheet', 'transcript', 'attendance_summary', 'certificate'];
 const templateIdSchema = z.string().uuid();
@@ -198,6 +200,25 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     if (!version) throw httpError(404, 'Template version not found.');
     validateDefinition(version.definition);
     res.json({ valid: true, status: version.status, schemaVersion: version.definition.schemaVersion });
+  });
+
+
+  router.post('/:templateId/versions/:versionId/preview', async (req, res) => {
+    const { templateId, versionId } = z.object({
+      templateId: templateIdSchema,
+      versionId: templateIdSchema,
+    }).parse(req.params);
+    const version = await queryOne(
+      `select definition, status
+         from document_template_versions
+        where school_id = $1 and template_id = $2 and id = $3`,
+      [schoolId(), templateId, versionId]
+    );
+    if (!version) throw httpError(404, 'Template version not found.');
+
+    const definition = validateDefinition(version.definition);
+    const html = renderDocumentTemplateHtml(definition, createDocumentPreviewData());
+    res.json({ html, status: version.status, sample: true });
   });
 
   router.post('/:templateId/versions/:versionId/publish', async (req, res) => {
