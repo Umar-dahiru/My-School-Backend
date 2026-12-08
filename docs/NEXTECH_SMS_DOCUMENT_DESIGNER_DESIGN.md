@@ -183,3 +183,11 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - The route uses the existing report builder, which scopes class/student/report records to the active school. It does not accept arbitrary caller-supplied student data.
 - Added unit tests for the report-to-binding mapper and HTTP tests for tenant-scoped template lookup, official data assembly delegation, and rejection of other document types. These tests use an injected report-data builder; they do not validate live PostgreSQL queries or cross-school RLS.
 - The development.behaviour binding remains blank because the existing report model does not define a single canonical behaviour aggregate. Punctuality uses the saved affective rating when present. This mapping must not invent or reinterpret school assessment traits.
+
+
+## CI verification — report-card preview integration — 8 December 2026
+
+- GitHub Actions run 395 passed JavaScript syntax validation and the complete test suite: 69 passed, 0 failed.
+- The new tests cover the report-card binding mapper, tenant-scoped template lookup, delegation to the official report builder, and rejection of non-report-card templates.
+- HTTP tests inject the report builder and do not execute report SQL. The report-data assembler reuses existing source queries, but PostgreSQL/RLS and two-school integration tests remain outstanding.
+- No database connection, migration, seed, or deployment was performed.
