@@ -460,3 +460,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The platform-admin bootstrap CLI now requires `ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true`, verifies the multi-tenant schools schema exists, locks the global user row, and refuses accounts that still have any school membership. `.env.example` defaults the flag to false.
 - Existing memberships were not automatically changed; no user records were inspected or modified in a database.
 - GitHub Actions run 526 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
+
+
+## Platform administrator bootstrap workflow — 8 December 2026
+
+- The guarded `npm run platform:grant-admin` command now supports either an existing global user with no school memberships, or creation of a new global-only user and platform-admin record in one transaction.
+- New global accounts require a name and a minimum 12-character password supplied through `PLATFORM_ADMIN_BOOTSTRAP_PASSWORD` (not a command-line argument), plus the one-time `ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true` opt-in. The command also requires the multi-tenant `schools` schema.
+- Existing accounts are locked with `FOR UPDATE`; any school membership blocks platform-admin promotion. User creation, platform role grant, and platform audit record are atomic.
+- GitHub Actions run 535 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
+- The command has not been executed and no platform account was created.
