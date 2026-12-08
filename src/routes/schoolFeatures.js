@@ -252,7 +252,7 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
   const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
   const input = z.object({
     paymentReference: z.string().trim().min(3).max(160),
-    amountPaid: z.number().finite().positive().refine(
+    amountPaid: z.number().finite().min(0).refine(
       (value) => {
         try {
           toMinorUnits(value);
