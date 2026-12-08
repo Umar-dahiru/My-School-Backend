@@ -121,3 +121,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
 - Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
 - This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
+
+
+## Transaction callback client audit — 8 December 2026
+
+- Static review of transaction callbacks found one helper in the results workflow that used the global tenant-aware query helper while an outer transaction was open. Its class/subject description lookups now accept and use the supplied transaction client when called inside draft-save, submit, and correction transactions.
+- The standalone results-review description path continues to use the ordinary tenant-aware query helper because it is outside a transaction.
+- Added a focused test proving both description lookups use the supplied client and current tenant ID.
+- This is a targeted audit finding, not a certification that every transaction callback has been exhaustively verified. Continue reviewing helper calls and background services; PostgreSQL transaction/RLS integration remains outstanding.
