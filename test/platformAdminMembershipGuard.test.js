@@ -31,6 +31,14 @@ test('school administrator and teacher creation both apply the global-role guard
   }
 });
 
+test('school login and existing school tokens reject active platform identities', () => {
+  const login = readFileSync(new URL('../src/routes/auth.js', import.meta.url), 'utf8');
+  const middleware = readFileSync(new URL('../src/middleware/auth.js', import.meta.url), 'utf8');
+  for (const source of [login, middleware]) {
+    assert.match(source, /not exists \([\s\S]*from platform_admins pa[\s\S]*pa\.status = 'active'/);
+  }
+});
+
 test('platform administrator bootstrap rejects users who still have school memberships', async () => {
   await assert.rejects(
     () => assertNoSchoolMembership({
