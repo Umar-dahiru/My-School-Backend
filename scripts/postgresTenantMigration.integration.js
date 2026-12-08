@@ -298,7 +298,12 @@ async function main() {
     await client.query('grant select, insert on students to nextech_tenant_probe');
     await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
-    await client.query('grant select, insert on ai_feature_settings to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
+    await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
+    await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
