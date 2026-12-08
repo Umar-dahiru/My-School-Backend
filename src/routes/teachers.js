@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, queryOne, transaction } from '../db.js';
+import { query, queryOne, transaction, runWithTenantIdentityLookup } from '../db.js';
 import { config } from '../config.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
@@ -123,7 +123,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
   const teacher = teacherSchema.parse(profile);
-  const saved = await transaction(async (client) => {
+  const saved = await runWithTenantIdentityLookup(req.user.schoolId, () => transaction(async (client) => {
     let user = (await client.query(
       `select id, name, email, phone, status
          from users
@@ -182,7 +182,7 @@ router.post('/', async (req, res) => {
 
     await logActivity(req.user, 'Teacher added to school', `${teacher.name} (${teacher.email})`, client);
     return user.id;
-  });
+  }));
 
   res.status(201).json(await getTeacher(req.user.schoolId, saved));
 });
