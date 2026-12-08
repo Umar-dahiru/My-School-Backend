@@ -291,3 +291,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added a school-admin and entitlement-protected preview endpoint for stored template versions. It loads by current school ID, template ID, and version ID, then renders representative sample data without querying real student records.
 - Added HTTP tests for successful draft preview and school-scoped not-found behaviour. Preview output is marked as sample data; no official document is generated.
 - Next: build tenant-authorized data assembly for real report-card records and a frontend sandboxed preview surface. Asset storage and PDF/history remain separate dependencies.
+
+
+## Tenant-authorized report-card data assembly — 8 December 2026
+
+- Added a mapper from the existing report-card calculation result into the approved Document Designer bindings and an exported assembler that reuses report approval, roster, score, attendance, and report-extra rules.
+- Added an authenticated school-admin preview endpoint for report-card templates. Template and version reads include current-school predicates; request data is limited to class/student/period identifiers and is not accepted as arbitrary report content.
+- Added mapper unit tests and HTTP tests with an injected report builder. Real PostgreSQL/RLS and two-school isolation still require disposable-database integration tests.
+- The development.behaviour binding is intentionally blank because no canonical behaviour aggregate exists in the report model; do not infer one from unrelated trait ratings.
+- Next: extend the same explicit contracts to the other document types only after their source data and authorization rules are audited. Build browser sandbox/preview UI and PDF generation only after storage and renderer deployment decisions.
