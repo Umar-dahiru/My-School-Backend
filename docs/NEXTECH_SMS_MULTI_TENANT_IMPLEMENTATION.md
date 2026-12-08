@@ -642,3 +642,11 @@ Changes committed to `main`:
 - School login resolves the active school code, then authenticates the user inside that tenant context. Platform login and platform API requests use a separate platform context.
 - GitHub Actions run 665 passed 139 automated tests and disposable PostgreSQL 16 integration. The real Express API test verified one global user can sign into two schools through separate memberships, tokens remain school-scoped, platform tokens cannot enter school routes, platform users cannot sign in as school members, and disabling a membership immediately invalidates its token.
 - This is representative integration coverage, not exhaustive route-level or academic-workflow certification. Production migrations remain unexecuted.
+
+
+## Selected academic API E2E verification — 8 December 2026
+
+- The disposable PostgreSQL CI job now starts the actual Express app using the restricted non-owner, non-BYPASSRLS role after migrations and legacy backfill.
+- It authenticates one global user into two schools, confirms membership-bound tokens, verifies school-specific class reads, creates a class in School A, and proves School B cannot see it.
+- It creates a student in School A using that school's configured admission prefix and proves School B cannot see the student.
+- GitHub Actions run 681 passed. This verifies selected HTTP/database workflows, not all academic modules, browser interactions, exports, or production operations.
