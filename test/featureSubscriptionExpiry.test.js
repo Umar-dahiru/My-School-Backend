@@ -20,7 +20,7 @@ test('subscription expiry runs in a separate tenant transaction for every school
         assert.equal(params[0],contexts.at(-1));
         assert.match(sql,/update school_feature_subscriptions/);
         assert.match(sql,/insert into school_feature_order_events/);
-        return {rowCount:schoolId===SCHOOL_A?2:0};
+        return {rowCount:contexts.at(-1)===SCHOOL_A?2:0};
       },
     }),
   });
