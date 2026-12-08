@@ -76,7 +76,7 @@ begin
       ('assessments', 'student_id', 'students', 'id', 'CASCADE'),
       ('assessments', 'class_id', 'classes', 'id', 'NO ACTION'),
       ('assessments', 'subject_id', 'subjects', 'id', 'NO ACTION'),
-      ('assessments', 'teacher_id', 'school_memberships', 'user_id', 'NO ACTION')
+      ('school_teacher_profiles', 'user_id', 'school_memberships', 'user_id', 'CASCADE')
     ) as tenant_relations(child_table, child_column, parent_table, parent_column, delete_action)
   loop
     child_oid := to_regclass(format('public.%I', relation.child_table));
