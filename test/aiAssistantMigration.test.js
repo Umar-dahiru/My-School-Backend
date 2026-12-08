@@ -48,3 +48,21 @@ test('AI migration is additive and applies forced tenant RLS to every AI table',
   assert.match(migration, /current_setting\(''app\.tenant_id''/i);
   assert.doesNotMatch(migration, /drop table|truncate table/i);
 });
+
+
+const globalQuotaMigration = readFileSync(
+  new URL('../sql/migrations/20261215_nextech_ai_platform_quota.sql', import.meta.url),
+  'utf8'
+);
+
+test('shared Gemini quota buckets are global, model-pinned, and protected by a dedicated RLS context', () => {
+  assert.match(globalQuotaMigration, /create table if not exists ai_platform_quota_buckets/i);
+  assert.match(globalQuotaMigration, /primary key \(provider, model, bucket_type, bucket_start\)/i);
+  assert.match(globalQuotaMigration, /check \(provider = 'gemini'\)/i);
+  assert.match(globalQuotaMigration, /check \(model = 'gemini-3\.8-flash'\)/i);
+  assert.match(globalQuotaMigration, /check \(bucket_type in \('minute', 'day'\)\)/i);
+  assert.match(globalQuotaMigration, /enable row level security/i);
+  assert.match(globalQuotaMigration, /force row level security/i);
+  assert.match(globalQuotaMigration, /current_setting\('app\.ai_quota_context', true\) = 'true'/i);
+  assert.doesNotMatch(globalQuotaMigration, /school_id|user_id|drop table|truncate table/i);
+});
