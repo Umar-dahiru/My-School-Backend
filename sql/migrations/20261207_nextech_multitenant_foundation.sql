@@ -83,24 +83,26 @@ create table if not exists school_teacher_profiles (
   primary key (school_id, user_id)
 );
 
--- Provision exactly one legacy tenant from the existing settings row.
--- The generated code is stable after the first successful insert.
+-- Backfill a legacy single-school installation only when legacy records exist.
+-- A genuinely empty Nextech installation must remain tenant-free until a school
+-- is provisioned through the SaaS platform. Never create a placeholder tenant.
 do $$
 declare
   legacy_school_id uuid;
   legacy_school_name text;
   candidate_code text;
+  has_legacy_data boolean;
 begin
   select id into legacy_school_id
     from schools
-   where lower(name) = lower(coalesce(
-     (select school_name from settings order by id limit 1),
-     'Legacy School'
-   ))
    order by created_at
    limit 1;
 
-  if legacy_school_id is null then
+  select exists (select 1 from settings)
+      or exists (select 1 from users)
+    into has_legacy_data;
+
+  if legacy_school_id is null and has_legacy_data then
     legacy_school_name := coalesce(
       (select nullif(btrim(school_name), '') from settings order by id limit 1),
       'Legacy School'
@@ -118,39 +120,40 @@ begin
     returning id into legacy_school_id;
   end if;
 
-  -- The current single-school users table has admin/teacher roles.
-  -- Convert those into school-scoped memberships without changing users.
-  insert into school_memberships (school_id, user_id, role, status)
-  select legacy_school_id,
-         u.id,
-         case when u.role = 'admin' then 'school_admin' else 'teacher' end,
-         case when u.status = 'active' then 'active' else 'disabled' end
-    from users u
-  on conflict (school_id, user_id) do nothing;
+  if legacy_school_id is not null then
+    -- Convert legacy global accounts into memberships without changing users.
+    insert into school_memberships (school_id, user_id, role, status)
+    select legacy_school_id,
+           u.id,
+           case when u.role = 'admin' then 'school_admin' else 'teacher' end,
+           case when u.status = 'active' then 'active' else 'disabled' end
+      from users u
+    on conflict (school_id, user_id) do nothing;
 
-  -- Preserve legacy teacher employment data in a tenant-owned profile.
-  insert into school_teacher_profiles
-    (school_id, user_id, display_name, phone, gender, qualification, employment_date)
-  select sm.school_id, u.id, u.name, u.phone, u.gender, u.qualification, u.employment_date
-    from school_memberships sm
-    join users u on u.id = sm.user_id
-   where sm.school_id = legacy_school_id and sm.role = 'teacher'
-  on conflict (school_id, user_id) do nothing;
+    insert into school_teacher_profiles
+      (school_id, user_id, display_name, phone, gender, qualification, employment_date)
+    select sm.school_id, u.id, u.name, u.phone, u.gender, u.qualification, u.employment_date
+      from school_memberships sm
+      join users u on u.id = sm.user_id
+     where sm.school_id = legacy_school_id and sm.role = 'teacher'
+    on conflict (school_id, user_id) do nothing;
 
-  insert into school_code_history (school_id, previous_code, new_code, reason)
-  select s.id, null, s.school_code, 'Initial legacy-school code'
-    from schools s
-   where s.id = legacy_school_id
-     and not exists (
-       select 1 from school_code_history h where h.school_id = s.id
-     );
+    insert into school_code_history (school_id, previous_code, new_code, reason)
+    select s.id, null, s.school_code, 'Initial legacy-school code'
+      from schools s
+     where s.id = legacy_school_id
+       and not exists (
+         select 1 from school_code_history h where h.school_id = s.id
+       );
+  end if;
 end $$;
 
--- All school-owned records are tagged with the legacy school before NOT NULL
--- is applied. 'users' remains a global identity table; memberships scope access.
+-- Tenant-tag all existing legacy records. For a clean install, these tables
+-- are empty and receive the NOT NULL tenant column before first provisioning.
 do $$
 declare
   table_name text;
+  row_exists boolean;
   tenant_tables text[] := array[
     'classes', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles',
     'teacher_assignments', 'assessments', 'activity_logs', 'settings',
@@ -167,7 +170,7 @@ declare
   ];
   legacy_school_id uuid;
 begin
-  select id into strict legacy_school_id
+  select id into legacy_school_id
     from schools
    order by created_at
    limit 1;
@@ -175,8 +178,18 @@ begin
   foreach table_name in array tenant_tables loop
     if to_regclass(format('%I', table_name)) is not null then
       execute format('alter table %I add column if not exists school_id uuid', table_name);
-      execute format('update %I set school_id = $1 where school_id is null', table_name)
-        using legacy_school_id;
+
+      if legacy_school_id is not null then
+        execute format('update %I set school_id = $1 where school_id is null', table_name)
+          using legacy_school_id;
+      else
+        execute format('select exists (select 1 from %I limit 1)', table_name)
+          into row_exists;
+        if row_exists then
+          raise exception 'Cannot safely tenant-scope non-empty table % without a legacy school identity', table_name;
+        end if;
+      end if;
+
       execute format('alter table %I alter column school_id set not null', table_name);
 
       if not exists (
@@ -190,13 +203,8 @@ begin
         );
       end if;
 
-      execute format(
-        'create index if not exists %I on %I (school_id)',
-        table_name || '_school_id_idx', table_name
-      );
-
-      -- Defense in depth. The application must still scope every query because
-      -- privileged PostgreSQL roles may have BYPASSRLS.
+      execute format('create index if not exists %I on %I (school_id)',
+        table_name || '_school_id_idx', table_name);
       execute format('alter table %I enable row level security', table_name);
       execute format('alter table %I force row level security', table_name);
       execute format('drop policy if exists %I on %I',
@@ -208,7 +216,6 @@ begin
     end if;
   end loop;
 end $$;
-
 
 -- Convert singleton settings keys into tenant-aware keys. Existing records keep
 -- their original school_id backfill; IDs and payload values are preserved.

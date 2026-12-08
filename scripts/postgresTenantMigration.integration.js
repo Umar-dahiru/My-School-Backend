@@ -82,6 +82,36 @@ async function main() {
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
 
+    // First validate the true fresh-install path: all tables exist, but there
+    // are no legacy users/settings and therefore no placeholder school tenant.
+    for (const migration of migrationPaths) {
+      const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
+      await client.query(sql);
+      console.log(`Fresh-install validation applied ${migration}`);
+    }
+    const freshSchools = await client.query('select count(*)::int as total from schools');
+    assert.equal(freshSchools.rows[0].total, 0,
+      'A genuinely empty Nextech install must not create a placeholder school.');
+    const freshTenantTables = await client.query(
+      `select count(*)::int as total
+         from pg_class
+        where relnamespace = 'public'::regnamespace
+          and relkind = 'r'
+          and relname = any($1::text[])`,
+      [tenantTables],
+    );
+    assert.equal(freshTenantTables.rows[0].total, tenantTables.length,
+      'The fresh install must create the complete tenant-owned table set.');
+    console.log('Verified empty fresh install creates tenant schema without a placeholder school.');
+
+    // Reset only this guarded disposable CI database, then exercise the
+    // existing legacy-data backfill scenario independently.
+    await client.query('drop schema public cascade');
+    await client.query('create schema public');
+    await client.query('grant all on schema public to public');
+    await client.query(schema);
+    console.log('Recreated baseline schema for legacy backfill validation.');
+
     // Populate a representative single-school legacy installation before the
     // tenant foundation runs. These fixed IDs let the test prove that backfill
     // preserves existing identity and academic records.
