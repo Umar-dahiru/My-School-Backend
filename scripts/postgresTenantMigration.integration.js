@@ -537,7 +537,11 @@ async function main() {
       await client.query(
         `insert into ai_feature_settings
            (school_id, enabled, policy_version, opted_in_by, opted_in_at, updated_by)
-         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)`,
+         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)
+         on conflict (school_id) do update
+           set enabled = true, policy_version = excluded.policy_version,
+               opted_in_by = excluded.opted_in_by, opted_in_at = excluded.opted_in_at,
+               updated_by = excluded.updated_by, updated_at = now()`,
         [schoolAId, schoolUserId],
       );
 
