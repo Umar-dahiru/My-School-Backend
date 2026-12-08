@@ -75,7 +75,6 @@ begin
       ('announcement_deliveries', 'announcement_id', 'announcements', 'id', 'CASCADE'),
       ('announcement_attachments', 'announcement_id', 'announcements', 'id', 'CASCADE'),
       ('announcement_sms', 'announcement_id', 'announcements', 'id', 'CASCADE'),
-      ('announcement_audio', 'announcement_id', 'announcements', 'id', 'CASCADE'),
 
       ('attendance', 'student_id', 'students', 'id', 'CASCADE'),
       ('attendance', 'class_id', 'classes', 'id', 'CASCADE'),
