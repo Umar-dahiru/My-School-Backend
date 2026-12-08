@@ -134,14 +134,17 @@ async function main() {
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
 
+    // Seed one row per tenant as the privileged migration-test owner, then
+    // prove a restricted school-A session cannot read school B's row.
+    await client.query(
+      "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term'), ($2, '2026/2027', 'First Term')",
+      [schoolAId, schoolBId],
+    );
+
     await client.query('begin');
     try {
       await client.query('set local role nextech_tenant_probe');
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
-      await client.query(
-        "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term')",
-        [schoolAId],
-      );
       const visible = await client.query('select school_id from school_feature_orders');
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
 
