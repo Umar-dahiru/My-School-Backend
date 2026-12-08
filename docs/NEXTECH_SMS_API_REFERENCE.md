@@ -74,6 +74,9 @@ School login request fields: `schoolCode`, `email`, `password`. Platform login u
 | PATCH | `/api/teachers/:id/status` | Change teacher membership status |
 | POST | `/api/teachers/:id/reset-password` | Currently returns a conflict; school admins cannot reset a global password |
 | DELETE | `/api/teachers/:id` | Remove teacher from this school only |
+
+ 
+**Teacher password handling:** For a newly created global teacher identity, production requests must include an explicit password of at least 8 characters. The shared `DEFAULT_TEACHER_PASSWORD` fallback is development-only. Adding an existing global user to another school does not change that user's global password.
 | GET | `/api/admins/` | List school administrators |
 | POST | `/api/admins/` | Add school administrator |
 | PATCH | `/api/admins/:id/status` | Change school-admin membership status |
