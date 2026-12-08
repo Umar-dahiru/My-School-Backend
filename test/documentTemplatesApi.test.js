@@ -266,3 +266,39 @@ test('image components are rejected until tenant-scoped asset storage is availab
   assert.equal(response.status, 400);
   assert.equal(api.state.template, null);
 });
+
+
+test('school admin can preview a tenant-owned draft with representative sample data', async (t) => {
+  const state = createState();
+  const api = await startApi(state);
+  t.after(() => api.close());
+
+  await api.request('/api/document-templates', {
+    name: 'Primary Report Card', documentType: 'report_card', definition: definition(),
+  });
+  const preview = await api.request(
+    `/api/document-templates/${TEMPLATE_ID}/versions/${VERSION_ONE_ID}/preview`,
+    {}
+  );
+
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.sample, true);
+  assert.equal(preview.body.status, 'draft');
+  assert.match(preview.body.html, /Nextech Demonstration School/);
+  assert.match(preview.body.html, /Amina Yusuf/);
+  const lookup = state.statements.find((item) =>
+    item.statement.startsWith('select definition, status from document_template_versions')
+  );
+  assert.deepEqual(lookup.params, [SCHOOL_ID, TEMPLATE_ID, VERSION_ONE_ID]);
+});
+
+test('sample preview returns not found for a template version outside the current school', async (t) => {
+  const api = await startApi(createState());
+  t.after(() => api.close());
+
+  const response = await api.request(
+    `/api/document-templates/${TEMPLATE_ID}/versions/${VERSION_ONE_ID}/preview`,
+    {}
+  );
+  assert.equal(response.status, 404);
+});
