@@ -123,12 +123,6 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const { password, ...profile } = req.body;
   const teacher = teacherSchema.parse(profile);
-  const plainPassword = resolveInitialTeacherPassword(password, {
-    isProduction: config.isProduction,
-    developmentDefault: config.defaultTeacherPassword,
-  });
-  const passwordHash = await bcrypt.hash(plainPassword, 10);
-
   const saved = await transaction(async (client) => {
     let user = (await client.query(
       `select id, name, email, phone, status
@@ -144,6 +138,11 @@ router.post('/', async (req, res) => {
     }
 
     if (!user) {
+      const plainPassword = resolveInitialTeacherPassword(password, {
+        isProduction: config.isProduction,
+        developmentDefault: config.defaultTeacherPassword,
+      });
+      const passwordHash = await bcrypt.hash(plainPassword, 10);
       user = (await client.query(
         `insert into users (role, name, email, password_hash, phone, status)
          values ('teacher', $1, $2, $3, $4, 'active')
