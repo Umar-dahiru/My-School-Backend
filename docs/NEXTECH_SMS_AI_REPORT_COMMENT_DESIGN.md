@@ -1,6 +1,6 @@
 # Nextech SMS — AI Report Card Comment Generator Design
 
-**Status:** Target AI-assisted workflow; not yet implemented as a complete feature.
+**Status:** AI provider foundation implemented on the `testing` branch; report-comment API, persistence, school opt-in controls, and frontend workflow remain outstanding.
 
 ## 1. Purpose
 
@@ -94,3 +94,49 @@ These are proposed endpoints, not current API routes.
 - Discarded and unapproved drafts remain excluded from report output.
 - Sensitive fields not included in the allowed context are never sent to the provider.
 - Provider outage does not block manual report comments.
+
+
+## 10. Approved free AI provider strategy — 8 December 2026
+
+### Provider and cost boundary
+
+- Gemini is the only initial hosted AI provider.
+- The backend pins requests to `gemini-3.8-flash`, currently listed by Google's Gemini Developer API pricing page as available on the Free tier.
+- The application must not select paid-only models, switch to a paid tier, or silently fall back to another provider/model.
+- When the free quota is exhausted, return a controlled unavailable/quota response and preserve the manual teacher-comment workflow.
+- Do not enable paid billing on the Google AI project used for this integration. Free-tier availability and quotas are controlled by Google and may change; verify the official pricing/rate-limit page before changing the pinned model.
+- API key is a server-side secret (`GEMINI_API_KEY`) and must never be sent to the browser, committed to Git, or included in logs.
+
+Official references:
+- Gemini API pricing: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini API key setup: https://ai.google.dev/gemini-api/docs/api-key
+
+### Free-tier privacy restriction
+
+Google's published Free-tier terms state that submitted content may be used to improve Google products. Therefore, the free tier must not receive identifiable or confidential student records. Before enabling the feature for a school:
+- Obtain explicit school opt-in and complete the applicable privacy/consent review.
+- Send only a minimized, de-identified academic summary needed for the requested comment.
+- Never send student names, admission numbers, dates of birth, guardian details, addresses, phone numbers, credentials, health information, or the complete student record.
+- Do not send raw report cards, database rows, uploaded files, or attachments.
+- If a safe de-identified context cannot be assembled, do not call the provider; use manual comment entry.
+
+### Current backend foundation
+
+Implemented on the `testing` branch:
+- A Gemini provider adapter using the server-side API key header.
+- A strict model allowlist for `gemini-3.8-flash`.
+- AI disabled by default; explicit `AI_ENABLED=true` and a server-side key are required.
+- Bounded output tokens and request timeout.
+- Controlled quota/provider errors; no paid or alternate-provider fallback.
+- A strict report-comment context schema that rejects unexpected fields, including student identity fields.
+- A versioned prompt that instructs the model to produce a draft only, grounded in supplied academic facts.
+
+Not yet implemented:
+- School-level AI opt-in and feature entitlement enforcement.
+- Tenant-scoped academic context assembly and access checks.
+- Draft persistence, revision history, teacher edit/discard/approval APIs, and audit records.
+- Shared quota accounting/rate limiting across application instances.
+- Frontend teacher workflow and official-report integration.
+- Live provider smoke test after the owner supplies a secret key and explicitly enables the service.
+
+No API key was added, no live Gemini request was made, and no database schema, migration, seed, existing school database, or deployment was changed.
