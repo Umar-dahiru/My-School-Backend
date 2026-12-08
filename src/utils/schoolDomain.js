@@ -8,7 +8,8 @@ export function hostnameFromOrigin(origin) {
   if (typeof origin !== 'string' || !origin.trim() || origin === 'null') return '';
   try {
     const parsed = new URL(origin);
-    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return '';
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password ||
+        parsed.pathname !== '/' || parsed.search || parsed.hash) return '';
     return parsed.hostname.toLowerCase().replace(/\.$/, '');
   } catch {
     return '';
