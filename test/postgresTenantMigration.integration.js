@@ -34,8 +34,8 @@ function requireDisposableLocalDatabase(value) {
 
 const migrationPaths = [
   '20261207_nextech_multitenant_foundation.sql',
-  '20261207_nextech_document_templates.sql',
   '20261208_nextech_feature_billing.sql',
+  '20261207_nextech_document_templates.sql',
   '20261209_nextech_tenant_unique_constraints.sql',
   '20261210_nextech_core_tenant_foreign_keys.sql',
   '20261211_nextech_operational_tenant_foreign_keys.sql',
@@ -43,7 +43,7 @@ const migrationPaths = [
 ];
 
 const tenantTables = [
-  'classes', 'subjects', 'class_subjects', 'students', 'teacher_assignments',
+  'classes', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
   'assessments', 'activity_logs', 'settings', 'student_class_history',
   'announcements', 'announcement_reads', 'announcement_deliveries',
   'attendance', 'exam_papers', 'exam_questions', 'announcement_attachments',
@@ -55,7 +55,7 @@ const tenantTables = [
   'report_head_teacher_comments', 'report_head_teacher_signatures',
   'report_head_teacher_class_comments', 'grading_level_settings',
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
-  'document_templates', 'document_template_versions', 'school_feature_catalog',
+  'document_templates', 'document_template_versions',
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
   'school_feature_order_events',
 ];
