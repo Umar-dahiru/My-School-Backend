@@ -408,3 +408,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Updated all runtime upsert conflict targets affected by the tenant business-key migration: assessments, assessment sheets, attendance, announcement deliveries, and term attendance.
 - Added static tests that verify the seven conflict targets include school_id.
 - No SQL or database operation was performed. Continue the static migration-to-query compatibility audit before any PostgreSQL validation.
+
+
+## CI verification — tenant-aware upsert targets — 8 December 2026
+
+- GitHub Actions run 463 passed JavaScript syntax validation and the full test suite: 89 passed, 0 failed.
+- Static tests verify the seven runtime ON CONFLICT targets now include school_id and align with the staged tenant-scoped business-key constraints.
+- These tests do not run the migrations or prove PostgreSQL conflict inference. No database, migration, seed, or deployment operation was performed.
