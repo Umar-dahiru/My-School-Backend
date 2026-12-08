@@ -145,8 +145,6 @@ async function main() {
       announcement: legacyAnnouncementId,
       delivery: legacyDeliveryId,
     };
-    console.log('Legacy baseline schema applied to disposable PostgreSQL.');
-
     for (const migration of migrationPaths) {
       const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
       await client.query(sql);
@@ -189,6 +187,23 @@ async function main() {
       assert.equal(result.rows.length, 1, 'Legacy record ID must remain present: ' + table);
       assert.equal(result.rows[0].school_id, legacySchoolId, 'Legacy record must be backfilled: ' + table);
     }
+
+    for (const [table, where, params] of [
+      ['class_subjects', 'class_id = $1 and subject_id = $2', [legacyIds.class, legacyIds.subject]],
+      ['teacher_assignments', 'teacher_id = $1 and class_id = $2 and subject_id = $3', [legacyIds.teacher, legacyIds.class, legacyIds.subject]],
+    ]) {
+      const association = await client.query(
+        'select school_id from ' + table + ' where ' + where,
+        params,
+      );
+      assert.equal(association.rows.length, 1, 'Legacy association must remain present: ' + table);
+      assert.equal(association.rows[0].school_id, legacySchoolId, 'Legacy association must be backfilled: ' + table);
+    }
+
+    const globalIdentity = await client.query(
+      "select count(*)::int as total from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'school_id'",
+    );
+    assert.equal(globalIdentity.rows[0].total, 0, 'Global users must remain unscoped identity records.');
 
     const setting = await client.query(
       'select school_id, school_name, academic_year from settings where school_id = $1',
