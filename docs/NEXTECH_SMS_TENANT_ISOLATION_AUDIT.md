@@ -342,3 +342,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - PostgreSQL catalog assertions verified forced RLS and tenant policies on 43 tenant tables, at least 44 composite tenant foreign keys, and four tenant-scoped association primary keys.
 - A non-owner, non-BYPASSRLS role proved School A could read only its own billing row and could not insert a School B row. The real src/db.js query helper then proved School A and School B receive separate results and that SET LOCAL app.tenant_id does not leak after a pooled transaction commits.
 - This is a successful migration/RLS integration fixture, not a complete tenant-isolation certification. It does not exercise every API route, every write/delete relationship, uploads/exports, production DB roles, provider callbacks, or all possible legacy datasets. No existing Neon database was accessed and no production migration was run.
+
+
+## Global identity and membership RLS validation — 8 December 2026
+
+- Migration 20261213_nextech_identity_rls.sql forces RLS on global users and school_memberships. Users can be read through a current-school membership, a tightly scoped identity-lookup context, or explicit platform context; membership rows are limited to the current school or explicit platform context.
+- The database helper sets app.tenant_id, app.identity_lookup, and app.platform_auth only as transaction-local settings. School identity lookup is used only by school administrator/teacher membership creation; platform context is applied to platform authentication and platform API requests.
+- No BYPASSRLS role grant was added. The integration app role remains non-owner and NOBYPASSRLS.
+- GitHub Actions run 665 passed all 139 tests and the disposable PostgreSQL integration suite. Actual Express HTTP checks proved two-school login separation, distinct membership claims, platform/school role separation, school-route denial for platform tokens, and immediate token invalidation after membership disablement.
+- This test is representative, not exhaustive: it does not yet cover every school user-creation route, every platform provisioning workflow, every data mutation/delete, or production database role configuration.
