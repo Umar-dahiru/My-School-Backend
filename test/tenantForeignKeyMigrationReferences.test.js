@@ -102,7 +102,7 @@ test('composite foreign keys preserve the legacy delete action for existing rela
     for (const relation of relationships(migration)) {
       const legacyAction = original.get(relation.child + '.' + relation.childColumn);
       if (!legacyAction) continue;
-      const migratedAction = relation.action.replace(/\\s+\\([a-z_]+\\)/, '');
+      const migratedAction = relation.action.replace(/\s+\([a-z_]+\)/, '');
       assert.equal(
         migratedAction,
         legacyAction,
