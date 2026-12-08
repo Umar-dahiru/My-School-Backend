@@ -174,3 +174,12 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - The endpoint renders representative sample values only and labels the response as sample data; it does not query or expose real student records.
 - Tenant-scoped lookup, draft preview, and not-found behaviour have HTTP-level tests. The route returns HTML inside JSON for a future editor iframe; the frontend preview UI is not yet integrated.
 - This is a layout preview, not an official report output. Real document generation still requires tenant-authorized data assembly, asset storage, and PDF/history workflows.
+
+
+## Tenant-authorized report-card data assembly — 8 December 2026
+
+- Added a report-card document data adapter that reuses the existing report calculation, approval requirement, class roster, attendance, and report extras logic. The adapter maps the selected student's official report into the schema's approved binding structure.
+- Added a school-admin-only report-card preview endpoint. It requires class, student, academic year, and term; checks that the template is a report-card template; and loads the template version with current-school predicates before rendering.
+- The route uses the existing report builder, which scopes class/student/report records to the active school. It does not accept arbitrary caller-supplied student data.
+- Added unit tests for the report-to-binding mapper and HTTP tests for tenant-scoped template lookup, official data assembly delegation, and rejection of other document types. These tests use an injected report-data builder; they do not validate live PostgreSQL queries or cross-school RLS.
+- The development.behaviour binding remains blank because the existing report model does not define a single canonical behaviour aggregate. Punctuality uses the saved affective rating when present. This mapping must not invent or reinterpret school assessment traits.
