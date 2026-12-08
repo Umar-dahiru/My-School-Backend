@@ -296,3 +296,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Existing delivery stores and recipient queries were reviewed: they require a tenant context and include explicit `school_id` predicates on queue reads, status updates, quota counts, and recipient resolution.
 - GitHub Actions run 546 passed syntax validation and all 103 automated tests (103 passed, 0 failed).
 - These tests use in-process tenant context and mocked/no database access. Real PostgreSQL RLS and two-school provider delivery tests remain outstanding.
+
+
+## Empty-tenant report settings defaults — 8 December 2026
+
+- Fixed the report-settings read endpoint for a newly provisioned or admin-only tenant that has no saved `settings` or `report_header` row. It now returns a calculated academic-year/First-Term default and a safe report-header default without inserting or mutating records.
+- Existing school-specific saved settings and report headers remain authoritative.
+- Added tests for missing rows, September academic-year rollover, and preservation of saved values.
+- GitHub Actions run 567 passed syntax validation and all 113 automated tests (113 passed, 0 failed).
+- No database writes, migrations, or deployment were performed.
