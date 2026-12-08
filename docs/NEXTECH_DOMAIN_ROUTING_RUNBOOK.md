@@ -86,3 +86,7 @@ The frontend API URL must point to the deployed Nextech Cloudflare Worker API. T
 - Register and externally verify that school's frontend hostname.
 - Configure the hostname in Vercel (or the selected frontend host) and DNS.
 - Update the frontend API URL to the verified Cloudflare Worker endpoint only after domain routing is ready.
+
+## Deployment smoke test
+
+The Cloudflare deployment workflow performs a post-deploy request to `/api/health/db`. It requires the application database connection, core school schema, verified-domain table, and report-card fee table to be available before the deployment job is considered successful.
