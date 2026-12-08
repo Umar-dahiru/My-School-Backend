@@ -2,14 +2,15 @@ import bcrypt from 'bcryptjs';
 import { pool, transaction } from '../db.js';
 import { assertNoSchoolMembership } from '../utils/membership.js';
 
-const [rawEmail, rawName, rawPassword] = process.argv.slice(2);
+const [rawEmail, rawName] = process.argv.slice(2);
 const email = String(rawEmail || '').trim().toLowerCase();
 const name = String(rawName || '').trim();
-const password = String(rawPassword || '');
+// Use an environment variable rather than a CLI argument so the password is not written to shell history.
+const password = String(process.env.PLATFORM_ADMIN_BOOTSTRAP_PASSWORD || '');
 const createGlobalAccount = Boolean(name || password);
 if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (createGlobalAccount && (!name || password.length < 12))) {
   console.error('Usage: npm run platform:grant-admin -- existing-user@example.com');
-  console.error('   or: npm run platform:grant-admin -- new-admin@example.com "Full Name" "PasswordAtLeast12Chars"');
+  console.error('   or: PLATFORM_ADMIN_BOOTSTRAP_PASSWORD="..." npm run platform:grant-admin -- new-admin@example.com "Full Name"');
   process.exitCode = 1;
 } else {
   try {
