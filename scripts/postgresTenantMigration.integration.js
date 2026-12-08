@@ -400,6 +400,21 @@ async function main() {
         [schoolAId, schoolBId, schoolUserId],
       );
       const membershipAId = schoolMemberships.rows.find((row) => row.school_id === schoolAId).id;
+      const schoolAuthFixture = await client.query(
+        `select u.status as user_status, sm.status as membership_status,
+                s.status as school_status, s.school_code
+           from users u
+           join school_memberships sm on sm.user_id = u.id
+           join schools s on s.id = sm.school_id
+          where u.id = $1 and sm.school_id = $2`,
+        [schoolUserId, schoolAId],
+      );
+      assert.equal(schoolAuthFixture.rows.length, 1);
+      assert.equal(schoolAuthFixture.rows[0].user_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].membership_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].school_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].school_code, 'NXT-AAAAAA');
+      assert.equal(await bcrypt.compare(password, passwordHash), true);
 
       const platformUser = await client.query(
         "insert into users (role, name, email, password_hash, status) values ('admin', 'Nextech Platform Admin', 'platform-login@nextech.test', $1, 'active') returning id",
