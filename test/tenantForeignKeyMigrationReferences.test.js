@@ -42,7 +42,7 @@ for (const match of tenantBlock.matchAll(/'([a-z_]+)'/g)) {
 
 function relationships(migration) {
   return [...migration.matchAll(
-    /\('([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'(?:CASCADE|NO ACTION|SET NULL|RESTRICT)'\)/g
+    /\('([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'(?:CASCADE|NO ACTION|SET NULL(?: \([a-z_]+\))?|RESTRICT)'\)/g
   )].map((match) => ({
     child: match[1],
     childColumn: match[2],
