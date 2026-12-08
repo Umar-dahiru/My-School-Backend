@@ -20,6 +20,7 @@
     "NODE_ENV": "production",
     "EMAIL_PROVIDER": "brevo",
     "AI_ENABLED": "false",
-    "ALLOW_DEMO_RESET": "false"
+    "ALLOW_DEMO_RESET": "false",
+    "CORS_ORIGIN": "https://nextechsms.vercel.app"
   }
 }
