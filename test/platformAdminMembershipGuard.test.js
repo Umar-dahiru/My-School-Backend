@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assertNotActivePlatformAdmin } from '../src/utils/membership.js';
+import { assertNotActivePlatformAdmin, assertNoSchoolMembership } from '../src/utils/membership.js';
 
 test('school membership guard permits a regular global identity', async () => {
   let received;
@@ -29,4 +29,26 @@ test('school administrator and teacher creation both apply the global-role guard
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /assertNotActivePlatformAdmin/);
   }
+});
+
+test('platform administrator bootstrap rejects users who still have school memberships', async () => {
+  await assert.rejects(
+    () => assertNoSchoolMembership({
+      async query(sql, params) {
+        assert.match(sql, /from school_memberships/);
+        assert.deepEqual(params, ['school-user']);
+        return { rowCount: 1, rows: [{ id: 'membership-id' }] };
+      },
+    }, 'school-user'),
+    /Remove all school memberships/
+  );
+});
+
+test('platform administrator bootstrap requires explicit opt-in and tenant schema checks', () => {
+  const source = readFileSync(new URL('../src/scripts/grantPlatformAdmin.js', import.meta.url), 'utf8');
+  const env = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+  assert.match(source, /ALLOW_PLATFORM_ADMIN_BOOTSTRAP !== 'true'/);
+  assert.match(source, /to_regclass\('public\.schools'\)/);
+  assert.match(source, /assertNoSchoolMembership\(client, existing\.id\)/);
+  assert.match(env, /ALLOW_PLATFORM_ADMIN_BOOTSTRAP=false/);
 });
