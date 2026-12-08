@@ -118,8 +118,51 @@ async function main() {
       assert.match(row.definition, /school_id/i, `${row.relname} primary key must include school_id`);
     }
 
+    // Exercise PostgreSQL RLS with a non-owner, non-BYPASSRLS role against
+    // an actual school-owned billing table. The service account is privileged,
+    // so all tenant assertions deliberately run after SET LOCAL ROLE.
+    await client.query('create role nextech_tenant_probe nologin nosuperuser nobypassrls');
+    await client.query('grant usage on schema public to nextech_tenant_probe');
+    await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
+
+    const schoolA = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
+    );
+    const schoolB = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe B', 'NXT-BBBBBB') returning id",
+    );
+    const schoolAId = schoolA.rows[0].id;
+    const schoolBId = schoolB.rows[0].id;
+
+    await client.query('begin');
+    try {
+      await client.query('set local role nextech_tenant_probe');
+      await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
+      await client.query(
+        "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term')",
+        [schoolAId],
+      );
+      const visible = await client.query('select school_id from school_feature_orders');
+      assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+
+      await client.query('savepoint cross_tenant_insert');
+      await assert.rejects(
+        client.query(
+          "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term')",
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_insert');
+    } finally {
+      await client.query('rollback');
+    }
+
+    await client.query('drop role nextech_tenant_probe');
+    assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
+
     console.log(
-      `Verified forced RLS on ${tenantTables.length} tenant tables, ${foreignKeys.rows[0].total} composite tenant FKs, and four tenant-scoped association primary keys.`,
+      `Verified forced RLS on ${tenantTables.length} tenant tables, ${foreignKeys.rows[0].total} composite tenant FKs, four tenant-scoped association primary keys, and real two-school RLS read/insert isolation.`,
     );
   } finally {
     await client.end();
