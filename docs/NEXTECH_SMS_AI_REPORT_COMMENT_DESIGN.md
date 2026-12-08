@@ -19,7 +19,7 @@ AI output is a draft only. It must never:
 ## 3. Input context
 
 Only send the minimum information needed to draft the comment:
-- Student's approved display name or pseudonymous reference where possible.
+- A de-identified internal reference for draft linkage only; never send a student name, admission number, or other direct identifier to the free-tier provider.
 - Education level/class and term.
 - Approved subject performance summaries or development ratings.
 - Teacher-selected strengths and areas for improvement.
