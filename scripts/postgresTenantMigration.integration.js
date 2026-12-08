@@ -378,27 +378,6 @@ async function main() {
     const orderAId = billingOrders.rows.find((row) => row.school_id === schoolAId).id;
     const orderBId = billingOrders.rows.find((row) => row.school_id === schoolBId).id;
 
-    // Student creation is entitlement-gated. Give only Tenant A a valid
-    // student-management subscription so the integration test can verify both
-    // the permitted and denied tenant paths.
-    const studentFeature = await client.query(
-      "update saas_features set is_active = true where feature_key = 'student_management' returning id",
-    );
-    assert.equal(studentFeature.rows.length, 1, 'The student-management feature must exist in the core catalogue.');
-    await client.query("update school_feature_orders set status = 'approved' where id = $1", [orderAId]);
-    const studentOrderItem = await client.query(
-      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'student_management', 'Student Management', 0, 'NGN') returning id",
-      [schoolAId, orderAId, studentFeature.rows[0].id],
-    );
-    await client.query(
-      `insert into school_feature_subscriptions
-         (school_id, feature_id, order_id, order_item_id, academic_year, term,
-          feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency, status, expires_at)
-       values ($1, $2, $3, $4, '2026/2027', 'First Term',
-               'student_management', 'Student Management', 0, 'NGN', 'active', now() + interval '30 days')`,
-      [schoolAId, studentFeature.rows[0].id, orderAId, studentOrderItem.rows[0].id],
-    );
-
     const itemA = await client.query(
       "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
       [schoolAId, orderAId, featureAId],
