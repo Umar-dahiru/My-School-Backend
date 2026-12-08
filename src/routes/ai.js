@@ -204,7 +204,8 @@ export function createAiRouter(dependencies = {}) {
         `select count(*)::int as count
            from ai_usage_events
           where school_id = $1
-            and created_at >= date_trunc('month', now())`,
+            and created_at >= date_trunc('month', now())
+            and error_code <> 'GLOBAL_RATE_LIMIT'`,
         [id]
       )).rows[0]?.count || 0;
       const monthlyLimit = Math.max(1, Number(aiConfig?.monthlyLimit) || 50);
@@ -215,8 +216,55 @@ export function createAiRouter(dependencies = {}) {
            values ($1, $2, 'quota_exceeded', 'SCHOOL_MONTHLY_LIMIT')`,
           [id, userId]
         );
-        return { limited: true };
+        return { limited: true, reason: 'SCHOOL_MONTHLY_LIMIT' };
       }
+
+      // This transaction-local flag grants access only to the global quota
+      // table. Other school tables continue to require app.tenant_id.
+      await client.query("select set_config('app.ai_quota_context', 'true', true)");
+      await client.query(
+        "delete from ai_platform_quota_buckets where bucket_start < now() - interval '2 days'"
+      );
+
+      await client.query('savepoint ai_global_quota_reservation');
+      const provider = 'gemini';
+      const model = 'gemini-3.8-flash';
+      const minuteLimit = Math.max(1, Number(aiConfig?.globalRequestsPerMinute) || 10);
+      const dayLimit = Math.max(1, Number(aiConfig?.globalRequestsPerDay) || 100);
+      const minuteReservation = await client.query(
+        `insert into ai_platform_quota_buckets
+           (provider, model, bucket_type, bucket_start, request_count)
+         values ($1, $2, 'minute', date_trunc('minute', now()), 1)
+         on conflict (provider, model, bucket_type, bucket_start) do update
+           set request_count = ai_platform_quota_buckets.request_count + 1,
+               updated_at = now()
+         where ai_platform_quota_buckets.request_count < $3
+         returning request_count`,
+        [provider, model, minuteLimit]
+      );
+      const dayReservation = minuteReservation.rows.length ? await client.query(
+        `insert into ai_platform_quota_buckets
+           (provider, model, bucket_type, bucket_start, request_count)
+         values ($1, $2, 'day', date_trunc('day', now()), 1)
+         on conflict (provider, model, bucket_type, bucket_start) do update
+           set request_count = ai_platform_quota_buckets.request_count + 1,
+               updated_at = now()
+         where ai_platform_quota_buckets.request_count < $3
+         returning request_count`,
+        [provider, model, dayLimit]
+      ) : { rows: [] };
+
+      if (!minuteReservation.rows.length || !dayReservation.rows.length) {
+        await client.query('rollback to savepoint ai_global_quota_reservation');
+        await client.query(
+          `insert into ai_usage_events
+             (school_id, user_id, request_status, error_code)
+           values ($1, $2, 'quota_exceeded', 'GLOBAL_RATE_LIMIT')`,
+          [id, userId]
+        );
+        return { limited: true, reason: 'GLOBAL_RATE_LIMIT' };
+      }
+      await client.query('release savepoint ai_global_quota_reservation');
 
       const reservation = (await client.query(
         `insert into ai_usage_events
@@ -256,6 +304,9 @@ export function createAiRouter(dependencies = {}) {
     const fingerprint = createHash('sha256').update(JSON.stringify(context)).digest('hex');
     const reservation = await reserveUsage(id, user.id);
     if (reservation.limited) {
+      if (reservation.reason === 'GLOBAL_RATE_LIMIT') {
+        throw httpError(429, 'Nextech has reached its shared Gemini Free-tier request limit. Please try again later; manual comments remain available.');
+      }
       throw httpError(429, 'Your school has reached its monthly AI draft allowance. Manual comments remain available.');
     }
 
