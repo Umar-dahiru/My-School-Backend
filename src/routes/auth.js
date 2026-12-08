@@ -57,6 +57,10 @@ router.post('/login', loginLimiter, async (req, res) => {
        join school_memberships sm on sm.school_id = s.id
        join users u on u.id = sm.user_id
       where upper(s.school_code) = $1 and lower(u.email) = $2
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
       limit 1`,
     [schoolCode, email]
   );
