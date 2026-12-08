@@ -486,3 +486,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Existing delivery stores and recipient queries were reviewed: they require a tenant context and include explicit `school_id` predicates on queue reads, status updates, quota counts, and recipient resolution.
 - GitHub Actions run 546 passed syntax validation and all 103 automated tests (103 passed, 0 failed).
 - These tests use in-process tenant context and mocked/no database access. Real PostgreSQL RLS and two-school provider delivery tests remain outstanding.
+
+
+## Document Designer PDFKit preview milestone — 8 December 2026
+
+- Added a safe PDFKit fallback for validated one-column schema-v1 templates using text, tables, dividers, and spacers.
+- Added a tenant-scoped report-card PDF preview endpoint that uses the official report data assembler and returns an in-memory PDF with `Cache-Control: no-store`. It does not create generated-document history.
+- Images and multi-column layouts fail closed; tenant asset storage, full Chromium rendering, and persisted generated-document history remain unfinished.
+- GitHub Actions run 560 passed 110 tests, 0 failed. No database or deployment operation was performed.
