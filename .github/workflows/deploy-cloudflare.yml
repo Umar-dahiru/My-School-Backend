@@ -86,3 +86,22 @@ jobs:
           if [ -n "$GEMINI_API_KEY" ]; then
             printf '%s' "$GEMINI_API_KEY" | npx wrangler@4 secret put GEMINI_API_KEY --name nextech-sms-api
           fi
+
+      - name: Smoke test deployed database readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-all-errors \
+            https://nextech-sms-api.umardahiru749.workers.dev/api/health/db)"
+          printf '%s' "$response" | node --input-type=module -e '
+            let raw = "";
+            for await (const chunk of process.stdin) raw += chunk;
+            const health = JSON.parse(raw);
+            const required = ["ok", "databaseConnected", "schoolSchemaReady", "domainRoutingReady", "reportCardFeesReady", "domainTableAccessible"];
+            const missing = required.filter((key) => health[key] !== true);
+            if (missing.length) {
+              console.error("Nextech database readiness failed:", missing.join(", "));
+              process.exit(1);
+            }
+            console.log("Nextech API and database schema readiness verified.");
+          '
