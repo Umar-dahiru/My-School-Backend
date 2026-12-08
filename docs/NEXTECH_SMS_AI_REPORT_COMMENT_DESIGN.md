@@ -1,6 +1,6 @@
 # Nextech SMS — AI Report Card Comment Generator Design
 
-**Status:** AI provider foundation implemented on the `testing` branch; report-comment API, persistence, school opt-in controls, and frontend workflow remain outstanding.
+**Status:** Gemini provider foundation, staged tenant schema, and authenticated AI report-comment draft/approval APIs are implemented on the `testing` branch. Official report-card write-through and frontend workflow remain outstanding.
 
 ## 1. Purpose
 
