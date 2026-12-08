@@ -9,8 +9,8 @@ const core = read('../sql/migrations/20261210_nextech_core_tenant_foreign_keys.s
 const operational = read('../sql/migrations/20261211_nextech_operational_tenant_foreign_keys.sql');
 
 const schemaTables = new Set([
-  ...[...schema.matchAll(/create table if not exists\s+([a-z_]+)/gi)].map((match) => match[1]),
-  ...[...foundation.matchAll(/create table if not exists\s+([a-z_]+)/gi)].map((match) => match[1]),
+  ...[...schema.matchAll(/create table(?: if not exists)?\s+([a-z_]+)/gi)].map((match) => match[1]),
+  ...[...foundation.matchAll(/create table(?: if not exists)?\s+([a-z_]+)/gi)].map((match) => match[1]),
 ]);
 
 function relationships(migration) {
