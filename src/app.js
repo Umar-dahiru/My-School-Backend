@@ -35,7 +35,7 @@ import overviewRoutes from './routes/overview.js';
 import platformRoutes from './routes/platform.js';
 import schoolFeatureRoutes from './routes/schoolFeatures.js';
 import documentTemplateRoutes from './routes/documentTemplates.js';
-import aiRoutes from './routes/ai.js';
+import { createAiRouter } from './routes/ai.js';
 
 
 const app = express();
@@ -99,7 +99,7 @@ app.use('/api/results', resultsRoutes);
 app.use('/api/overview', overviewRoutes);
 app.use('/api/school-features', schoolFeatureRoutes);
 app.use('/api/document-templates', documentTemplateRoutes);
-app.use('/api/ai', aiRoutes);
+app.use('/api/ai', createAiRouter({ aiConfig: config.ai }));
 
 
 // ---------- Errors ----------
