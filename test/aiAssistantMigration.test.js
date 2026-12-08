@@ -14,16 +14,16 @@ test('AI assistant migration creates school opt-in, drafts, approvals, and usage
     'ai_comment_approvals',
     'ai_usage_events',
   ]) {
-    assert.match(migration, new RegExp(`create table if not exists ${table}`, 'i'));
-    assert.match(migration, new RegExp(`alter table ${table} enable row level security`, 'i'));
-    assert.match(migration, new RegExp(`alter table ${table} force row level security`, 'i'));
+    assert.match(migration, new RegExp(\`create table if not exists \${table}\`, 'i'));
+    assert.match(migration, new RegExp(\`alter table \${table} enable row level security\`, 'i'));
+    assert.match(migration, new RegExp(\`alter table \${table} force row level security\`, 'i'));
   }
 });
 
 test('AI drafts enforce same-school student/class references and approval ownership', () => {
-  assert.match(migration, /foreign key \\(school_id, student_id\\)\\s+references students\\(school_id, id\\)/i);
-  assert.match(migration, /foreign key \\(school_id, class_id\\)\\s+references classes\\(school_id, id\\)/i);
-  assert.match(migration, /foreign key \\(school_id, draft_id\\)\\s+references ai_comment_drafts\\(school_id, id\\)/i);
+  assert.match(migration, /foreign key \(school_id, student_id\)\s+references students\(school_id, id\)/i);
+  assert.match(migration, /foreign key \(school_id, class_id\)\s+references classes\(school_id, id\)/i);
+  assert.match(migration, /foreign key \(school_id, draft_id\)\s+references ai_comment_drafts\(school_id, id\)/i);
 });
 
 test('AI storage pins the approved free provider/model and stores no raw prompt or API key', () => {
