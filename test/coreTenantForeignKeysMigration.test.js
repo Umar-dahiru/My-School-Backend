@@ -29,7 +29,7 @@ test('core tenant foreign-key migration covers same-school academic relationship
     "('assessments', 'student_id', 'students', 'id', 'CASCADE')",
     "('assessments', 'class_id', 'classes', 'id', 'NO ACTION')",
     "('assessments', 'subject_id', 'subjects', 'id', 'NO ACTION')",
-    "('assessments', 'teacher_id', 'school_memberships', 'user_id', 'NO ACTION')",
+    "('school_teacher_profiles', 'user_id', 'school_memberships', 'user_id', 'CASCADE')",
   ];
 
   for (const relation of relations) assert.ok(migration.includes(relation), `Missing tenant relationship: ${relation}`);
