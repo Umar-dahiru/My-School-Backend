@@ -18,3 +18,15 @@ export function assertLegacySingleSchoolInitAllowed({
     throw new Error('Legacy initialization is disabled. Set ALLOW_LEGACY_SINGLE_SCHOOL_INIT=true only for an empty legacy single-school database.');
   }
 }
+
+export function assertLegacySchemaSetupAllowed({
+  tenantSchemaPresent = false,
+  allowLegacySchemaSetup = false,
+} = {}) {
+  if (tenantSchemaPresent) {
+    throw new Error('The legacy single-school schema setup cannot run on a multi-tenant database. Use reviewed incremental tenant migrations instead.');
+  }
+  if (!allowLegacySchemaSetup) {
+    throw new Error('Legacy schema setup is disabled. Set ALLOW_LEGACY_SINGLE_SCHOOL_MIGRATE=true only for an empty legacy single-school database.');
+  }
+}
