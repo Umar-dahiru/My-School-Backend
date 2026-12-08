@@ -2,9 +2,14 @@ import bcrypt from 'bcryptjs';
 import { pool, transaction } from '../db.js';
 import { assertNoSchoolMembership } from '../utils/membership.js';
 
-const email = String(process.argv[2] || '').trim().toLowerCase();
-if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+const [rawEmail, rawName, rawPassword] = process.argv.slice(2);
+const email = String(rawEmail || '').trim().toLowerCase();
+const name = String(rawName || '').trim();
+const password = String(rawPassword || '');
+const createGlobalAccount = Boolean(name || password);
+if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (createGlobalAccount && (!name || password.length < 12))) {
   console.error('Usage: npm run platform:grant-admin -- existing-user@example.com');
+  console.error('   or: npm run platform:grant-admin -- new-admin@example.com "Full Name" "PasswordAtLeast12Chars"');
   process.exitCode = 1;
 } else {
   try {
