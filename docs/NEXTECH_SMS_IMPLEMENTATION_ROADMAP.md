@@ -316,3 +316,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Platform-admin bootstrap now commits identity lookup, privilege grant, and audit record atomically.
 - Added unit tests for safety guards. No DB operations or script execution were performed.
 - Next: audit transaction callback query usage and background-job tenant context; then continue route-by-route tenant relationship and SQL parameter review.
+
+
+## CI verification — direct pool and destructive script safeguards — 8 December 2026
+
+- GitHub Actions run 407 passed JavaScript syntax validation and the full Node test suite: 73 passed, 0 failed.
+- New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
+- Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
+- This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
