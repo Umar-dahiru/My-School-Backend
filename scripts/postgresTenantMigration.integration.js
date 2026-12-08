@@ -487,6 +487,10 @@ async function main() {
         "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
         [schoolAId, schoolBId],
       );
+      await client.query(
+        'update settings set require_approval = false where school_id = $1',
+        [schoolAId],
+      );
       const schoolAuthFixture = await client.query(
         `select u.status as user_status, sm.status as membership_status,
                 s.status as school_status, s.school_code
