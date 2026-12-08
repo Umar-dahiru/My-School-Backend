@@ -166,7 +166,7 @@ function renderComponents(doc, components) {
  * text/table/divider/spacer components only; image and multi-column layouts
  * require the later tenant-asset/Chromium renderer milestone.
  */
-export function renderDocumentTemplatePdf(templateInput, data) {
+export async function renderDocumentTemplatePdf(templateInput, data) {
   const template = resolveDocumentTemplate(templateInput, data);
   if (template.sections.some((section) => section.columns !== 1)) {
     throw new Error('The PDFKit fallback currently supports one-column sections only.');
@@ -194,7 +194,8 @@ export function renderDocumentTemplatePdf(templateInput, data) {
     },
     compress: true,
   });
-  doc.info = { Title: 'Nextech SMS Document', Author: 'Nextech SMS' };
+  doc.info.Title = 'Nextech SMS Document';
+  doc.info.Author = 'Nextech SMS';
 
   return new Promise((resolve, reject) => {
     const chunks = [];
