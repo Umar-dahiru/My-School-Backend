@@ -62,16 +62,30 @@ Exit criteria:
 
 **Goal:** Make the SaaS control plane usable without mixing platform and school roles.
 
-Tasks:
-- Build platform-admin school list/detail/lifecycle APIs.
-- Build school onboarding and initial administrator invitation.
-- Implement school-code collision handling and audited rotation.
-- Build platform audit logs and explicit support-access policy.
-- Create a SaaS dashboard for school and feature management.
+Implemented backend foundation:
+- Separate platform-admin login, token kind, request revalidation, and platform-only route guard.
+- School provisioning with initial school-admin membership, school settings, generated/validated school code, and atomic platform audit event.
+- Paginated school registry/search, school detail/counts, status lifecycle changes, audited school-code rotation/history.
+- Feature catalogue create/update with immutable feature keys and per-term pricing.
+- School-specific feature-order review, payment approval/rejection, subscription activation, and audit history.
+- Platform audit-log listing.
+
+Implemented frontend foundation:
+- Separate platform login page and session storage namespace, independent from school login sessions.
+- SaaS dashboard views for overview, school registry/provisioning/lifecycle/code rotation, feature catalogue pricing, pending payment review, and platform audit trail.
+- Responsive layout and frontend JavaScript syntax CI.
+
+Remaining:
+- School domain/subdomain onboarding and host-based tenant resolution.
+- Secure initial-admin invitation delivery and password setup rather than entering a temporary password manually.
+- Full pagination and operational filtering for large school/audit/order volumes.
+- School detail view, membership administration, and audited support-access policy.
+- Automated payment-provider verification, notifications, and reconciliation.
+- End-to-end browser tests against a disposable environment.
 
 Exit criteria:
 - Platform and school authorization paths are separate.
-- Onboarding and school lifecycle workflows are tested.
+- Onboarding, school lifecycle, catalogue, payment-review, and audit workflows are covered by API and browser tests.
 - No default/shared credentials are used for first login.
 
 ## Phase 4 — Optional feature catalogue and billing
@@ -528,3 +542,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The harness does not use database secrets and does not connect to or modify any existing school database. The application migration runner remains unchanged.
 - GitHub Actions run 620 passed: 121 unit tests (0 failed) and the disposable PostgreSQL 16 migration/RLS job. The clean-schema run applied all seven staged migrations, verified 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, and two-school read/insert isolation. A restricted application login also exercised the real `src/db.js` tenant query helper and verified the transaction-local tenant setting resets before a pooled connection is reused. Populated legacy-data backfill, rollback/delete-action semantics, production connection-pool deployment, and broad application-query integration remain future work. Migrations are still not wired into the production runner.
 
+
+
+## Verification — legacy tenant backfill and platform portal foundation — 8 December 2026
+
+- Backend GitHub Actions run 625 passed on commit c6574305cef92a35e8605b4b98a17f79cc39da79. It created a disposable PostgreSQL 16 database, applied the legacy schema, inserted representative pre-migration school/user/class/subject/student/assessment/attendance/announcement records, applied all seven staged tenant/billing/document migrations, and asserted legacy identity and record preservation after backfill.
+- The same run verified forced RLS on 43 tenant tables, 44 composite tenant foreign keys, four tenant-scoped association primary keys, two-school RLS read/insert isolation, and the production tenant-aware query helper's pooled-connection tenant reset.
+- This validates migration semantics for the fixture, not every legacy data shape or every application route. Migrations remain staged and are not wired into the production migration runner.
+- Added a separate frontend platform login and dashboard for schools, feature catalogue, pending payment reviews, and audit logs. It uses a distinct platform token key and the existing platform-only API paths; school login/session behavior was not changed.
+- Added frontend JavaScript module syntax CI. Browser workflow tests, tenant domain resolution, invitation delivery, and production deployment remain outstanding.
