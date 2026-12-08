@@ -540,8 +540,6 @@ create table if not exists report_header (
   show_logo     boolean not null default true
 );
 
-insert into report_header (id) values (1) on conflict (id) do nothing;
-
 
 -- Dates and the notice for parents: one row per session and term
 create table if not exists report_periods (
@@ -624,16 +622,6 @@ create table if not exists education_level_settings (
   electives_enabled boolean not null default false,
   updated_at timestamptz not null default now()
 );
-
-insert into education_level_settings (level, electives_enabled)
-select levels.level,
-       exists (
-         select 1 from classes c
-         join class_subjects cs on cs.class_id = c.id
-         where c.level = levels.level and cs.subject_type = 'elective'
-       )
-  from unnest(array['Nursery', 'Primary', 'JSS', 'SSS']::text[]) as levels(level)
-on conflict (level) do nothing;
 
 alter table education_level_settings enable row level security;
 
@@ -747,14 +735,6 @@ create table if not exists grading_level_settings (
   updated_at  timestamptz not null default now()
 );
 
-insert into grading_level_settings (level, config)
-values
-  ('Nursery', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
-  ('Primary', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
-  ('JSS', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb),
-  ('SSS', '{"version":1,"caCount":3,"caMarks":[10,10,10],"examMarks":70,"grades":[{"min":80,"grade":"A","remark":"Excellent"},{"min":70,"grade":"B","remark":"Very Good"},{"min":60,"grade":"C","remark":"Good"},{"min":50,"grade":"D","remark":"Credit"},{"min":40,"grade":"E","remark":"Pass"},{"min":0,"grade":"F","remark":"Fail"}]}'::jsonb)
-on conflict (level) do nothing;
-
 alter table assessment_sheets
   add column if not exists grading_config jsonb;
 
@@ -850,12 +830,6 @@ create table if not exists admission_level_settings (
   prefix      text not null default '',
   updated_at  timestamptz not null default now()
 );
-
-insert into admission_level_settings (level, prefix)
-select levels.level,
-       coalesce((select admission_prefix from settings limit 1), '')
-  from unnest(array['Nursery', 'Primary', 'JSS', 'SSS']::text[]) as levels(level)
-on conflict (level) do nothing;
 
 alter table admission_level_settings enable row level security;
 
