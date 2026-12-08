@@ -266,7 +266,10 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
+    await client.query('grant select on schools to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
+    await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
+    await client.query('grant insert on school_feature_order_events to nextech_tenant_probe');
 
     const schoolA = await client.query(
       "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
@@ -279,9 +282,43 @@ async function main() {
 
     // Seed one row per tenant as the privileged migration-test owner, then
     // prove a restricted school-A session cannot read school B's row.
-    await client.query(
-      "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term'), ($2, '2026/2027', 'First Term')",
+    const billingOrders = await client.query(
+      "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term'), ($2, '2026/2027', 'First Term') returning id, school_id",
       [schoolAId, schoolBId],
+    );
+
+    const expiryFeatures = await client.query(
+      "insert into saas_features (feature_key, name, price_per_term, currency) values ('expiry_probe_a', 'Expiry Probe A', 10, 'NGN'), ('expiry_probe_b', 'Expiry Probe B', 20, 'NGN') returning id, feature_key",
+    );
+    const featureAId = expiryFeatures.rows.find((row) => row.feature_key === 'expiry_probe_a').id;
+    const featureBId = expiryFeatures.rows.find((row) => row.feature_key === 'expiry_probe_b').id;
+    const orderAId = billingOrders.rows.find((row) => row.school_id === schoolAId).id;
+    const orderBId = billingOrders.rows.find((row) => row.school_id === schoolBId).id;
+
+    const itemA = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
+      [schoolAId, orderAId, featureAId],
+    );
+    const itemAFuture = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_b', 'Expiry Probe B', 20, 'NGN') returning id",
+      [schoolAId, orderAId, featureBId],
+    );
+    const itemB = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
+      [schoolBId, orderBId, featureAId],
+    );
+
+    await client.query(
+      `insert into school_feature_subscriptions
+         (school_id, feature_id, order_id, order_item_id, academic_year, term,
+          feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency, status, expires_at)
+       values
+         ($1, $2, $3, $4, '2026/2027', 'First Term', 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN', 'active', now() - interval '1 day'),
+         ($5, $6, $7, $8, '2026/2027', 'First Term', 'expiry_probe_b', 'Expiry Probe B', 20, 'NGN', 'active', now() + interval '30 days'),
+         ($9, $2, $10, $11, '2026/2027', 'First Term', 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN', 'active', now() - interval '1 day')`,
+      [schoolAId, featureAId, orderAId, itemA.rows[0].id,
+        schoolAId, featureBId, orderAId, itemAFuture.rows[0].id,
+        schoolBId, orderBId, itemB.rows[0].id],
     );
 
     await client.query('begin');
@@ -324,11 +361,36 @@ async function main() {
         () => query('select school_id from school_feature_orders order by school_id'),
       );
       assert.deepEqual(appVisibleB.rows.map((row) => row.school_id), [schoolBId]);
+
+      const { expireFeatureSubscriptions } = await import('../src/services/featureSubscriptionExpiry.js');
+      const expiryResult = await expireFeatureSubscriptions();
+      assert.deepEqual(expiryResult, {
+        schoolsProcessed: 3,
+        subscriptionsExpired: 2,
+        failures: [],
+      }, 'The scheduled expiry service must update expired rows independently for each tenant.');
+
+      const expiryStates = await client.query(
+        'select school_id, feature_key_snapshot, status from school_feature_subscriptions order by school_id, feature_key_snapshot',
+      );
+      const stateByKey = new Map(expiryStates.rows.map((row) => [row.school_id + ':' + row.feature_key_snapshot, row.status]));
+      assert.equal(stateByKey.get(schoolAId + ':expiry_probe_a'), 'expired');
+      assert.equal(stateByKey.get(schoolAId + ':expiry_probe_b'), 'active');
+      assert.equal(stateByKey.get(schoolBId + ':expiry_probe_a'), 'expired');
+
+      const expiryEvents = await client.query(
+        "select count(*)::int as total from school_feature_order_events where event_type = 'expired' and order_id = any($1::uuid[])",
+        [[orderAId, orderBId]],
+      );
+      assert.equal(expiryEvents.rows[0].total, 2, 'One expiry event must be recorded for each expired subscription.');
     } finally {
       await pool.end();
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
+    await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
+    await client.query('revoke all on schools from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
