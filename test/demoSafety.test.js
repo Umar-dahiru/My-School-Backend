@@ -13,6 +13,13 @@ test('demo seeding is denied in production even when reset is explicitly enabled
   );
 });
 
+test('demo seeding is blocked on a multi-tenant database even with explicit reset opt-in', () => {
+  assert.throws(
+    () => assertDemoSeedAllowed({ isProduction: false, allowDemoReset: true, tenantSchemaPresent: true }),
+    /blocked on a multi-tenant database/
+  );
+});
+
 test('demo seeding requires an explicit disposable reset flag', () => {
   assert.throws(
     () => assertDemoSeedAllowed({ isProduction: false, allowDemoReset: false }),
