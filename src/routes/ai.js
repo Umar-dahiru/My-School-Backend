@@ -193,10 +193,12 @@ export function createAiRouter(dependencies = {}) {
   async function reserveUsage(id, userId) {
     return transaction(async (client) => {
       const setting = (await client.query(
-        'select enabled from ai_feature_settings where school_id = $1 for update',
+        'select enabled, policy_version as "policyVersion" from ai_feature_settings where school_id = $1 for update',
         [id]
       )).rows[0];
-      if (!setting?.enabled) throw httpError(403, 'AI assistance is not enabled for this school.');
+      if (!setting?.enabled || setting.policyVersion !== POLICY_VERSION) {
+        throw httpError(403, 'AI assistance is not enabled under the current school privacy policy.');
+      }
 
       const count = (await client.query(
         `select count(*)::int as count
