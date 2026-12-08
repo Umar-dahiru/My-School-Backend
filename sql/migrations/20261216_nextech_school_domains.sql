@@ -24,6 +24,9 @@ create table if not exists school_domains (
 create unique index if not exists school_domains_hostname_unique
   on school_domains (lower(hostname));
 
+create unique index if not exists school_domains_verification_token_unique
+  on school_domains (verification_token);
+
 create index if not exists school_domains_school_idx
   on school_domains (school_id, status, verification_status);
 
