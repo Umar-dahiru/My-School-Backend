@@ -276,3 +276,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added focused unit tests. CI must verify the new tests before the milestone is considered CI-verified.
 - Asset upload is intentionally blocked pending selection/configuration of a real storage provider; the API must not accept arbitrary external URLs or pretend metadata registration is file upload.
 - Next: build a tenant-scoped data-assembly service with explicit per-document-type query contracts and tests, then preview/rendering. Asset upload and PDF delivery remain dependent on storage and renderer decisions.
+
+
+## Safe HTML preview renderer — 8 December 2026
+
+- Added deterministic HTML output on top of the approved binding resolver. All user-controlled text is escaped; CSS is generated only from validated page and typography values.
+- Text, visibility, tables, dividers, and spacers are supported. Image components fail closed pending tenant-scoped asset storage.
+- Added renderer tests for HTML injection payloads, safe style generation, table rendering, visibility, and unsupported image assets. CI must verify these additions.
+- Next: introduce an HTTP preview endpoint that assembles authorized tenant data through explicit per-document-type contracts; only then connect a browser/PDF renderer and generated-document history. Do not expose arbitrary template/data payload rendering to unauthenticated users.
