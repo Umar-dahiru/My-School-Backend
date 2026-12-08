@@ -113,3 +113,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - The destructive demo seeder now refuses production execution and requires ALLOW_DEMO_RESET=true before truncating or reseeding. The HTTP demo-reset route remains permanently disabled. The explicit flag is for disposable development databases only and is not a production-safe tenant reset mechanism.
 - Added pure unit tests for the destructive-script guards. This remains a static repository audit; no database connection or script execution was performed.
 - Remaining: inspect all route/service transaction callbacks for nested queries that bypass the provided client, audit tenant context in every background callback, and prove isolation with PostgreSQL tests using the actual application role.
+
+
+## CI verification — direct pool and destructive script safeguards — 8 December 2026
+
+- GitHub Actions run 407 passed JavaScript syntax validation and the full Node test suite: 73 passed, 0 failed.
+- New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
+- Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
+- This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
