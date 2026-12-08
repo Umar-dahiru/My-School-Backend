@@ -606,3 +606,12 @@ Changes committed to `main`:
 - Staged migration 20261209 converts 13 global school-owned business-key unique constraints to school-scoped keys. Runtime upsert conflict targets in results, assessments, attendance, queues, and term attendance now include school_id.
 - Staged migrations 20261210 and 20261211 add core academic and operational composite tenant relationships. They are not executed and have not been PostgreSQL-validated.
 - CI run 463 passed 89 tests, including static migration coverage and tenant-aware upsert target checks. These tests do not establish database-level isolation.
+
+
+## School-scoped singleton and configuration keys — 8 December 2026
+
+- Static review of the legacy schema found global fixed-ID primary keys on `settings` and `report_header`, plus global `level` / academic-period primary keys on report, grading, admission, and education-section configuration tables. Those keys would prevent independent per-school rows after the tenant foundation adds `school_id`.
+- Added staged migration `sql/migrations/20261212_nextech_tenant_configuration_keys.sql`. It replaces those global keys with school-scoped unique keys, including report periods/fees/signatures, grading settings, admission prefixes, education-section settings, report layouts/development settings, report annotations/signatures, and term-attendance records. It verifies expected legacy primary-key shapes and requires non-null `school_id` before changing constraints.
+- Fixed the remaining manual-number SMS queue upsert to use `ON CONFLICT (school_id, announcement_id, phone)`. Updated static coverage to assert both SMS insertion paths use the tenant-aware key.
+- GitHub Actions run 478 passed syntax validation and all 91 automated tests (91 passed, 0 failed).
+- These are source/static tests only. The migration remains staged and unexecuted; PostgreSQL constraint dependencies, existing-row compatibility, and two-school write/read isolation still require disposable-database validation.
