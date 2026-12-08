@@ -548,7 +548,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added an isolated PostgreSQL 16 GitHub Actions service job and a guarded integration-test command. It accepts only a local `nextech_test` database URL and rejects hosted, production, Sava, and Neon identifiers.
 - The job builds the legacy schema from scratch, applies the staged tenant migrations in dependency order, checks forced RLS and tenant policies across tenant tables, checks composite tenant foreign keys and association keys, and tests two-school RLS read/insert isolation with a restricted database role.
 - The harness does not use database secrets and does not connect to or modify any existing school database. The application migration runner remains unchanged.
-- GitHub Actions run 620 passed: 121 unit tests (0 failed) and the disposable PostgreSQL 16 migration/RLS job. The clean-schema run applied all seven staged migrations, verified 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, and two-school read/insert isolation. A restricted application login also exercised the real `src/db.js` tenant query helper and verified the transaction-local tenant setting resets before a pooled connection is reused. Populated legacy-data backfill, rollback/delete-action semantics, production connection-pool deployment, and broad application-query integration remain future work. Migrations are still not wired into the production runner.
+- GitHub Actions run 620 passed: 121 unit tests (0 failed) and the disposable PostgreSQL 16 migration/RLS job. The clean-schema run applied all eight staged migrations, verified 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, and two-school read/insert isolation. A restricted application login also exercised the real `src/db.js` tenant query helper and verified the transaction-local tenant setting resets before a pooled connection is reused. Populated legacy-data backfill, rollback/delete-action semantics, production connection-pool deployment, and broad application-query integration remain future work. Migrations are still not wired into the production runner.
 
 
 
@@ -593,3 +593,13 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Existing tenant-context tests continue to cover tenant capture/re-establishment and cross-tenant job isolation. Existing queue and provider integrations remain configured for Brevo/Gmail email and TextFlow SMS.
 - GitHub Actions run 648 passed all 132 automated tests and the disposable PostgreSQL migration/RLS/subscription-expiry integration job.
 - Remaining messaging work includes real provider sandbox tests, delivery callback/status reconciliation, durable attempts/idempotency for the provider-accepted-but-database-write-failed edge case, and operational monitoring/alerts.
+
+
+## Global identity and school-membership RLS plus Express authentication E2E — 8 December 2026
+
+- Added migration 20261213_nextech_identity_rls.sql. The global users table and school_memberships table now use forced RLS with explicit policy paths; the application role receives no BYPASSRLS privilege.
+- Database contexts are transaction-local: school tenant context, narrowly scoped identity-lookup context for school-admin/teacher provisioning, and platform-auth context for platform operations. The database helper resets these flags at transaction end.
+- School login first resolves an active school code, then checks the user's membership inside that tenant context. Platform login and platform API requests use the separate platform context. User creation routes and the one-time platform bootstrap use their explicit permitted contexts.
+- GitHub Actions run 665 passed all 139 unit/API tests and the disposable PostgreSQL 16 integration job.
+- The integration test used the restricted non-owner, non-BYPASSRLS role and exercised the actual Express app: one global user logged into two different schools through two memberships; each token resolved to its own school; platform login produced a platform-only token; the platform token was denied school-only APIs; a platform identity could not use school login; and disabling a school membership immediately invalidated its existing token.
+- This closes the global identity RLS issue found by the E2E test without granting blanket RLS bypass. Production migrations remain staged and have not been run on existing school databases.
