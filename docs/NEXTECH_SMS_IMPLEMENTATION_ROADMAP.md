@@ -469,3 +469,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Existing accounts are locked with `FOR UPDATE`; any school membership blocks platform-admin promotion. User creation, platform role grant, and platform audit record are atomic.
 - GitHub Actions run 535 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
 - The command has not been executed and no platform account was created.
+
+
+## Composite foreign-key schema/column audit — 8 December 2026
+
+- Strengthened the migration-reference test to parse the legacy schema and tenant foundation definitions, then verify every child and parent table and column named by the core and operational composite-FK migrations, including the injected `school_id` columns.
+- This guards against nonexistent tables/columns in staged DDL, in addition to the retired-table check.
+- GitHub Actions run 541 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
+- Static verification only; SQL remains unexecuted and PostgreSQL constraint semantics still require a disposable database.
