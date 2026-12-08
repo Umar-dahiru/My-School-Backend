@@ -42,6 +42,7 @@ function requireDisposableLocalDatabase(value) {
 
 const migrationPaths = [
   '20261207_nextech_multitenant_foundation.sql',
+  '20261213_nextech_identity_rls.sql',
   '20261208_nextech_feature_billing.sql',
   '20261207_nextech_document_templates.sql',
   '20261209_nextech_tenant_unique_constraints.sql',
