@@ -143,9 +143,8 @@ Implemented API and persistence workflow on `testing`:
 
 Still outstanding:
 - Browser-level E2E testing of the frontend AI workflow; the UI is implemented on `My-school-frontend:testing-environment` and its syntax CI passed, but it has not been tested against a deployed backend.
-- Shared global provider quota accounting across all schools and application instances.
-- End-to-end tests against a disposable PostgreSQL tenant database for the AI tables and APIs.
 - Live provider smoke test after the owner supplies a server-side key and explicitly enables AI.
+- Controlled staging deployment of the backend branch and additive migrations after explicit release approval.
 
 No API key was added, no live Gemini request was made, no staged database migration was executed, and no existing school database or production deployment was changed.
 
@@ -157,4 +156,14 @@ No API key was added, no live Gemini request was made, no staged database migrat
 - All four tables have forced tenant RLS. Drafts use composite same-school foreign keys to students/classes; approvals use a composite same-school foreign key to drafts.
 - The schema stores generated draft text, approval text and actor/time, provider/model/prompt version, a SHA-256 context fingerprint, and usage metadata. It does not store API keys or raw prompts.
 - School AI activation requires explicit opt-in metadata and is separate from the SaaS feature entitlement.
-- The migration remains staged and has not been run on any database. API routes, shared quota enforcement, report-card write-through, and frontend controls are not yet implemented.
+- The migrations remain staged and have not been run against any school or production database. The API routes, shared minute/day quota buckets, report-card write-through, and frontend controls are implemented on their isolated development branches; live deployment and browser/provider E2E remain outstanding.
+
+
+### Shared global quota protection — 8 December 2026
+
+- Added staged migration `20261215_nextech_ai_platform_quota.sql` with a global Gemini bucket table keyed by provider, model, minute/day bucket, and UTC bucket start.
+- Global counters are shared across all schools and API instances. The table contains no school IDs or user IDs.
+- Forced RLS requires the dedicated transaction-local `app.ai_quota_context` flag. This flag does not grant access to tenant-owned school tables; tenant RLS still requires `app.tenant_id`.
+- Each AI request reserves both a global minute bucket and a global day bucket atomically before calling Gemini. A denied reservation rolls back the partial reservation and returns a controlled 429 without invoking the provider.
+- Default Nextech safety caps are 10 requests/minute and 100/day. They are configurable and must be tuned below the live quota assigned to the Google AI Studio project; they are not Google's published limits.
+- Backend GitHub Actions run 782 passed all 157 unit/API tests and the disposable PostgreSQL 16 migration/RLS integration, including the global quota context isolation check.
