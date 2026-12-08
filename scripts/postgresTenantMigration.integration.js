@@ -805,6 +805,12 @@ async function main() {
         });
         assert.equal(brandingA.status, 200);
         assert.equal(brandingA.body.schoolName, 'Tenant A School');
+        const codeLoginA = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+        });
+        assert.equal(codeLoginA.status, 200, 'School-code login must resolve an active tenant without a verified custom domain.');
+        assert.equal(codeLoginA.body.user.schoolId, schoolAId);
         assert.equal(loginA.body.user.schoolId, schoolAId);
         assert.equal(loginB.body.user.schoolId, schoolBId);
         assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
@@ -834,6 +840,52 @@ async function main() {
         assert.equal(createdClass.body.name, 'Tenant A Integration Class');
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
+
+        const blockedStudent = await request('/api/students', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {
+            name: 'Tenant A Integration Student',
+            gender: 'Female',
+            admissionNumber: '0001',
+            classId: createdClass.body.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(blockedStudent.status, 403, 'Student creation must be blocked before the student module is activated.');
+
+        const studentFeature = await client.query(
+          "update saas_features set is_active = true where feature_key = 'student_management' returning id",
+        );
+        assert.equal(studentFeature.rowCount, 1);
+        const studentOrder = await client.query(
+          `insert into school_feature_orders
+             (school_id, academic_year, term, revision, status, currency, total)
+           select $1, '2026/2027', 'First Term',
+                  coalesce(max(revision), 0) + 1, 'approved', 'NGN', 0
+             from school_feature_orders
+            where school_id = $1 and academic_year = '2026/2027' and term = 'First Term'
+           returning id`,
+          [schoolAId],
+        );
+        const studentOrderItem = await client.query(
+          `insert into school_feature_order_items
+             (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+              price_per_term_snapshot, currency)
+           values ($1, $2, $3, 'student_management', 'Student Management', 0, 'NGN')
+           returning id`,
+          [schoolAId, studentOrder.rows[0].id, studentFeature.rows[0].id],
+        );
+        await client.query(
+          `insert into school_feature_subscriptions
+             (school_id, feature_id, order_id, order_item_id, academic_year, term,
+              feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+              currency, status, expires_at)
+           values ($1, $2, $3, $4, '2026/2027', 'First Term',
+                   'student_management', 'Student Management', 0, 'NGN', 'active', now() + interval '30 days')`,
+          [schoolAId, studentFeature.rows[0].id, studentOrder.rows[0].id, studentOrderItem.rows[0].id],
+        );
 
         const createdStudent = await request('/api/students', {
           method: 'POST',
