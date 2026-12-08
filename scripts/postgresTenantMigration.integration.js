@@ -77,11 +77,132 @@ async function main() {
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
 
+    // Populate a representative single-school legacy installation before the
+    // tenant foundation runs. These fixed IDs let the test prove that backfill
+    // preserves existing identity and academic records.
+    const legacyAdminId = '10000000-0000-4000-8000-000000000001';
+    const legacyTeacherId = '10000000-0000-4000-8000-000000000002';
+    const legacyClassId = '20000000-0000-4000-8000-000000000001';
+    const legacySubjectId = '30000000-0000-4000-8000-000000000001';
+    const legacyStudentId = '40000000-0000-4000-8000-000000000001';
+    const legacyAssessmentId = '50000000-0000-4000-8000-000000000001';
+    const legacyAttendanceId = '60000000-0000-4000-8000-000000000001';
+    const legacyAnnouncementId = '70000000-0000-4000-8000-000000000001';
+    const legacyDeliveryId = '80000000-0000-4000-8000-000000000001';
+
+    await client.query(
+      "insert into users (id, role, name, email, password_hash) values ($1, 'admin', 'Legacy Admin', 'legacy-admin@nextech.test', 'hash-admin'), ($2, 'teacher', 'Legacy Teacher', 'legacy-teacher@nextech.test', 'hash-teacher')",
+      [legacyAdminId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into settings (id, school_name, academic_year) values (1, 'Legacy Test School', '2026/2027')",
+    );
+    await client.query(
+      "insert into classes (id, name, level, class_teacher_id) values ($1, 'Primary 1', 'Primary', $2)",
+      [legacyClassId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into subjects (id, name, code, levels) values ($1, 'English', 'ENG', array['Primary'])",
+      [legacySubjectId],
+    );
+    await client.query(
+      "insert into class_subjects (class_id, subject_id) values ($1, $2)",
+      [legacyClassId, legacySubjectId],
+    );
+    await client.query(
+      "insert into students (id, admission_no, full_name, gender, class_id) values ($1, 'LEG-001', 'Legacy Student', 'Male', $2)",
+      [legacyStudentId, legacyClassId],
+    );
+    await client.query(
+      "insert into teacher_assignments (teacher_id, class_id, subject_id, academic_year) values ($1, $2, $3, '2026/2027')",
+      [legacyTeacherId, legacyClassId, legacySubjectId],
+    );
+    await client.query(
+      "insert into assessments (id, student_id, class_id, subject_id, teacher_id, academic_year, term, ca1, ca2, ca3, exam) values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 10, 10, 10, 30)",
+      [legacyAssessmentId, legacyStudentId, legacyClassId, legacySubjectId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into attendance (id, student_id, class_id, attendance_date, status, marked_by) values ($1, $2, $3, '2026-09-07', 'present', $4)",
+      [legacyAttendanceId, legacyStudentId, legacyClassId, legacyAdminId],
+    );
+    await client.query(
+      "insert into announcements (id, title, body, audience, created_by, created_by_name) values ($1, 'Legacy notice', 'Existing announcement', 'parents_all', $2, 'Legacy Admin')",
+      [legacyAnnouncementId, legacyAdminId],
+    );
+    await client.query(
+      "insert into announcement_deliveries (id, announcement_id, email, guardian_name) values ($1, $2, 'parent@nextech.test', 'Legacy Parent')",
+      [legacyDeliveryId, legacyAnnouncementId],
+    );
+
+    const legacyIds = {
+      admin: legacyAdminId,
+      teacher: legacyTeacherId,
+      class: legacyClassId,
+      subject: legacySubjectId,
+      student: legacyStudentId,
+      assessment: legacyAssessmentId,
+      attendance: legacyAttendanceId,
+      announcement: legacyAnnouncementId,
+      delivery: legacyDeliveryId,
+    };
+    console.log('Legacy baseline schema applied to disposable PostgreSQL.');
+
     for (const migration of migrationPaths) {
       const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
       await client.query(sql);
       console.log(`Applied ${migration}`);
     }
+
+    const legacySchool = await client.query(
+      "select id, name, school_code from schools where name = 'Legacy Test School'",
+    );
+    assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
+    const legacySchoolId = legacySchool.rows[0].id;
+    assert.match(legacySchool.rows[0].school_code, /^NXT-[A-Z0-9]{6}$/);
+
+    const memberships = await client.query(
+      'select user_id, role from school_memberships where school_id = $1 order by role',
+      [legacySchoolId],
+    );
+    assert.deepEqual(
+      memberships.rows.map((row) => row.user_id).sort(),
+      [legacyIds.admin, legacyIds.teacher].sort(),
+      'Legacy users must retain their IDs and become memberships in the backfilled school.',
+    );
+    assert.equal(memberships.rows.find((row) => row.user_id === legacyIds.admin).role, 'school_admin');
+    assert.equal(memberships.rows.find((row) => row.user_id === legacyIds.teacher).role, 'teacher');
+
+    const preserved = [
+      ['classes', legacyIds.class],
+      ['subjects', legacyIds.subject],
+      ['students', legacyIds.student],
+      ['assessments', legacyIds.assessment],
+      ['attendance', legacyIds.attendance],
+      ['announcements', legacyIds.announcement],
+      ['announcement_deliveries', legacyIds.delivery],
+    ];
+    for (const [table, id] of preserved) {
+      const result = await client.query(
+        'select school_id from ' + table + ' where id = $1',
+        [id],
+      );
+      assert.equal(result.rows.length, 1, 'Legacy record ID must remain present: ' + table);
+      assert.equal(result.rows[0].school_id, legacySchoolId, 'Legacy record must be backfilled: ' + table);
+    }
+
+    const setting = await client.query(
+      'select school_id, school_name, academic_year from settings where school_id = $1',
+      [legacySchoolId],
+    );
+    assert.equal(setting.rows[0].school_name, 'Legacy Test School');
+    assert.equal(setting.rows[0].academic_year, '2026/2027');
+
+    const teacherProfile = await client.query(
+      'select school_id, user_id, display_name from school_teacher_profiles where school_id = $1 and user_id = $2',
+      [legacySchoolId, legacyIds.teacher],
+    );
+    assert.equal(teacherProfile.rows.length, 1);
+    assert.equal(teacherProfile.rows[0].display_name, 'Legacy Teacher');
 
     const expected = await client.query(
       `select c.relname as table_name, c.relrowsecurity as rls_enabled,
