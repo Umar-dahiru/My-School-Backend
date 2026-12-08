@@ -30,6 +30,7 @@ School code changes must use an audited workflow. Never silently recycle a code 
 
 Platform operators may need to:
 - Activate or suspend a school.
+- Review school memberships and enable/disable access within a tenant; the last active school administrator is protected from deactivation.
 - Review school profile and contact details.
 - Issue or rotate a school code under the approved policy.
 - Review school membership status.
@@ -110,3 +111,8 @@ Each action requires separate explicit authorization and a verified environment.
 ## 10. Implementation status
 
 The repository currently contains the foundation for schools, memberships, platform-admin identities, school-code handling, and separate platform login. A complete SaaS admin dashboard, onboarding API, school lifecycle management, feature catalogue, payment review, activation/expiry workflow, and audit reporting remain to be implemented and tested.
+
+
+### Membership administration verification
+
+Backend CI run 632 passed all 124 automated tests, including HTTP-level tests for school-scoped membership listing, audited membership status changes, and protection of the last active school administrator. Frontend JavaScript syntax checks passed. Browser end-to-end testing remains outstanding.
