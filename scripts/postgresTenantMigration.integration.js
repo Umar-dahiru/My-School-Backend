@@ -355,6 +355,12 @@ async function main() {
       [schoolAId, schoolBId],
     );
     await client.query(
+      `insert into settings (school_id, school_name, short_name, academic_year)
+       values ($1, 'Tenant A School', 'Tenant A', '2026/2027'),
+              ($2, 'Tenant B School', 'Tenant B', '2026/2027')`,
+      [schoolAId, schoolBId],
+    );
+    await client.query(
       'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
       [schoolAId, schoolBId],
     );
@@ -751,7 +757,7 @@ async function main() {
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-        return { status: response.status, body: await response.json().catch(() => ({})) };
+        return { status: response.status, body: await response.json().catch(() => ({})), headers: response.headers };
       };
 
       try {
@@ -767,6 +773,19 @@ async function main() {
         });
         assert.equal(loginA.status, 200);
         assert.equal(loginB.status, 200);
+        assert.equal(loginA.headers.get('access-control-allow-origin'), 'https://tenant-a.nextech.test');
+        assert.equal(loginB.headers.get('access-control-allow-origin'), 'https://tenant-b.nextech.test');
+        const unknownDomainLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://unregistered.nextech.test',
+        });
+        assert.equal(unknownDomainLogin.status, 401, 'Unregistered domains must not resolve to a tenant.');
+        const brandingA = await request('/api/public/branding', {
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(brandingA.status, 200);
+        assert.equal(brandingA.body.schoolName, 'Tenant A School');
         assert.equal(loginA.body.user.schoolId, schoolAId);
         assert.equal(loginB.body.user.schoolId, schoolBId);
         assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
