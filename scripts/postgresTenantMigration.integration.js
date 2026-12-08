@@ -18,13 +18,20 @@ function requireDisposableLocalDatabase(value) {
 
   const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
   const host = parsed.hostname.toLowerCase();
+  const appUrl = new URL(process.env.DATABASE_URL || '');
   const forbidden = /neon|sava|prod|production|render|supabase/i;
 
   if (!['127.0.0.1', 'localhost', '::1'].includes(host)
       || parsed.port !== '5432'
       || databaseName !== 'nextech_test'
       || forbidden.test(value)
-      || parsed.searchParams.has('sslmode') && parsed.searchParams.get('sslmode') !== 'disable') {
+      || parsed.searchParams.has('sslmode') && parsed.searchParams.get('sslmode') !== 'disable'
+      || appUrl.hostname.toLowerCase() !== host
+      || appUrl.port !== '5432'
+      || decodeURIComponent(appUrl.pathname.replace(/^\//, '')) !== 'nextech_test'
+      || appUrl.username !== 'nextech_tenant_probe'
+      || appUrl.password !== 'nextech_probe_only'
+      || forbidden.test(process.env.DATABASE_URL || '')) {
     throw new Error(
       'Refusing database integration tests: only localhost:5432/nextech_test is allowed. ' +
       'Use the isolated PostgreSQL service defined in GitHub Actions.'
@@ -121,7 +128,7 @@ async function main() {
     // Exercise PostgreSQL RLS with a non-owner, non-BYPASSRLS role against
     // an actual school-owned billing table. The service account is privileged,
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
-    await client.query('create role nextech_tenant_probe nologin nosuperuser nobypassrls');
+    await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
 
@@ -161,13 +168,39 @@ async function main() {
       await client.query('rollback');
     }
 
+    // Verify the application query helper scopes RLS and SET LOCAL does not leak
+    // tenant state when its pooled connection is checked out without tenant context.
+    const { runWithTenantContext, query, pool } = await import('../src/db.js');
+    try {
+      const appVisibleA = await runWithTenantContext(
+        schoolAId,
+        () => query('select school_id from school_feature_orders order by school_id'),
+      );
+      assert.deepEqual(appVisibleA.rows.map((row) => row.school_id), [schoolAId]);
+
+      const afterCommit = await pool.query(
+        "select nullif(current_setting('app.tenant_id', true), '') as tenant_id",
+      );
+      assert.equal(afterCommit.rows[0].tenant_id, null, 'Tenant setting must not leak after COMMIT.');
+
+      const appVisibleB = await runWithTenantContext(
+        schoolBId,
+        () => query('select school_id from school_feature_orders order by school_id'),
+      );
+      assert.deepEqual(appVisibleB.rows.map((row) => row.school_id), [schoolBId]);
+    } finally {
+      await pool.end();
+    }
+
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
 
     console.log(
-      `Verified forced RLS on ${tenantTables.length} tenant tables, ${foreignKeys.rows[0].total} composite tenant FKs, four tenant-scoped association primary keys, and real two-school RLS read/insert isolation.`,
+      'Verified forced RLS on ' + tenantTables.length + ' tenant tables, '
+      + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
+      + 'two-school RLS read/insert isolation, and application pooled-connection tenant-context reset.',
     );
   } finally {
     await client.end();
