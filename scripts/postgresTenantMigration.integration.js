@@ -50,6 +50,7 @@ const migrationPaths = [
   '20261211_nextech_operational_tenant_foreign_keys.sql',
   '20261212_nextech_tenant_association_keys.sql',
   '20261214_nextech_ai_assistant.sql',
+  '20261215_nextech_ai_platform_quota.sql',
 ];
 
 const tenantTables = [
@@ -298,6 +299,7 @@ async function main() {
     await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, insert on ai_feature_settings to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
 
@@ -373,6 +375,32 @@ async function main() {
         (error) => error.code === '42501',
       );
       await client.query('rollback to savepoint cross_tenant_ai_insert');
+
+      // The global quota table is invisible to ordinary tenant context. Its
+      // dedicated flag grants access only to that table, not other schools.
+      await client.query('savepoint quota_context_denied');
+      await assert.rejects(
+        client.query(
+          `insert into ai_platform_quota_buckets
+             (provider, model, bucket_type, bucket_start, request_count)
+           values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint quota_context_denied');
+      const hiddenQuota = await client.query('select count(*)::int as count from ai_platform_quota_buckets');
+      assert.equal(hiddenQuota.rows[0].count, 0);
+
+      await client.query("select set_config('app.ai_quota_context', 'true', true)");
+      await client.query(
+        `insert into ai_platform_quota_buckets
+           (provider, model, bucket_type, bucket_start, request_count)
+         values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+      );
+      const visibleQuota = await client.query('select request_count from ai_platform_quota_buckets');
+      assert.equal(visibleQuota.rows[0].request_count, 1);
+      const stillTenantScoped = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(stillTenantScoped.rows.map((row) => row.school_id), [schoolAId]);
 
       await client.query('savepoint cross_tenant_insert');
       await assert.rejects(
@@ -588,6 +616,7 @@ async function main() {
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
     await client.query('revoke all on ai_feature_settings from nextech_tenant_probe');
+    await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
