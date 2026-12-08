@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { config } from '../config.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -274,7 +275,7 @@ export function createAiRouter(dependencies = {}) {
         [id, input.studentId, input.classId, input.academicYear, input.term,
           draftText, prompt.promptVersion, fingerprint, user.id]
       );
-      await finishUsage(reservation.usageId, 'succeeded', generated.usage);
+      await finishUsage(reservation.usageId, 'succeeded', generated.usage).catch(() => {});
       return { ...draft, regeneratedFrom: originalDraft?.id || null };
     } catch (error) {
       const mapped = mapProviderError(error);
@@ -435,7 +436,7 @@ export function createAiRouter(dependencies = {}) {
     const { draftId } = z.object({ draftId: idSchema }).parse(req.params);
     const input = approveDraftSchema.parse(req.body);
     const existing = await queryOne(
-      `select id, class_id as "classId", created_by as "createdBy", status
+      `select id, class_id as "classId", created_by as "createdBy", draft_text as "draftText", status
          from ai_comment_drafts where school_id = $1 and id = $2`,
       [schoolId(), draftId]
     );
@@ -489,4 +490,4 @@ export function createAiRouter(dependencies = {}) {
   return router;
 }
 
-export default createAiRouter();
+export default createAiRouter({ aiConfig: config.ai });
