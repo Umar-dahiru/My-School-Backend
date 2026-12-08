@@ -624,3 +624,12 @@ Changes committed to `main`:
 - Static coverage now checks the tenant foundation's school-scoped singleton/report keys, the supplemental association-table primary keys, the manual SMS queue's two tenant-aware upserts, and the operational migration's retired-table exclusion.
 - The supplemental association migration is ordered after the operational composite foreign-key migration and only changes association-table primary keys. The tenant foundation already handles the configuration and report keys.
 - This remains static/source validation. No PostgreSQL database was connected, no SQL migration was executed, and no deployment was performed.
+
+
+## Destructive script and tenant-query audit — 8 December 2026
+
+- Closed a destructive demo-seeder gap: both `resetDemoData()` and the exported `seedDatabase(client)` now reject a database where `public.schools` exists, even when `ALLOW_DEMO_RESET=true`. The opt-in and production checks run before the reset flow proceeds; the in-transaction seed function repeats the tenant-schema check before any `TRUNCATE`.
+- Static review of direct `pool.query` use found only the server's connection health check, the database diagnostic script, and the shared query helper's deliberate global-query path. No application route or background worker directly queries the pool outside tenant-aware helpers.
+- Added migration-reference tests confirming that all child and parent tables named by the core and operational composite-FK migrations exist in the legacy schema or tenant foundation. This also guards against reintroducing the retired announcement-audio table.
+- GitHub Actions run 504 passed syntax validation and all 96 automated tests (96 passed, 0 failed).
+- No seed, reset, database query, migration, or deployment was executed against any user database. The migrations remain staged; PostgreSQL validation is still required.
