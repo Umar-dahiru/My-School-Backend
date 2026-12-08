@@ -147,3 +147,14 @@ GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used
 - A blocked request returns HTTP 429 and does not call Gemini.
 - GitHub Actions run 782 passed all 157 unit/API tests and disposable PostgreSQL migration/RLS integration, including proof that the quota context does not expose other tenant records.
 - The new migration remains staged and has not been applied to a live school database.
+
+
+## AI API disposable PostgreSQL end-to-end validation — 8 December 2026
+
+- Extended the disposable PostgreSQL integration harness to exercise the real `/api/ai` router using the restricted application database role and an injected fake provider.
+- Verified active SaaS feature entitlement, school opt-in, tenant-scoped academic result assembly, and de-identified provider prompts.
+- Verified draft persistence, approval transaction, and write-through to `report_head_teacher_comments`.
+- Verified shared minute/day quota reservations and usage-event completion.
+- Verified a school-A request cannot resolve a school-B student and is rejected before provider invocation.
+- Backend GitHub Actions run 806 passed JavaScript syntax validation, all 157 unit/API tests, and the disposable PostgreSQL 16 integration.
+- No real Gemini API request or existing school database migration was performed.
