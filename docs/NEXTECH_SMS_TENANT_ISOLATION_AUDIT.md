@@ -25,9 +25,9 @@ This audit records the current known implementation state. "Scoped" means explic
 | Report settings/utilities | Configuration queries scoped | Report generation still requires full academic relationship audit |
 | Reports and PDF/ZIP exports | Several settings and development records scoped | Verify every student/class/score join and export path |
 | Assessments/results/exams | Not fully audited | Audit every read/write/submit/review/correction and tenant-consistent relationship |
-| Daily attendance | Not fully audited; visible queries use class/assignment IDs without explicit school predicates in some helpers | Scope all class/student/request queries and add cross-tenant tests |
-| Term attendance | Not fully audited | Verify sheet/record ownership and review operations |
-| Promotions/class history | Not fully audited | Scope source/destination classes, students, and history records |
+| Daily attendance | Reviewed route uses school-scoped class/assignment checks, student/attendance joins, attendance-edit requests, and writes | Add cross-tenant route tests and verify behaviour with composite FKs/RLS on PostgreSQL |
+| Term attendance | Reviewed sheet, record, student-history, and class lookups include school_id predicates | Add cross-tenant route tests and validate composite sheet/student FKs on PostgreSQL |
+| Promotions/class history | Reviewed source/destination class, student, assessment, attendance, and history queries are school-scoped | Add cross-tenant tests and validate class-history composite FKs on PostgreSQL |
 | Dashboard/overview/school reports | Not fully audited | Scope all aggregates and exported results |
 | Public branding/logo | Requires a valid school code; resolves the active school globally, then reads settings inside that school's RLS tenant context | Add host/domain resolution if domain-based login is enabled; verify cache invalidation and logo asset handling |
 | Announcements/messaging/SMS | Static review of `queues.js`, `recipients.js`, `deliveryStores.js`, and `channelJobs.js` confirms school context and explicit `school_id` predicates in reviewed delivery queries; separate email/SMS subscription gates added | Complete route/attachment/provider-callback audit and run concurrent two-school delivery integration tests |
@@ -215,3 +215,10 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - GitHub Actions run 463 passed JavaScript syntax validation and the full test suite: 89 passed, 0 failed.
 - Static tests verify the seven runtime ON CONFLICT targets now include school_id and align with the staged tenant-scoped business-key constraints.
 - These tests do not run the migrations or prove PostgreSQL conflict inference. No database, migration, seed, or deployment operation was performed.
+
+
+## Attendance and promotion query review — 8 December 2026
+
+- Reviewed daily attendance, term attendance, and promotion route SQL. The inspected class, teacher-assignment, student, attendance, edit-request, term-sheet, record, assessment, and class-history queries include explicit school_id scoping.
+- Updated the area status table to distinguish reviewed source scoping from still-pending PostgreSQL/RLS and cross-school integration proof.
+- The operational composite-FK migration now covers the corresponding attendance, term-attendance, history, and report relationships. It remains staged and unexecuted.
