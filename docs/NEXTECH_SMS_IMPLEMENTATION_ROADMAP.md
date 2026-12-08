@@ -643,5 +643,15 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Backend GitHub Actions run 754 passed JavaScript syntax validation, all 155 unit/API tests, and the disposable PostgreSQL 16 tenant migration/RLS integration. This validates the staged AI migration in disposable CI only; it has not been applied to a school database.
 - Implemented the frontend AI panel on `My-school-frontend:testing-environment`: school administrators can review the Gemini Free-tier notice and enable/disable AI; teachers can generate, reopen, edit, save, regenerate, approve/publish, and discard Head Teacher comment drafts from each student record. The report PDF cache is invalidated after publication.
 - Frontend GitHub Actions run 31 passed JavaScript syntax validation. No browser E2E was run, and the frontend still points to its existing testing API host; this UI is not live until the backend branch, migration, and Gemini secret are deployed/configured.
-- Added API tests for explicit school opt-in, academic-context minimization, and rejection of unexpected student fields. GitHub Actions exposed and helped correct a test assertion; the latest full CI result is still pending.
+- Added API tests for explicit school opt-in, academic-context minimization, unexpected student-field rejection, and global quota rejection before provider invocation. Backend GitHub Actions run 782 passed all 157 tests and disposable PostgreSQL 16 migration/RLS integration.
 - No Gemini key was configured, no live provider request was made, no staged migration was executed, and no production deployment or merge occurred.
+
+
+## Shared Gemini quota protection — 8 December 2026
+
+- Added staged migration `20261215_nextech_ai_platform_quota.sql` for a global, provider/model-scoped request bucket table with minute and day windows.
+- Every AI generation atomically reserves both shared buckets before calling Gemini. The counters are shared across schools and backend instances, and global quota denial returns HTTP 429 without a provider call.
+- The global quota table contains no school/user identifiers. Forced RLS requires the dedicated `app.ai_quota_context` flag; tenant tables remain protected by their own `app.tenant_id` policies.
+- Default Nextech safety caps: 10 requests per minute and 100 per day. Both are configurable with `AI_GLOBAL_REQUESTS_PER_MINUTE` and `AI_GLOBAL_REQUESTS_PER_DAY`; these are application caps, not Google's published quotas.
+- Backend GitHub Actions run 782 passed syntax validation, 157 unit/API tests, and the disposable PostgreSQL 16 migration/RLS integration.
+- The migration remains staged. No existing school database, production deployment, or live Gemini key was touched.
