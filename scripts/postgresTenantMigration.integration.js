@@ -915,6 +915,61 @@ async function main() {
         });
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+
+        const schoolCountBeforeApplication = await client.query('select count(*)::int as total from schools');
+        const publicApplication = await request('/api/public/school-applications', {
+          method: 'POST',
+          body: {
+            schoolName: 'Nextech Approval Integration School',
+            academicYear: '2026/2027',
+            address: 'Integration Test Address',
+            principal: 'Integration Principal',
+            applicantName: 'New School Administrator',
+            applicantEmail: 'new-school-admin@nextech.test',
+            applicantPhone: '08011112222',
+            password: 'NextechNewSchoolPassword!234',
+          },
+        });
+        assert.equal(publicApplication.status, 201);
+        const schoolCountAfterApplication = await client.query('select count(*)::int as total from schools');
+        assert.equal(
+          schoolCountAfterApplication.rows[0].total,
+          schoolCountBeforeApplication.rows[0].total,
+          'Submitting a public application must not create a school tenant before approval.',
+        );
+        const pendingApplications = await request('/api/platform/school-applications?status=pending', {
+          token: platformLogin.body.token,
+        });
+        assert.equal(pendingApplications.status, 200);
+        assert.ok(pendingApplications.body.data.some((item) => item.id === publicApplication.body.application.id));
+        const approvedApplication = await request(
+          `/api/platform/school-applications/${publicApplication.body.application.id}/decision`,
+          {
+            method: 'PATCH',
+            token: platformLogin.body.token,
+            body: { decision: 'approve', note: 'Disposable integration test approval.' },
+          },
+        );
+        assert.equal(approvedApplication.status, 200);
+        assert.equal(approvedApplication.body.application.status, 'approved');
+        assert.match(approvedApplication.body.school.schoolCode, /^NXT-[A-Z0-9]{6}$/);
+        assert.equal(approvedApplication.body.administrator.email, 'new-school-admin@nextech.test');
+        const approvedSchoolLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: {
+            schoolCode: approvedApplication.body.school.schoolCode,
+            email: 'new-school-admin@nextech.test',
+            password: 'NextechNewSchoolPassword!234',
+          },
+        });
+        assert.equal(approvedSchoolLogin.status, 200);
+        assert.equal(approvedSchoolLogin.body.user.schoolId, approvedApplication.body.school.id);
+        const clearedApplicationPassword = await client.query(
+          'select admin_password_hash from school_registration_applications where id = $1',
+          [publicApplication.body.application.id],
+        );
+        assert.equal(clearedApplicationPassword.rows[0].admin_password_hash, '');
+
         const addedDomain = await request(`/api/platform/schools/${schoolAId}/domains`, {
           method: 'POST',
           token: platformLogin.body.token,
