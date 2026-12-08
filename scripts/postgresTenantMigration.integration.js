@@ -840,6 +840,30 @@ async function main() {
         });
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+        const addedDomain = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          method: 'POST',
+          token: platformLogin.body.token,
+          body: { hostname: 'new-tenant.nextech.test', domainKind: 'platform_subdomain' },
+        });
+        assert.equal(addedDomain.status, 201);
+        assert.equal(addedDomain.body.verificationStatus, 'pending');
+        assert.equal(addedDomain.body.verificationInstructions.recordType, 'TXT');
+        const verifiedDomain = await request(`/api/platform/schools/${schoolAId}/domains/${addedDomain.body.id}`, {
+          method: 'PATCH',
+          token: platformLogin.body.token,
+          body: {
+            verificationStatus: 'verified',
+            isPrimary: true,
+            reason: 'Disposable integration test verified the DNS challenge.',
+          },
+        });
+        assert.equal(verifiedDomain.status, 200);
+        assert.equal(verifiedDomain.body.verificationStatus, 'verified');
+        assert.equal(verifiedDomain.body.isPrimary, true);
+        const schoolCannotManageDomains = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          token: loginA.body.token,
+        });
+        assert.equal(schoolCannotManageDomains.status, 403);
         const platformMe = await request('/api/auth/me', { token: platformLogin.body.token });
         assert.equal(platformMe.status, 200);
         assert.equal(platformMe.body.user.isPlatformAdmin, true);
