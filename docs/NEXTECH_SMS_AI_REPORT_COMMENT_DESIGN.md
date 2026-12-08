@@ -140,3 +140,13 @@ Not yet implemented:
 - Live provider smoke test after the owner supplies a secret key and explicitly enables the service.
 
 No API key was added, no live Gemini request was made, and no database schema, migration, seed, existing school database, or deployment was changed.
+
+
+### Additional implementation — tenant persistence and optional entitlement
+
+- Registered the optional SaaS feature key `ai_assistant` for `/api/ai`.
+- Added staged schema for `ai_feature_settings`, `ai_comment_drafts`, `ai_comment_approvals`, and `ai_usage_events`.
+- All four tables have forced tenant RLS. Drafts use composite same-school foreign keys to students/classes; approvals use a composite same-school foreign key to drafts.
+- The schema stores generated draft text, approval text and actor/time, provider/model/prompt version, a SHA-256 context fingerprint, and usage metadata. It does not store API keys or raw prompts.
+- School AI activation requires explicit opt-in metadata and is separate from the SaaS feature entitlement.
+- The migration remains staged and has not been run on any database. API routes, shared quota enforcement, report-card write-through, and frontend controls are not yet implemented.
