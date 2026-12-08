@@ -138,7 +138,7 @@ Implemented API and persistence workflow on `testing`:
 - Server-side academic context assembly from recorded assessment results. Student identifiers, names, admission numbers, guardian data, and raw student records are not sent to Gemini.
 - Persistent draft creation, listing, viewing, teacher editing, regeneration as a new draft, explicit approval, and discard.
 - Approval stores the exact final text, approver, timestamp, and whether the teacher edited it. In the same database transaction, it upserts `report_head_teacher_comments` for the matching school/student/class/year/term; the report builder now displays this approved text as the Head Teacher's Comment and falls back to the existing deterministic comment when no saved comment exists.
-- Usage-event logging and a serialized per-school monthly request cap (default 50; configurable with `AI_MONTHLY_REQUEST_LIMIT`). This cap is not a shared global provider-quota manager; Gemini project quota exhaustion is still handled as a controlled 429 response.
+- Usage-event logging, a serialized per-school monthly request cap (default 50), and shared platform-wide atomic Gemini request buckets (default 10/minute and 100/day). The global counter table contains no school/user identifiers and has a dedicated forced-RLS policy. These are Nextech safety caps, not Google's quota figures; tune them below the actual Google AI Studio project limits. Provider 429 responses still fail closed.
 - API tests cover school opt-in enforcement, de-identified academic context, and rejection of unexpected client-supplied student fields.
 
 Still outstanding:
