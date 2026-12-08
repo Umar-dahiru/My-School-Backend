@@ -8,6 +8,7 @@ import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { validateDocumentTemplate } from '../utils/documentTemplate.js';
 import { renderDocumentTemplateHtml } from '../utils/documentTemplateRenderer.js';
 import { createDocumentPreviewData } from '../utils/documentPreviewData.js';
+import { buildDocumentReportCardData as defaultBuildReportCardData } from './reports.js';
 
 const DOCUMENT_TYPES = ['report_card', 'broadsheet', 'transcript', 'attendance_summary', 'certificate'];
 const templateIdSchema = z.string().uuid();
@@ -29,6 +30,7 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     transaction = defaultTransaction,
     currentTenantId = defaultCurrentTenantId,
     requireFeature = defaultRequireFeature,
+    buildReportCardData = defaultBuildReportCardData,
   } = dependencies;
 
   const router = Router();
@@ -219,6 +221,43 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     const definition = validateDefinition(version.definition);
     const html = renderDocumentTemplateHtml(definition, createDocumentPreviewData());
     res.json({ html, status: version.status, sample: true });
+  });
+
+
+  router.post('/:templateId/versions/:versionId/preview/report-card', async (req, res) => {
+    const { templateId, versionId } = z.object({
+      templateId: templateIdSchema,
+      versionId: templateIdSchema,
+    }).parse(req.params);
+    const input = z.object({
+      classId: z.string().uuid(),
+      studentId: z.string().uuid(),
+      year: z.string().min(4).max(20),
+      term: z.enum(['First Term', 'Second Term', 'Third Term']),
+    }).strict().parse(req.body);
+
+    const id = schoolId();
+    const template = await queryOne(
+      'select document_type as "documentType" from document_templates where school_id = $1 and id = $2',
+      [id, templateId]
+    );
+    if (!template) throw httpError(404, 'Document template not found.');
+    if (template.documentType !== 'report_card') {
+      throw httpError(409, 'This preview endpoint supports report-card templates only.');
+    }
+
+    const version = await queryOne(
+      `select definition, status
+         from document_template_versions
+        where school_id = $1 and template_id = $2 and id = $3`,
+      [id, templateId, versionId]
+    );
+    if (!version) throw httpError(404, 'Template version not found.');
+
+    const definition = validateDefinition(version.definition);
+    const data = await buildReportCardData(input);
+    const html = renderDocumentTemplateHtml(definition, data);
+    res.json({ html, status: version.status, sample: false });
   });
 
   router.post('/:templateId/versions/:versionId/publish', async (req, res) => {
