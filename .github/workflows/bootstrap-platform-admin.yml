@@ -1,0 +1,66 @@
+name: Bootstrap Nextech Platform Administrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      admin_email:
+        description: Email address for the initial platform administrator
+        required: true
+        type: string
+      admin_name:
+        description: Full name for the initial platform administrator
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nextech-platform-admin-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: Create initial platform administrator
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DATABASE_URL: ${{ secrets.NEXTECH_MIGRATION_DATABASE_URL }}
+      JWT_SECRET: ${{ secrets.NEXTECH_JWT_SECRET }}
+      PLATFORM_ADMIN_BOOTSTRAP_PASSWORD: ${{ secrets.NEXTECH_PLATFORM_ADMIN_BOOTSTRAP_PASSWORD }}
+      ALLOW_PLATFORM_ADMIN_BOOTSTRAP: "true"
+      ADMIN_EMAIL: ${{ inputs.admin_email }}
+      ADMIN_NAME: ${{ inputs.admin_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate one-time bootstrap secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || {
+            echo "Missing GitHub Actions secret NEXTECH_MIGRATION_DATABASE_URL (use the nextech_api migration-owner connection string)."
+            exit 1
+          }
+          test "${#JWT_SECRET}" -ge 32 || {
+            echo "NEXTECH_JWT_SECRET must contain at least 32 characters."
+            exit 1
+          }
+          test "${#PLATFORM_ADMIN_BOOTSTRAP_PASSWORD}" -ge 12 || {
+            echo "NEXTECH_PLATFORM_ADMIN_BOOTSTRAP_PASSWORD must contain at least 12 characters."
+            exit 1
+          }
+          test -n "$ADMIN_EMAIL" && test -n "$ADMIN_NAME"
+
+      - name: Create the initial platform administrator
+        run: node src/scripts/grantPlatformAdmin.js "$ADMIN_EMAIL" "$ADMIN_NAME"
