@@ -348,6 +348,7 @@ export async function seedDatabase(client) {
 
 
 export async function resetDemoData() {
+  assertDemoSeedAllowed({ isProduction: config.isProduction, allowDemoReset: config.allowDemoReset });
   const tenantSchema = await pool.query("select to_regclass('public.schools') is not null as present");
   assertDemoSeedAllowed({
     isProduction: config.isProduction,
