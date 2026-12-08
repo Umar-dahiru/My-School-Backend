@@ -292,7 +292,8 @@ async function main() {
     await client.query('grant select on schools, users, school_memberships, platform_admins to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
-    await client.query('grant select on students, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select, insert on students to nextech_tenant_probe');
+    await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
@@ -430,6 +431,10 @@ async function main() {
       );
       const schoolClassA = academicClasses.rows.find((row) => row.school_id === schoolAId);
       const schoolClassB = academicClasses.rows.find((row) => row.school_id === schoolBId);
+      await client.query(
+        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
+        [schoolAId, schoolBId],
+      );
       const schoolAuthFixture = await client.query(
         `select u.status as user_status, sm.status as membership_status,
                 s.status as school_status, s.school_code
@@ -512,6 +517,24 @@ async function main() {
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
 
+        const createdStudent = await request('/api/students', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {
+            name: 'Tenant A Integration Student',
+            gender: 'Female',
+            admissionNumber: '0001',
+            classId: createdClass.body.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(createdStudent.status, 201);
+        assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
+        const studentsB = await request('/api/students', { token: loginB.body.token });
+        assert.equal(studentsB.status, 200);
+        assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
+
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
@@ -536,7 +559,7 @@ async function main() {
         );
         const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
         assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
-        console.log('Verified two-school login resolution, school-scoped class reads/writes, platform/school identity separation, and immediate membership revocation through the Express API.');
+        console.log('Verified two-school login resolution, school-scoped class/student reads and writes, platform/school identity separation, and immediate membership revocation through the Express API.');
       } finally {
         await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
       }
@@ -547,7 +570,7 @@ async function main() {
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
-    await client.query('revoke all on classes, students, school_teacher_profiles from nextech_tenant_probe');
+    await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
     await client.query('revoke all on schools from nextech_tenant_probe');
@@ -560,7 +583,7 @@ async function main() {
       + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
       + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
       + 'tenant-isolated subscription expiry (two expired; one future subscription retained), '
-      + 'forced global-identity/membership RLS, school-scoped class reads/writes, and two-school/platform authentication with membership revocation through Express.',
+      + 'forced global-identity/membership RLS, school-scoped class/student reads and writes, and two-school/platform authentication with membership revocation through Express.',
     );
   } finally {
     await client.end();
