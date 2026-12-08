@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nextech-sms-api",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "291a6964c8b44ff5a8b16b2adfe527a4"
+    }
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "EMAIL_PROVIDER": "brevo",
+    "AI_ENABLED": "false",
+    "ALLOW_DEMO_RESET": "false",
+    "CORS_ORIGIN": "https://nextechsms.vercel.app"
+  },
+  "account_id": "02eabcefc46f2a2646cc8c245c455b89"
+}

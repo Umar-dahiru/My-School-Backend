@@ -18,7 +18,9 @@
     "platform:grant-admin": "node src/scripts/grantPlatformAdmin.js",
     "billing:expire-subscriptions": "node src/scripts/expireFeatureSubscriptions.js",
     "test": "node --test",
-    "test:postgres-tenant": "node scripts/postgresTenantMigration.integration.js"
+    "test:postgres-tenant": "node scripts/postgresTenantMigration.integration.js",
+    "cloudflare:dev": "npx wrangler@4 dev",
+    "cloudflare:deploy": "npx wrangler@4 deploy"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -31,7 +33,7 @@
     "morgan": "^1.10.0",
     "nodemailer": "^10.1.1",
     "pdfkit": "^0.20.2",
-    "pg": "^8.13.1",
+    "pg": "^8.16.3",
     "zod": "^3.23.8"
   },
   "devDependencies": {

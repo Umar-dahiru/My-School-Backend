@@ -1,8 +1,8 @@
+import 'dotenv/config';
 import app from './app.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { startResumer } from './services/channelJobs.js';
-
 
 // Make sure the database is reachable before accepting requests.
 try {
@@ -13,16 +13,11 @@ try {
   process.exit(1);
 }
 
-
 const server = app.listen(config.port, () => {
   console.log(`Nextech SMS API running on http://localhost:${config.port}`);
-
-  // Carry on with announcements that were waiting (daily email limit, busy provider).
   startResumer();
 });
 
-
-// Close everything cleanly when the server is stopped.
 function shutDown() {
   server.close(() => {
     pool.end().then(() => process.exit(0));

@@ -275,6 +275,25 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     };
   });
 
+  // An explicitly teacher-approved AI or manually saved per-student comment
+  // overrides the deterministic fallback comment for this exact class period.
+  const reportStudentIds = students.map((student) => student.id);
+  const { rows: savedHeadTeacherComments } = reportStudentIds.length ? await query(
+    `select student_id as "studentId", comment
+       from report_head_teacher_comments
+      where school_id = $1 and class_id = $2
+        and academic_year = $3 and term = $4
+        and student_id = any($5::uuid[])`,
+    [currentTenantId(), classId, year, term, reportStudentIds]
+  ) : { rows: [] };
+  const savedCommentByStudent = new Map(savedHeadTeacherComments.map((item) => [item.studentId, item.comment]));
+  rows.forEach((row) => {
+    const savedComment = savedCommentByStudent.get(row.student.id);
+    if (typeof savedComment === 'string' && savedComment.trim()) {
+      row.headTeacherComment = savedComment;
+    }
+  });
+
   // Dense ranking: only complete result sets are eligible.
   const ranked = rows.filter((row) =>
     row.subjectsCount > 0 &&

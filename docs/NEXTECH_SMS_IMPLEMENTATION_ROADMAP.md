@@ -612,3 +612,46 @@ Do not advance to rollout simply because the product features are complete. Tena
 - School A then created a student in its new class. The API applied the school's admission prefix (NXT-A/0001); School B's student list did not expose the record.
 - The same integration run retained checks for two-school login, platform identity separation, membership revocation, tenant RLS, and subscription expiry.
 - GitHub Actions run 681 passed the unit/syntax job and the disposable PostgreSQL integration job. This is real API/database E2E for selected class and student workflows, not yet the full academic workflow matrix or browser automation.
+
+
+## AI foundation milestone — 8 December 2026
+
+- Created the `testing` development branch from the current `main` production baseline; implementation commits are isolated from `main`.
+- Added a server-side Gemini provider adapter pinned to `gemini-3.8-flash`, with no paid-model or alternate-provider fallback.
+- AI remains disabled by default. A server-side `GEMINI_API_KEY` and explicit `AI_ENABLED=true` are required before any provider request can occur.
+- Added strict de-identified report-comment context validation and a versioned draft-only prompt.
+- Added environment documentation and privacy restrictions. Google's Free tier may use submitted content to improve its products, so identifiable/confidential student data must not be sent.
+- Added mocked provider tests for API-key handling, model allowlisting, request shape, quota exhaustion, error redaction, and strict input validation.
+- No API key was configured, no live provider request was made, and no database, migration, seed, production branch, or deployment was touched.
+- Next: run CI on this branch; then implement school opt-in/entitlement checks, tenant-scoped academic context assembly, persistent draft lifecycle and teacher approval before connecting the frontend.
+
+- Pull request #19 is open and ready for review against `main`; repository CI is configured for pull requests targeting `main`. The new PR head is awaiting its automated checks. No merge or deployment is authorized by this step.
+
+
+## AI persistence and optional-feature milestone — 8 December 2026
+
+- Registered `ai_assistant` as an optional SaaS feature key; schools must have an active subscription before AI routes are exposed.
+- Added staged migration `20261214_nextech_ai_assistant.sql` for explicit school opt-in, tenant-owned comment drafts, approval records, and usage metadata.
+- The migration pins provider/model values, stores only a context fingerprint (not raw prompts or API keys), adds same-school student/class/draft composite foreign keys, and applies forced tenant RLS to all four AI tables.
+- Added migration/feature-registry tests and included the AI tables in the disposable PostgreSQL RLS integration harness, including a cross-tenant AI-settings insert denial check.
+- The migration is not executed against any database. PostgreSQL integration and repository CI results remain pending; no CI run/status is currently visible for PR #19.
+- Implemented authenticated `/api/ai` routes for school opt-in/opt-out, academic-context draft generation, listing/viewing, teacher edits, regeneration, approval, and discard.
+- AI context is assembled server-side from tenant-scoped assessment rows after class-assignment, student-period, school-opt-in, and active-feature checks. Only de-identified class/academic summaries are sent to Gemini; student IDs are used only for tenant-local persistence.
+- Added a serialized per-school monthly request allowance (default 50, configurable with `AI_MONTHLY_REQUEST_LIMIT`) plus platform-wide atomic Gemini request buckets shared across all schools and API instances: default 10 requests/minute and 100/day (`AI_GLOBAL_REQUESTS_PER_MINUTE`, `AI_GLOBAL_REQUESTS_PER_DAY`). The global table contains no school/user data and is protected by a dedicated RLS context flag; these are Nextech safety caps, not Google's published quota values, and must be tuned below the actual Google AI Studio project limits.
+- Backend GitHub Actions run 782 passed JavaScript syntax validation, all 157 unit/API tests, and disposable PostgreSQL 16 migration/RLS integration for the shared quota table.
+- Teacher approval now atomically stores the exact final wording in `ai_comment_approvals` and writes it to `report_head_teacher_comments` for the same school, student, class, year and term. The report builder loads that saved comment and uses it in the Head Teacher's Comment field, while retaining the deterministic generated comment as fallback.
+- Backend GitHub Actions run 754 passed JavaScript syntax validation, all 155 unit/API tests, and the disposable PostgreSQL 16 tenant migration/RLS integration. This validates the staged AI migration in disposable CI only; it has not been applied to a school database.
+- Implemented the frontend AI panel on `My-school-frontend:testing-environment`: school administrators can review the Gemini Free-tier notice and enable/disable AI; teachers can generate, reopen, edit, save, regenerate, approve/publish, and discard Head Teacher comment drafts from each student record. The report PDF cache is invalidated after publication.
+- Frontend GitHub Actions run 31 passed JavaScript syntax validation. No browser E2E was run, and the frontend still points to its existing testing API host; this UI is not live until the backend branch, migration, and Gemini secret are deployed/configured.
+- Added API tests for explicit school opt-in, academic-context minimization, unexpected student-field rejection, and global quota rejection before provider invocation. Backend GitHub Actions run 806 passed all 157 tests and disposable PostgreSQL 16 migration/RLS integration. The database integration now exercises the real `/api/ai` router against a disposable tenant database with an injected fake provider: it verifies active feature entitlement, school opt-in, academic context assembly, de-identified provider prompts, draft approval write-through, global minute/day reservations, usage logging, and cross-tenant student denial.
+- No Gemini key was configured, no live provider request was made, no staged migration was executed, and no production deployment or merge occurred.
+
+
+## Shared Gemini quota protection — 8 December 2026
+
+- Added staged migration `20261215_nextech_ai_platform_quota.sql` for a global, provider/model-scoped request bucket table with minute and day windows.
+- Every AI generation atomically reserves both shared buckets before calling Gemini. The counters are shared across schools and backend instances, and global quota denial returns HTTP 429 without a provider call.
+- The global quota table contains no school/user identifiers. Forced RLS requires the dedicated `app.ai_quota_context` flag; tenant tables remain protected by their own `app.tenant_id` policies.
+- Default Nextech safety caps: 10 requests per minute and 100 per day. Both are configurable with `AI_GLOBAL_REQUESTS_PER_MINUTE` and `AI_GLOBAL_REQUESTS_PER_DAY`; these are application caps, not Google's published quotas.
+- Backend GitHub Actions run 782 passed syntax validation, 157 unit/API tests, and the disposable PostgreSQL 16 migration/RLS integration.
+- The migration remains staged. No existing school database, production deployment, or live Gemini key was touched.

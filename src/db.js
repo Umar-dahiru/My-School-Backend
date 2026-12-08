@@ -4,7 +4,10 @@ import { config } from './config.js';
 
 pg.types.setTypeParser(1082, (value) => value);
 
-export const pool = new pg.Pool({
+const requestDatabaseClient = new AsyncLocalStorage();
+const isCloudflareWorker = process.env.CLOUDFLARE_WORKER === 'true';
+
+const nativePool = isCloudflareWorker ? null : new pg.Pool({
   connectionString: config.databaseUrl,
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
   max: 10,
@@ -14,9 +17,60 @@ export const pool = new pg.Pool({
   connectionTimeoutMillis: 15000,
 });
 
-pool.on('error', (error) => {
-  console.error('Unexpected database error:', error.message);
-});
+function currentDatabaseClient() {
+  return requestDatabaseClient.getStore() || null;
+}
+
+/**
+ * Cloudflare Workers use one short-lived pg Client per incoming request.
+ * Hyperdrive owns the upstream connection pool; this ALS scope prevents a
+ * Client from being shared between concurrent Worker requests.
+ */
+export function runWithDatabaseClient(client, callback) {
+  if (!isCloudflareWorker) {
+    throw new Error('Request-scoped database clients are only available in Cloudflare Workers.');
+  }
+  return requestDatabaseClient.run(client, callback);
+}
+
+export const pool = {
+  async connect() {
+    const requestClient = currentDatabaseClient();
+    if (requestClient) {
+      return {
+        query: requestClient.query.bind(requestClient),
+        release() {},
+      };
+    }
+    if (!nativePool) {
+      throw new Error('No request-scoped database client is active in this Worker invocation.');
+    }
+    return nativePool.connect();
+  },
+
+  query(...args) {
+    const requestClient = currentDatabaseClient();
+    if (requestClient) return requestClient.query(...args);
+    if (!nativePool) {
+      throw new Error('No request-scoped database client is active in this Worker invocation.');
+    }
+    return nativePool.query(...args);
+  },
+
+  on(...args) {
+    return nativePool?.on(...args);
+  },
+
+  end() {
+    return nativePool?.end() || Promise.resolve();
+  },
+};
+
+if (nativePool) {
+  nativePool.on('error', (error) => {
+    console.error('Unexpected database error:', error.message);
+  });
+}
 
 const tenantContext = new AsyncLocalStorage();
 const CONNECTION_PROBLEM = /Connection terminated|connection timeout|ECONNRESET|ETIMEDOUT|terminating connection/i;
@@ -29,7 +83,6 @@ export function currentPlatformContext() {
   return tenantContext.getStore()?.platformAuth === true;
 }
 
-/** Allows tightly scoped global identity lookup while operating for one school. */
 export function runWithTenantIdentityLookup(schoolId, callback) {
   if (!schoolId) throw new TypeError('A school ID is required for tenant identity lookup.');
   const current = currentTenantId();
@@ -39,17 +92,11 @@ export function runWithTenantIdentityLookup(schoolId, callback) {
   return tenantContext.run({ schoolId, identityLookup: true }, callback);
 }
 
-/** Platform operators need an explicit global context for global control-plane queries. */
 export function runWithPlatformContext(callback) {
   if (currentTenantId()) throw new Error('Platform context cannot be entered from a school tenant context.');
   return tenantContext.run({ platformAuth: true }, callback);
 }
 
-/**
- * Establishes an immutable tenant scope for the asynchronous request chain.
- * Tenant-aware query helpers use SET LOCAL inside a short transaction, so
- * pooled connections never retain a tenant ID after they are released.
- */
 export function runWithTenantContext(schoolId, callback) {
   if (!schoolId) throw new TypeError('A school ID is required for tenant context.');
   const current = currentTenantId();
@@ -60,6 +107,11 @@ export function runWithTenantContext(schoolId, callback) {
 }
 
 async function withRetry(run) {
+  // A Worker request owns exactly one client. Reusing a failed client would
+  // make a retry unsafe; let the request fail and let the next invocation
+  // establish a fresh Hyperdrive-backed connection.
+  if (currentDatabaseClient()) return run();
+
   try {
     return await run();
   } catch (error) {
@@ -104,10 +156,6 @@ export async function queryOne(text, params) {
   return result.rows[0];
 }
 
-/**
- * Multi-statement transaction. Tenant context is set transaction-locally.
- * Pass the callback client to every query in the transaction.
- */
 export async function transaction(callback) {
   const client = await pool.connect();
   const schoolId = currentTenantId();

@@ -1,0 +1,88 @@
+name: Deploy Nextech SMS API to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nextech-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-cloudflare]')
+    name: Deploy Nextech API Worker
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate Worker bundle
+        run: npx wrangler@4 deploy --dry-run --outdir /tmp/nextech-worker-build
+
+      - name: Validate required deployment secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          JWT_SECRET: ${{ secrets.NEXTECH_JWT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || {
+            echo "Missing GitHub Actions secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          }
+          test "${#JWT_SECRET}" -ge 32 || {
+            echo "NEXTECH_JWT_SECRET must contain at least 32 characters."
+            exit 1
+          }
+
+      - name: Deploy Worker code
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler@4 deploy
+
+      - name: Configure JWT signing secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          JWT_SECRET: ${{ secrets.NEXTECH_JWT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$JWT_SECRET" || {
+            echo "Missing GitHub Actions secret NEXTECH_JWT_SECRET."
+            exit 1
+          }
+          printf '%s' "$JWT_SECRET" | npx wrangler@4 secret put JWT_SECRET --name nextech-sms-api
+
+      - name: Configure optional provider secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BREVO_API_KEY: ${{ secrets.NEXTECH_BREVO_API_KEY }}
+          TEXTFLOW_API_TOKEN: ${{ secrets.NEXTECH_TEXTFLOW_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.NEXTECH_GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$BREVO_API_KEY" ]; then
+            printf '%s' "$BREVO_API_KEY" | npx wrangler@4 secret put BREVO_API_KEY --name nextech-sms-api
+          fi
+          if [ -n "$TEXTFLOW_API_TOKEN" ]; then
+            printf '%s' "$TEXTFLOW_API_TOKEN" | npx wrangler@4 secret put TEXTFLOW_API_TOKEN --name nextech-sms-api
+          fi
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf '%s' "$GEMINI_API_KEY" | npx wrangler@4 secret put GEMINI_API_KEY --name nextech-sms-api
+          fi

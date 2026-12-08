@@ -49,6 +49,8 @@ const migrationPaths = [
   '20261210_nextech_core_tenant_foreign_keys.sql',
   '20261211_nextech_operational_tenant_foreign_keys.sql',
   '20261212_nextech_tenant_association_keys.sql',
+  '20261214_nextech_ai_assistant.sql',
+  '20261215_nextech_ai_platform_quota.sql',
 ];
 
 const tenantTables = [
@@ -67,6 +69,7 @@ const tenantTables = [
   'document_templates', 'document_template_versions',
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
   'school_feature_order_events',
+  'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
 ];
 
 async function main() {
@@ -295,6 +298,13 @@ async function main() {
     await client.query('grant select, insert on students to nextech_tenant_probe');
     await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
+    await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
+    await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
 
@@ -306,6 +316,10 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
+      [schoolAId, schoolBId],
+    );
 
     // Seed one row per tenant as the privileged migration-test owner, then
     // prove a restricted school-A session cannot read school B's row.
@@ -354,6 +368,44 @@ async function main() {
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
       const visible = await client.query('select school_id from school_feature_orders');
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
+
+      await client.query('savepoint cross_tenant_ai_insert');
+      await assert.rejects(
+        client.query(
+          'insert into ai_feature_settings (school_id, enabled) values ($1, false)',
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_ai_insert');
+
+      // The global quota table is invisible to ordinary tenant context. Its
+      // dedicated flag grants access only to that table, not other schools.
+      await client.query('savepoint quota_context_denied');
+      await assert.rejects(
+        client.query(
+          `insert into ai_platform_quota_buckets
+             (provider, model, bucket_type, bucket_start, request_count)
+           values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint quota_context_denied');
+      const hiddenQuota = await client.query('select count(*)::int as count from ai_platform_quota_buckets');
+      assert.equal(hiddenQuota.rows[0].count, 0);
+
+      await client.query("select set_config('app.ai_quota_context', 'true', true)");
+      await client.query(
+        `insert into ai_platform_quota_buckets
+           (provider, model, bucket_type, bucket_start, request_count)
+         values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+      );
+      const visibleQuota = await client.query('select request_count from ai_platform_quota_buckets');
+      assert.equal(visibleQuota.rows[0].request_count, 1);
+      const stillTenantScoped = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(stillTenantScoped.rows.map((row) => row.school_id), [schoolAId]);
 
       await client.query('savepoint cross_tenant_insert');
       await assert.rejects(
@@ -435,6 +487,10 @@ async function main() {
         "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
         [schoolAId, schoolBId],
       );
+      await client.query(
+        'update settings set require_approval = false where school_id = $1',
+        [schoolAId],
+      );
       const schoolAuthFixture = await client.query(
         `select u.status as user_status, sm.status as membership_status,
                 s.status as school_status, s.school_code
@@ -450,6 +506,189 @@ async function main() {
       assert.equal(schoolAuthFixture.rows[0].school_status, 'active');
       assert.equal(schoolAuthFixture.rows[0].school_code, 'NXT-AAAAAA');
       assert.equal(await bcrypt.compare(password, passwordHash), true);
+
+      // Seed a real, opted-in AI feature subscription and academic records.
+      // The API is exercised through the restricted application DB role and
+      // an injected fake provider; no external Gemini request is made.
+      const aiFeature = await client.query(
+        `insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
+         values ('ai_assistant', 'AI Assistant', 'Teacher-reviewed report comments', 0, 'NGN', true)
+         on conflict (feature_key) do update set is_active = true
+         returning id`,
+      );
+      const aiOrder = await client.query(
+        `insert into school_feature_orders (school_id, academic_year, term, revision, status)
+         values ($1, '2026/2027', 'First Term', 2, 'approved') returning id`,
+        [schoolAId],
+      );
+      const aiOrderItem = await client.query(
+        `insert into school_feature_order_items
+           (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+            price_per_term_snapshot, currency)
+         values ($1, $2, $3, 'ai_assistant', 'AI Assistant', 0, 'NGN')
+         returning id`,
+        [schoolAId, aiOrder.rows[0].id, aiFeature.rows[0].id],
+      );
+      await client.query(
+        `insert into school_feature_subscriptions
+           (school_id, feature_id, order_id, order_item_id, academic_year, term,
+            feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+            currency, status, expires_at)
+         values ($1, $2, $3, $4, '2026/2027', 'First Term',
+                 'ai_assistant', 'AI Assistant', 0, 'NGN', 'active', now() + interval '30 days')`,
+        [schoolAId, aiFeature.rows[0].id, aiOrder.rows[0].id, aiOrderItem.rows[0].id],
+      );
+      await client.query(
+        `insert into ai_feature_settings
+           (school_id, enabled, policy_version, opted_in_by, opted_in_at, updated_by)
+         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)
+         on conflict (school_id) do update
+           set enabled = true, policy_version = excluded.policy_version,
+               opted_in_by = excluded.opted_in_by, opted_in_at = excluded.opted_in_at,
+               updated_by = excluded.updated_by, updated_at = now()`,
+        [schoolAId, schoolUserId],
+      );
+
+      const aiSubject = await client.query(
+        `insert into subjects (school_id, name, code, levels)
+         values ($1, 'Mathematics', 'AI-MATH', array['Primary']) returning id`,
+        [schoolAId],
+      );
+      const aiStudents = await client.query(
+        `insert into students (school_id, admission_no, full_name, gender, class_id, status)
+         values ($1, 'AI-A-001', 'AI Integration Student A', 'Male', $2, 'Active'),
+                ($3, 'AI-B-001', 'AI Integration Student B', 'Female', $4, 'Active')
+         returning id, school_id`,
+        [schoolAId, schoolClassA.id, schoolBId, schoolClassB.id],
+      );
+      const aiStudentAId = aiStudents.rows.find((row) => row.school_id === schoolAId).id;
+      const aiStudentBId = aiStudents.rows.find((row) => row.school_id === schoolBId).id;
+      await client.query(
+        `insert into assessments
+           (school_id, student_id, class_id, subject_id, teacher_id,
+            academic_year, term, ca1, ca2, ca3, exam)
+         values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 15, 15, 15, 30)`,
+        [schoolAId, aiStudentAId, schoolClassA.id, aiSubject.rows[0].id, schoolUserId],
+      );
+
+      const aiExpress = (await import('express')).default;
+      const { createServer: createAiServer } = await import('node:http');
+      const { createAiRouter } = await import('../src/routes/ai.js');
+      const { errorHandler: aiErrorHandler } = await import('../src/middleware/errors.js');
+      const aiDb = await import('../src/db.js');
+      let aiProviderCalls = 0;
+      let aiPrompt = '';
+      const aiTestApp = aiExpress();
+      aiTestApp.use(aiExpress.json());
+      aiTestApp.use((req, _res, next) => aiDb.runWithTenantContext(schoolAId, () => {
+        req.user = {
+          id: schoolUserId,
+          role: 'admin',
+          membershipRole: 'school_admin',
+          schoolId: schoolAId,
+        };
+        next();
+      }));
+      aiTestApp.use('/api/ai', createAiRouter({
+        aiConfig: {
+          enabled: true,
+          apiKey: 'disposable-integration-key',
+          model: 'gemini-3.8-flash',
+          monthlyLimit: 10,
+          globalRequestsPerMinute: 10,
+          globalRequestsPerDay: 100,
+          maxOutputTokens: 100,
+        },
+        generateText: async ({ prompt }) => {
+          aiProviderCalls += 1;
+          aiPrompt = prompt;
+          return {
+            text: 'The learner demonstrates steady progress and should continue practising.',
+            usage: { promptTokenCount: 35, candidatesTokenCount: 14 },
+          };
+        },
+      }));
+      aiTestApp.use(aiErrorHandler);
+      const aiHttpServer = createAiServer(aiTestApp);
+      await new Promise((resolve) => aiHttpServer.listen(0, '127.0.0.1', resolve));
+      const aiBaseUrl = 'http://127.0.0.1:' + aiHttpServer.address().port + '/api/ai';
+
+      try {
+        const aiDraftResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            studentId: aiStudentAId,
+            classId: schoolClassA.id,
+            academicYear: '2026/2027',
+            term: 'First Term',
+          }),
+        });
+        assert.equal(aiDraftResponse.status, 201, 'An opted-in, entitled school admin must be able to create an AI draft.');
+        const aiDraft = await aiDraftResponse.json();
+        assert.equal(aiDraft.status, 'draft');
+        assert.equal(aiProviderCalls, 1);
+        assert.match(aiPrompt, /Mathematics/);
+        assert.doesNotMatch(aiPrompt, /AI Integration Student A|AI-A-001/);
+
+        const finalAiComment = 'Teacher-approved comment from the disposable AI API integration test.';
+        const aiApprovalResponse = await fetch(aiBaseUrl + '/report-comments/' + aiDraft.id + '/approve', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ finalText: finalAiComment }),
+        });
+        assert.equal(aiApprovalResponse.status, 200, 'The teacher-approved draft must publish to the report-card comment field.');
+        const aiApproval = await aiApprovalResponse.json();
+        assert.equal(aiApproval.reportCardUpdated, true);
+        assert.equal(aiApproval.status, 'approved');
+
+        const savedAiComment = await aiDb.runWithTenantContext(
+          schoolAId,
+          () => aiDb.query(
+            `select comment from report_head_teacher_comments
+              where school_id = $1 and student_id = $2 and class_id = $3
+                and academic_year = '2026/2027' and term = 'First Term'`,
+            [schoolAId, aiStudentAId, schoolClassA.id],
+          ),
+        );
+        assert.equal(savedAiComment.rows[0]?.comment, finalAiComment);
+
+        const usageEvents = await aiDb.runWithTenantContext(
+          schoolAId,
+          () => aiDb.query(
+            `select request_status from ai_usage_events
+              where school_id = $1 and user_id = $2 order by created_at desc limit 1`,
+            [schoolAId, schoolUserId],
+          ),
+        );
+        assert.equal(usageEvents.rows[0]?.request_status, 'succeeded');
+
+        const globalBuckets = await client.query(
+          `select bucket_type, request_count from ai_platform_quota_buckets
+            where provider = 'gemini' and model = 'gemini-3.8-flash'`,
+        );
+        assert.deepEqual(
+          globalBuckets.rows.map((row) => row.bucket_type).sort(),
+          ['day', 'minute'],
+          'A successful request must reserve both global quota buckets.',
+        );
+        assert.ok(globalBuckets.rows.every((row) => row.request_count === 1));
+
+        const crossTenantResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            studentId: aiStudentBId,
+            classId: schoolClassA.id,
+            academicYear: '2026/2027',
+            term: 'First Term',
+          }),
+        });
+        assert.equal(crossTenantResponse.status, 404, 'A school-A request must not resolve a school-B student.');
+        assert.equal(aiProviderCalls, 1, 'Cross-tenant student access must be rejected before the provider call.');
+      } finally {
+        await new Promise((resolve, reject) => aiHttpServer.close((error) => error ? reject(error) : resolve()));
+      }
 
       const platformUser = await client.query(
         "insert into users (role, name, email, password_hash, status) values ('admin', 'Nextech Platform Admin', 'platform-login@nextech.test', $1, 'active') returning id",
@@ -568,6 +807,9 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments from nextech_tenant_probe');
+    await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
+    await client.query('revoke all on assessments, assessment_sheets, student_class_history, teacher_assignments from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');

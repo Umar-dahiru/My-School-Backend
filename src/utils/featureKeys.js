@@ -9,6 +9,7 @@ export const FEATURE_KEYS = Object.freeze({
   SMS_MESSAGING: 'sms_messaging',
   EMAIL_MESSAGING: 'email_messaging',
   DOCUMENT_DESIGNER: 'document_designer',
+  AI_ASSISTANT: 'ai_assistant',
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -41,6 +42,12 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     name: 'Document Designer',
     description: 'Create, validate, version, and publish school academic document templates.',
     routes: Object.freeze(['/api/document-templates']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.AI_ASSISTANT,
+    name: 'AI Assistant',
+    description: 'Generate teacher-reviewed academic comment drafts using the approved free AI provider.',
+    routes: Object.freeze(['/api/ai']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.EMAIL_MESSAGING,

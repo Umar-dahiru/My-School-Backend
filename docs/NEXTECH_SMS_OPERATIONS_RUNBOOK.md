@@ -18,9 +18,11 @@ The project owner has identified these separate database environments:
 
 | Environment | Intended purpose | Operational restriction |
 |---|---|---|
-| Neon Sava1 | Testing/staging | Do not connect or modify without explicit authorization |
-| Neon Sava2 | Real school production data | Production data; no access or change without explicit authorization |
-| Nextech SMS Cloudflare Neon DB | Separate new Nextech database | Keep isolated; no access or change without explicit authorization |
+| Neon Sava1 | Legacy testing/staging | Keep separate; do not use for Nextech production |
+| Neon Sava2 | Ibnu Abbas real-school production data | Preserve; do not connect, migrate, or rotate credentials without separate explicit authorization |
+| Nextech SMS Cloudflare Neon DB | Nextech SMS production database | Primary database for the Cloudflare-hosted Nextech backend; schema rollout remains gated by disposable validation and an approved migration plan |
+
+The Nextech API is intended to run on Cloudflare Workers, with Neon PostgreSQL reached through Cloudflare Hyperdrive. Render is not part of the Nextech backend hosting architecture.
 
 The exact connection strings and hosting URLs belong in the approved secret manager/environment configuration, not in this document or Git.
 
@@ -50,7 +52,7 @@ Never commit `.env` files or real credentials. Use separate secrets for local, s
 5. Do not start the API if startup would connect to an unapproved database.
 6. Do not run `npm run migrate`, `npm run seed`, `npm run db:setup`, or `npm run db:init` unless explicitly authorized for a disposable local database.
 7. Review diffs and SQL placeholders before committing.
-8. Keep all authorized repository edits on `main` until the owner changes the branch instruction.
+8. Keep the Cloudflare adapter and deployment preparation on the authorized `testing` branch. Do not merge into `main` or switch production traffic without a separate release decision.
 
 ## 5. Migration validation procedure
 
@@ -168,14 +170,14 @@ Do not assume rolling back application code automatically reverses a database mi
 
 ## 11. Current operational blockers
 
-- The staged multi-tenant migrations have passed a representative disposable PostgreSQL 16 CI fixture; they have not been executed in staging or production.
+- The staged multi-tenant migrations have passed a representative disposable PostgreSQL 16 CI fixture; they have not been executed in the Nextech production database.
 - Legacy seed/reset scripts are not safe for production multi-tenancy.
 - Background channel jobs capture and re-establish tenant context; provider callback/retry and complete concurrent delivery validation remain open.
 - Subscription expiry service and guarded CLI entry point are implemented and verified against disposable PostgreSQL with the restricted app role; no scheduled execution environment has been configured or run.
 - The SaaS platform portal has an initial frontend implementation and syntax CI, but no browser end-to-end tests or deployment.
 - Public branding/logo routes require explicit school resolution.
 - Full monitoring, backup/restore validation, and incident response procedures have not been demonstrated.
-- No deployment is authorized by this runbook.
+- Cloudflare Worker scaffolding is being prepared on the backend `testing` branch. Production deployment remains gated on a successful Worker bundle build, required Cloudflare secrets, approved database schema rollout, and API/tenant-isolation smoke tests.
 
 
 ## Legacy schema setup guard — 8 December 2026
