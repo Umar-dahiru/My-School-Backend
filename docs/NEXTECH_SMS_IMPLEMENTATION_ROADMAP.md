@@ -624,3 +624,5 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added mocked provider tests for API-key handling, model allowlisting, request shape, quota exhaustion, error redaction, and strict input validation.
 - No API key was configured, no live provider request was made, and no database, migration, seed, production branch, or deployment was touched.
 - Next: run CI on this branch; then implement school opt-in/entitlement checks, tenant-scoped academic context assembly, persistent draft lifecycle and teacher approval before connecting the frontend.
+
+- Pull request #19 is open and ready for review against `main`; repository CI is configured for pull requests targeting `main`. The new PR head is awaiting its automated checks. No merge or deployment is authorized by this step.
