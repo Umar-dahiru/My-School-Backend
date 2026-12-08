@@ -253,3 +253,10 @@ The command checks the tenant schema, locks the user row, refuses any account wi
 - GitHub Actions run 644 used the disposable PostgreSQL 16 service and restricted non-owner application role to execute the real tenant-aware expiry service.
 - Two past-due subscriptions across two schools were expired and two school-scoped expiry events were inserted. A future-dated subscription remained active. The service processed all three test tenants (including the legacy fixture tenant) without a tenant failure.
 - This proves the service's SQL/RLS behavior in the disposable fixture, not scheduled execution, production credentials, monitoring/alerting, or provider renewal workflows.
+
+
+## Messaging delivery test evidence — 8 December 2026
+
+- GitHub Actions run 648 passed 132 automated tests. Delivery-engine tests cover partial provider failures, address-level rejection, fatal account errors, rate limiting, daily quota truncation, repeated failures, and continuation after recovery.
+- Tenant-aware background-job tests verify tenant context is captured and re-established for asynchronous work and that identical announcement IDs in different schools do not collide.
+- These are deterministic service/unit tests, not live Brevo/Gmail/TextFlow sandbox tests. Provider callback reconciliation, idempotency around a provider success followed by a database persistence failure, and monitoring/alerts remain open.
