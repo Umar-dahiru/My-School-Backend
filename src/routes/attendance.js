@@ -225,7 +225,7 @@ router.put('/bulk', async (req, res) => {
       `insert into attendance (school_id, student_id, class_id, attendance_date, status, marked_by)
        select $1::uuid, s.student_id, $3::uuid, $4::date, s.status, $5::uuid
          from unnest($2::uuid[], $6::text[]) as s(student_id, status)
-       on conflict (student_id, attendance_date)
+       on conflict (school_id, student_id, attendance_date)
        do update set status = excluded.status,
                      class_id = excluded.class_id,
                      marked_by = excluded.marked_by,
