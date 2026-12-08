@@ -826,3 +826,10 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
 - This is mocked context coverage, not a live PostgreSQL/RLS integration test.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## CI verification — tenant-aware upsert targets — 8 December 2026
+
+- GitHub Actions run 463 passed JavaScript syntax validation and the full test suite: 89 passed, 0 failed.
+- Static tests verify the seven runtime ON CONFLICT targets now include school_id and align with the staged tenant-scoped business-key constraints.
+- These tests do not run the migrations or prove PostgreSQL conflict inference. No database, migration, seed, or deployment operation was performed.
