@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { randomUUID } from 'crypto';
 import { pathToFileURL } from 'url';
 import bcrypt from 'bcryptjs';
