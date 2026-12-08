@@ -146,3 +146,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - The global users email uniqueness remains intentional because users are global identities with multiple school memberships.
 - Added static migration-coverage tests. The migration is not wired into the runner and has not been executed. PostgreSQL constraint discovery, duplicate handling, migration rollback, and actual RLS behaviour remain unverified.
 - Composite tenant foreign keys remain a separate critical task; tenant-aware unique constraints alone do not prevent cross-school relationships.
+
+
+## Core academic composite foreign keys — 8 December 2026
+
+- Added a staged migration to enforce same-school relationships for classes, subjects, students, class-subject links, teacher assignments, and assessments.
+- The migration creates required unique parent keys on (school_id, id) for classes, subjects, and students, then adds 12 composite foreign keys. Teacher identities are checked against same-school memberships.
+- Existing single-column foreign keys remain in place to preserve legacy delete semantics. Composite constraints are deferrable so nullable legacy relationships that use SET NULL can complete their existing delete action before commit-time validation.
+- Added static migration-coverage tests. The migration is staged only; no SQL was executed. Existing data validation, PostgreSQL trigger behaviour, delete semantics, and two-school relationship tests remain mandatory before rollout.
+- This covers core academic relationships only. Attendance, exams, report records, announcements, term attendance, billing, and document designer relations remain to be audited and constrained.
