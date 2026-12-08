@@ -357,12 +357,6 @@ async function main() {
       [schoolAId, schoolBId],
     );
     await client.query(
-      `insert into settings (school_id, school_name, short_name, academic_year)
-       values ($1, 'Tenant A School', 'Tenant A', '2026/2027'),
-              ($2, 'Tenant B School', 'Tenant B', '2026/2027')`,
-      [schoolAId, schoolBId],
-    );
-    await client.query(
       'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
       [schoolAId, schoolBId],
     );
