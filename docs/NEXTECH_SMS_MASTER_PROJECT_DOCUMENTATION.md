@@ -802,3 +802,11 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
 - Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
 - This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
+
+
+## CI verification — transaction client consistency — 8 December 2026
+
+- GitHub Actions run 414 passed JavaScript syntax validation and the full test suite: 74 passed, 0 failed.
+- The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
+- This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
+- No database connection, migration, seed, or deployment was performed.
