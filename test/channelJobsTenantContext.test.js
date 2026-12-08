@@ -43,3 +43,28 @@ test('delivery jobs cannot be scheduled without a school tenant context', () => 
   );
   assert.equal(isRunning('test', 'announcement-2'), false);
 });
+
+test('same channel and announcement can run independently for two school tenants', async () => {
+  const observed = [];
+  let finishA;
+  let finishB;
+  const doneA = new Promise((resolve) => { finishA = resolve; });
+  const doneB = new Promise((resolve) => { finishB = resolve; });
+
+  runWithTenantContext(SCHOOL_A, () => {
+    assert.equal(scheduleTenantJob('test', 'shared-announcement', async () => {
+      observed.push(currentTenantId());
+      finishA();
+    }), true);
+  });
+
+  runWithTenantContext(SCHOOL_B, () => {
+    assert.equal(scheduleTenantJob('test', 'shared-announcement', async () => {
+      observed.push(currentTenantId());
+      finishB();
+    }), true);
+  });
+
+  await Promise.all([doneA, doneB]);
+  assert.deepEqual(observed.sort(), [SCHOOL_A, SCHOOL_B].sort());
+});
