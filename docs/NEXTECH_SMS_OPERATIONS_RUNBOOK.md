@@ -171,7 +171,7 @@ Do not assume rolling back application code automatically reverses a database mi
 - The staged multi-tenant migrations have passed a representative disposable PostgreSQL 16 CI fixture; they have not been executed in staging or production.
 - Legacy seed/reset scripts are not safe for production multi-tenancy.
 - Background channel jobs capture and re-establish tenant context; provider callback/retry and complete concurrent delivery validation remain open.
-- Subscription expiry service and guarded CLI entry point are implemented, but no scheduled execution environment has been configured or run.
+- Subscription expiry service and guarded CLI entry point are implemented and verified against disposable PostgreSQL with the restricted app role; no scheduled execution environment has been configured or run.
 - The SaaS platform portal has an initial frontend implementation and syntax CI, but no browser end-to-end tests or deployment.
 - Public branding/logo routes require explicit school resolution.
 - Full monitoring, backup/restore validation, and incident response procedures have not been demonstrated.
@@ -246,3 +246,10 @@ The command checks the tenant schema, locks the user row, refuses any account wi
 - Configure the command only in a dedicated scheduled-job environment with the approved Nextech database URL and credentials. Do not reuse Sava1, Sava2, or production credentials for tests.
 - The job enumerates schools, processes each school's expired subscriptions in its own tenant transaction, and inserts expiry events atomically. It reports per-school failures and exits nonzero if any tenant fails.
 - The command has not been scheduled or executed against a real database. Before enabling a schedule, validate the target environment, backup/restore posture, job logs, alerting, and retry policy, then obtain explicit release authorization.
+
+
+## Subscription expiry database verification — 8 December 2026
+
+- GitHub Actions run 644 used the disposable PostgreSQL 16 service and restricted non-owner application role to execute the real tenant-aware expiry service.
+- Two past-due subscriptions across two schools were expired and two school-scoped expiry events were inserted. A future-dated subscription remained active. The service processed all three test tenants (including the legacy fixture tenant) without a tenant failure.
+- This proves the service's SQL/RLS behavior in the disposable fixture, not scheduled execution, production credentials, monitoring/alerting, or provider renewal workflows.
