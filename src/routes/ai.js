@@ -447,7 +447,9 @@ export function createAiRouter(dependencies = {}) {
     const { draftId } = z.object({ draftId: idSchema }).parse(req.params);
     const input = approveDraftSchema.parse(req.body);
     const existing = await queryOne(
-      `select id, class_id as "classId", created_by as "createdBy", draft_text as "draftText", status
+      `select id, student_id as "studentId", class_id as "classId",
+              academic_year as "academicYear", term,
+              created_by as "createdBy", draft_text as "draftText", status
          from ai_comment_drafts where school_id = $1 and id = $2`,
       [schoolId(), draftId]
     );
@@ -458,7 +460,7 @@ export function createAiRouter(dependencies = {}) {
 
     const approved = await transaction(async (client) => {
       const locked = (await client.query(
-        'select id, status from ai_comment_drafts where school_id = $1 and id = $2 for update',
+        'select id, status, student_id, class_id, academic_year, term from ai_comment_drafts where school_id = $1 and id = $2 for update',
         [schoolId(), draftId]
       )).rows[0];
       if (!locked || locked.status !== 'draft') throw httpError(409, 'This draft has already been approved or discarded.');
@@ -471,13 +473,24 @@ export function createAiRouter(dependencies = {}) {
         [schoolId(), draftId, input.finalText, req.user.id, input.finalText !== existing.draftText]
       )).rows[0];
       await client.query(
+        `insert into report_head_teacher_comments
+           (school_id, student_id, class_id, academic_year, term, comment, updated_by)
+         values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (school_id, student_id, class_id, academic_year, term) do update
+           set comment = excluded.comment,
+               updated_by = excluded.updated_by,
+               updated_at = now()`,
+        [schoolId(), locked.student_id, locked.class_id, locked.academic_year,
+          locked.term, input.finalText, req.user.id]
+      );
+      await client.query(
         `update ai_comment_drafts set status = 'approved', updated_at = now()
           where school_id = $1 and id = $2`,
         [schoolId(), draftId]
       );
       return approval;
     });
-    res.json({ draftId, status: 'approved', approval: approved, reportCardUpdated: false });
+    res.json({ draftId, status: 'approved', approval: approved, reportCardUpdated: true });
   });
 
   router.delete('/report-comments/:draftId', async (req, res) => {
