@@ -193,3 +193,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Confirmed that public branding already required an explicit school code, but its settings join ran without a tenant context and could be blocked by forced RLS.
 - Updated branding lookup to resolve the active school first, then read the settings row inside runWithTenantContext(schoolId). Unknown/inactive schools fail before entering tenant context.
 - Added tests for context propagation, unknown-school rejection, and missing settings. CI verification is pending.
+
+
+## CI verification — public branding tenant context — 8 December 2026
+
+- GitHub Actions run 448 passed JavaScript syntax validation and the full test suite: 87 passed, 0 failed.
+- New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
+- This is mocked context coverage, not a live PostgreSQL/RLS integration test.
+- No database, migration, seed, or deployment operation was performed.
