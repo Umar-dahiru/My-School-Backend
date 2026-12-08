@@ -264,7 +264,13 @@ export function createAiRouter(dependencies = {}) {
         maxOutputTokens: Math.min(800, Math.max(32, Number(aiConfig?.maxOutputTokens) || 400)),
         temperature: 0.3,
       });
-      const draftText = z.string().trim().min(1).max(1200).parse(generated?.text);
+      const output = z.string().trim().min(1).max(1200).safeParse(generated?.text);
+      if (!output.success) {
+        throw httpError(502, 'The AI provider returned a draft that failed validation. Please use manual comments or try again.', {
+          code: 'AI_OUTPUT_INVALID',
+        });
+      }
+      const draftText = output.data;
       const draft = await queryOne(
         `insert into ai_comment_drafts
            (school_id, student_id, class_id, academic_year, term, comment_type,
