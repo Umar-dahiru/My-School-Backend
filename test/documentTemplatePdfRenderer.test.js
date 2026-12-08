@@ -81,7 +81,7 @@ test('PDFKit fallback still enforces approved template bindings', async () => {
   ]);
   await assert.rejects(
     () => renderDocumentTemplatePdf(definition, { student: { passwordHash: 'secret' } }),
-    /ZodError|unapproved/
+    (error) => error?.name === 'ZodError'
   );
 });
 
