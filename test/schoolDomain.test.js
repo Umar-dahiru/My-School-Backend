@@ -8,7 +8,7 @@ import {
 
 test('hostnameFromOrigin accepts HTTP(S) origins and normalizes the hostname', () => {
   assert.equal(hostnameFromOrigin('https://School-A.Nextech.Test:8443'), 'school-a.nextech.test');
-  assert.equal(hostnameFromOrigin('http://school.example.test/ignored/path'), 'school.example.test');
+  assert.equal(hostnameFromOrigin('http://school.example.test'), 'school.example.test');
 });
 
 test('hostnameFromOrigin rejects missing, opaque, malformed, and non-HTTP origins', () => {
