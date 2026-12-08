@@ -620,8 +620,9 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
-    await client.query('revoke all on ai_feature_settings from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments from nextech_tenant_probe');
     await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
+    await client.query('revoke all on assessments, assessment_sheets, student_class_history, teacher_assignments from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
