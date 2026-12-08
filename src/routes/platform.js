@@ -750,6 +750,62 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
   res.json({ data: rows });
 });
 
+  // Review public registration requests before creating a tenant.
+  router.get('/school-applications', async (req, res) => {
+    const input = z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional(), q: z.string().trim().max(120).optional() }).parse(req.query);
+    const values = [];
+    const where = [];
+    if (input.status) { values.push(input.status); where.push('status = 
+
+export default createPlatformRouter();
+ + values.length); }
+    if (input.q) { values.push('%' + input.q + '%'); const n = values.length; where.push('(school_name ilike 
+
+export default createPlatformRouter();
+ + n + ' or applicant_name ilike 
+
+export default createPlatformRouter();
+ + n + ' or applicant_email ilike 
+
+export default createPlatformRouter();
+ + n + ')'); }
+    const result = await query(
+      'select id, school_name as "schoolName", academic_year as "academicYear", address, principal, applicant_name as "applicantName", applicant_email as "applicantEmail", applicant_phone as "applicantPhone", status, review_note as "reviewNote", school_id as "schoolId", created_at as "createdAt", reviewed_at as "reviewedAt" from school_registration_applications ' + (where.length ? 'where ' + where.join(' and ') : '') + ' order by created_at desc limit 100',
+      values
+    );
+    res.json({ data: result.rows });
+  });
+
+  router.patch('/school-applications/:applicationId/decision', async (req, res) => {
+    const { applicationId } = z.object({ applicationId: z.string().uuid() }).parse(req.params);
+    const input = z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().max(500).default('') }).superRefine((value, ctx) => {
+      if (value.decision === 'reject' && value.note.length < 3) ctx.addIssue({ code: 'custom', path: ['note'], message: 'Provide a reason when rejecting an application.' });
+    }).parse(req.body);
+    const outcome = await transaction(async (client) => {
+      const application = (await client.query('select * from school_registration_applications where id = $1 for update', [applicationId])).rows[0];
+      if (!application) throw httpError(404, 'Registration application not found.');
+      if (application.status !== 'pending') throw httpError(409, 'This application has already been reviewed.');
+      if (input.decision === 'reject') {
+        const updated = (await client.query("update school_registration_applications set status = 'rejected', review_note = $1, reviewed_by = $2, reviewed_at = now(), updated_at = now(), admin_password_hash = '' where id = $3 returning id, status, review_note as \"reviewNote\"", [input.note, req.user.id, applicationId])).rows[0];
+        await client.query("insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details) values ($1, 'school.application_rejected', 'school_registration_application', $2, $3::jsonb)", [req.user.id, applicationId, JSON.stringify({ note: input.note })]);
+        return { application: updated, school: null, administrator: null };
+      }
+      const existing = (await client.query('select id from users where lower(email) = $1 limit 1 for update', [application.applicant_email])).rows[0];
+      if (existing) throw httpError(409, 'The applicant email is now in use. Resolve the account conflict before approval.');
+      const schoolCode = generateSchoolCode();
+      const school = (await client.query("insert into schools (name, school_code, status) values ($1, $2, 'active') returning id, name, school_code as \"schoolCode\", status, created_at as \"createdAt\"", [application.school_name, schoolCode])).rows[0];
+      await client.query("select set_config('app.tenant_id', $1, true)", [school.id]);
+      const user = (await client.query("insert into users (role, name, email, password_hash, status) values ('admin', $1, $2, $3, 'active') returning id, name, email", [application.applicant_name, application.applicant_email, application.admin_password_hash])).rows[0];
+      const membership = (await client.query("insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active') returning id", [school.id, user.id])).rows[0];
+      await client.query('insert into settings (school_id, school_name, address, academic_year, principal) values ($1, $2, $3, $4, $5)', [school.id, application.school_name, application.address, application.academic_year, application.principal]);
+      await client.query("insert into school_code_history (school_id, previous_code, new_code, changed_by, reason) values ($1, null, $2, $3, 'Approved public school registration')", [school.id, school.schoolCode, req.user.id]);
+      const updated = (await client.query("update school_registration_applications set status = 'approved', review_note = $1, reviewed_by = $2, reviewed_at = now(), school_id = $3, updated_at = now(), admin_password_hash = '' where id = $4 returning id, status, review_note as \"reviewNote\", school_id as \"schoolId\"", [input.note, req.user.id, school.id, applicationId])).rows[0];
+      await client.query("insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details) values ($1, 'school.application_approved', 'school_registration_application', $2, $3::jsonb)", [req.user.id, applicationId, JSON.stringify({ schoolId: school.id, schoolCode: school.schoolCode, administratorEmail: user.email })]);
+      return { application: updated, school, administrator: { ...user, membershipId: membership.id } };
+    });
+    res.json(outcome);
+  });
+
   return router;
 }
 
