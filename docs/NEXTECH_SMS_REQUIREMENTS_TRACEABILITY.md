@@ -117,7 +117,7 @@ GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used
 - Teachers must have access to the class. The backend assembles academic summaries from the selected student's recorded results and sends no student ID, name, admission number, guardian data, or full record to Gemini.
 - Added saved drafts, editing, regeneration, explicit approval, discard, and usage-event logging. Approval records are not yet written into official report-card fields.
 - Added a serialized per-school monthly allowance; it does not replace global Gemini project quota management.
-- Unit/API tests are added. CI exposed a test assertion mismatch which was corrected; the latest full CI and disposable PostgreSQL AI integration results remain pending.
+- Unit/API tests are added. Backend GitHub Actions run 782 passed 157 tests and disposable PostgreSQL 16 migration/RLS integration.
 - No key, live provider call, migration execution, production database change, merge, or deployment.
 
 
@@ -137,3 +137,13 @@ GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used
 - After approval, the frontend invalidates its cached report PDF so the newly published Head Teacher comment can be previewed.
 - Frontend GitHub Actions run 31 passed JavaScript syntax validation. This is not browser E2E and does not prove the UI is connected to a deployed backend.
 - The frontend testing API URL has not been changed. The backend branch, AI migration, and server-side Gemini key still require controlled deployment/configuration before live use.
+
+
+## Shared Gemini quota enforcement — 8 December 2026
+
+- Added a global quota bucket table protected by forced RLS and a dedicated `app.ai_quota_context` transaction flag.
+- AI requests reserve minute and daily request capacity atomically across all school tenants and application instances before provider invocation.
+- Default Nextech safety caps are 10 requests/minute and 100/day, configurable through server environment variables. These are platform controls and must be tuned to the actual Google project quota.
+- A blocked request returns HTTP 429 and does not call Gemini.
+- GitHub Actions run 782 passed all 157 unit/API tests and disposable PostgreSQL migration/RLS integration, including proof that the quota context does not expose other tenant records.
+- The new migration remains staged and has not been applied to a live school database.
