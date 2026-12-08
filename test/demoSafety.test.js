@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   assertDemoSeedAllowed,
   assertLegacySingleSchoolInitAllowed,
+  assertLegacySchemaSetupAllowed,
 } from '../src/utils/demoSafety.js';
 
 test('demo seeding is denied in production even when reset is explicitly enabled', () => {
@@ -44,6 +45,32 @@ test('legacy initializer requires explicit opt-in for an empty legacy database',
     () => assertLegacySingleSchoolInitAllowed({
       tenantSchemaPresent: false,
       allowLegacySingleSchoolInit: true,
+    })
+  );
+});
+
+test('legacy schema setup is blocked on a multi-tenant database', () => {
+  assert.throws(
+    () => assertLegacySchemaSetupAllowed({
+      tenantSchemaPresent: true,
+      allowLegacySchemaSetup: true,
+    }),
+    /cannot run on a multi-tenant database/
+  );
+});
+
+test('legacy schema setup requires explicit opt-in on an empty legacy database', () => {
+  assert.throws(
+    () => assertLegacySchemaSetupAllowed({
+      tenantSchemaPresent: false,
+      allowLegacySchemaSetup: false,
+    }),
+    /ALLOW_LEGACY_SINGLE_SCHOOL_MIGRATE=true/
+  );
+  assert.doesNotThrow(
+    () => assertLegacySchemaSetupAllowed({
+      tenantSchemaPresent: false,
+      allowLegacySchemaSetup: true,
     })
   );
 });
