@@ -166,3 +166,11 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - Literal and bound text, table headers, and table cells are HTML-escaped. Page size/orientation/margins and typography are emitted only from schema-validated values; no template-supplied HTML, CSS, JavaScript, or URL is executed.
 - Visibility conditions, text, tables, dividers, and spacers render. Image components fail closed until tenant-scoped asset storage and authorized asset loading exist.
 - Added tests for XSS payload escaping, validated style/page tokens, table output, visibility handling, and image rejection. The renderer produces HTML only; no browser preview endpoint, PDF generation, or document-history persistence is included.
+
+
+## Authenticated sample preview API — 8 December 2026
+
+- Added a school-admin-only preview endpoint under the existing document-designer entitlement gate. It loads a specific template version using school, template, and version identifiers in the query predicate.
+- The endpoint renders representative sample values only and labels the response as sample data; it does not query or expose real student records.
+- Tenant-scoped lookup, draft preview, and not-found behaviour have HTTP-level tests. The route returns HTML inside JSON for a future editor iframe; the frontend preview UI is not yet integrated.
+- This is a layout preview, not an official report output. Real document generation still requires tenant-authorized data assembly, asset storage, and PDF/history workflows.
