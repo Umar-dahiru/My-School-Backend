@@ -180,7 +180,7 @@ Additional changes committed to `main`:
 - Migration dollar-quoted PL/pgSQL blocks were corrected after static inspection. This is not equivalent to running the migration; PostgreSQL syntax and compatibility are still unverified.
 - The report routes still contain broader academic queries that need explicit tenant predicates and cross-tenant relationship checks. RLS is not a substitute, especially if the database role can bypass RLS.
 - Report configuration migration must be tested against a disposable copy of the exact legacy schema. In particular, table existence, dependent constraints, report-header defaults, and key conversion must be verified before any rollout.
-- No database was connected, no migration or seed was executed, and no deployment was performed. Tests have not been run.
+- Only the isolated disposable PostgreSQL CI database was connected and migrated. No existing school or production database was accessed or modified; no deployment was performed. Unit/API and PostgreSQL integration tests have passed.
 
 ## Implementation progress — core academic records
 
@@ -212,7 +212,7 @@ Additional changes committed to `main`:
 
 ### Remaining teacher-management cautions
 
-- The migration remains staged and has not been executed. The updated teacher routes require `school_teacher_profiles` and the tenant identity tables to exist; they are not compatible with the current legacy schema before migration.
+- The updated teacher routes require `school_teacher_profiles` and tenant identity tables. All eight migrations, including the teacher profile and identity RLS migrations, passed the disposable PostgreSQL 16 CI fixture; they remain unapplied to existing school and production databases.
 - Global identity name/email and password are intentionally not editable from one school's teacher profile. The API rejects a changed email on a school profile update; a separate account-level identity workflow is still needed.
 - Some other academic screens still join directly to the global `users.name` field rather than the school-specific display name. Those presentation joins should be audited for consistency.
 - Teacher route integration tests, migration validation against a disposable copy of the exact legacy schema, and full cross-tenant isolation tests remain outstanding.
@@ -434,7 +434,7 @@ Changes committed to `main`:
 - Feature orders now carry a per-school, academic-year, and term revision number. Replacing a draft marks the old revision cancelled and creates a new revision; rejected revisions also remain intact.
 - Order items and their price/name/key snapshots are never deleted or overwritten when a school changes its selection. Payment submission is accepted only for the latest revision.
 - Schools can review all order revisions and the event history for each order. Platform review lists also expose revision numbers.
-- This preserves the audit trail for quoted prices and submitted/rejected payments. The migration remains staged and unexecuted.
+- This preserves the audit trail for quoted prices and submitted/rejected payments. The migration has passed disposable PostgreSQL CI validation but remains unapplied to staging, existing school databases, and production.
 
 - Payment evidence links are restricted to HTTPS URLs. Payment submission and approval amounts are compared in integer cents, and approval plus platform audit logging is one transaction.
 
@@ -460,8 +460,8 @@ Changes committed to `main`:
 - Added server-side `requireFeature()` gates to exam paper routes (`exam_papers`), daily and term attendance routes (`attendance`), and whole-school reporting routes (`school_analytics`).
 - Each gate is applied at the router level, before endpoint handlers, so direct API calls cannot bypass a frontend visibility check. The entitlement helper checks the authenticated tenant's current academic year/term and denies access when no active subscription exists.
 - Core report-card routes under `/api/reports` remain ungated. SMS, messaging, document designer, AI comments, and future portals have not been assigned feature keys pending explicit catalogue mapping.
-- SaaS Admin must create matching catalogue entries for the three exact keys before schools can order them. No catalogue rows were seeded and no database was accessed.
-- Static source review only. The billing migration remains staged; API tests, disposable-database validation, and full cross-tenant integration tests remain outstanding.
+- SaaS Admin must create matching catalogue entries for the three exact keys before schools can order them. No live catalogue rows were seeded and no existing school database was accessed; CI used disposable test-only feature rows.
+- The billing migration passed disposable PostgreSQL CI validation and API tests; full cross-tenant route coverage and production rollout remain outstanding.
 ### Canonical feature-key registry
 
 - Added `src/utils/featureKeys.js` as the single source of truth for the initial feature keys and their route-group definitions. Protected routers now reference those constants instead of repeating string literals.
