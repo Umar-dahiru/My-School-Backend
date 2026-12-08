@@ -585,3 +585,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - CI verifies two expired subscriptions transition to expired, two matching school-scoped expiry events are written, the future subscription remains active, and the tenant processing summary has no failures.
 - GitHub Actions run 644 passed the JavaScript/unit-test job (126 passed, 0 failed) and the disposable PostgreSQL migration/RLS/expiry integration job. This remains an ephemeral CI database only; no existing Neon database was accessed.
 - The scheduler command is still not attached to a recurring host schedule and has not been run against staging or production.
+
+
+## Messaging delivery reliability test coverage — 8 December 2026
+
+- Added deterministic tests for the shared email/SMS delivery engine: provider partial success, address-level rejection, fatal account errors, rate-limit handling, quota truncation, repeated block failures, and reset of the consecutive-failure counter after a successful block.
+- Existing tenant-context tests continue to cover tenant capture/re-establishment and cross-tenant job isolation. Existing queue and provider integrations remain configured for Brevo/Gmail email and TextFlow SMS.
+- GitHub Actions run 648 passed all 132 automated tests and the disposable PostgreSQL migration/RLS/subscription-expiry integration job.
+- Remaining messaging work includes real provider sandbox tests, delivery callback/status reconciliation, durable attempts/idempotency for the provider-accepted-but-database-write-failed edge case, and operational monitoring/alerts.
