@@ -167,3 +167,63 @@ test('document binding resolver enforces the maximum table row count', () => {
     /exceeds 1000 rows/
   );
 });
+
+import { renderDocumentTemplateHtml } from '../src/utils/documentTemplateRenderer.js';
+
+test('document HTML renderer escapes literal and bound text', () => {
+  const template = validTemplate();
+  template.header[0].text = '<script>alert("x")</script>';
+  delete template.header[0].binding;
+  const html = renderDocumentTemplateHtml(template, {
+    student: { name: '<img src=x onerror=alert(1)>' },
+  });
+
+  assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /<script>|<img\b/i);
+});
+
+test('document HTML renderer uses only validated page and typography tokens', () => {
+  const template = validTemplate();
+  template.page.orientation = 'landscape';
+  template.sections[0].components[0].style = {
+    fontSize: 14, bold: true, color: '#123abc', align: 'center',
+  };
+  const html = renderDocumentTemplateHtml(template, {});
+
+  assert.match(html, /size: A4 landscape/);
+  assert.match(html, /font-size:14pt/);
+  assert.match(html, /font-weight:700/);
+  assert.match(html, /color:#123abc/);
+  assert.match(html, /text-align:center/);
+});
+
+test('document HTML renderer emits approved table fields and applies visibility rules', () => {
+  const template = validTemplate();
+  template.sections[0].components[0].visibleWhen = {
+    binding: 'student.name', operator: 'exists',
+  };
+  const html = renderDocumentTemplateHtml(template, {
+    student: { name: '' },
+    results: { subjects: [{ subject: { name: 'Science', total: 91 } }] },
+  });
+
+  assert.doesNotMatch(html, /data-component-id="student-name"/);
+  assert.match(html, /<th>Subject<\/th>/);
+  assert.match(html, /<td>Science<\/td>/);
+  assert.match(html, /<td>91<\/td>/);
+});
+
+test('document HTML renderer fails closed for images until tenant assets are available', () => {
+  const template = validTemplate();
+  template.sections[0].components.push({
+    id: 'school-logo', type: 'image',
+    assetId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    alt: 'Logo', widthMm: 25, heightMm: 25,
+  });
+
+  assert.throws(
+    () => renderDocumentTemplateHtml(template, {}),
+    /requires tenant-scoped asset storage/
+  );
+});
