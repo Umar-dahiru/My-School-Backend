@@ -21,9 +21,9 @@ test('AI assistant migration creates school opt-in, drafts, approvals, and usage
 });
 
 test('AI drafts enforce same-school student/class references and approval ownership', () => {
-  assert.match(migration, /foreign key \(student_id, school_id\)\s+references students\(id, school_id\)/i);
-  assert.match(migration, /foreign key \(class_id, school_id\)\s+references classes\(id, school_id\)/i);
-  assert.match(migration, /foreign key \(draft_id, school_id\)\s+references ai_comment_drafts\(id, school_id\)/i);
+  assert.match(migration, /foreign key \\(school_id, student_id\\)\\s+references students\\(school_id, id\\)/i);
+  assert.match(migration, /foreign key \\(school_id, class_id\\)\\s+references classes\\(school_id, id\\)/i);
+  assert.match(migration, /foreign key \\(school_id, draft_id\\)\\s+references ai_comment_drafts\\(school_id, id\\)/i);
 });
 
 test('AI storage pins the approved free provider/model and stores no raw prompt or API key', () => {
