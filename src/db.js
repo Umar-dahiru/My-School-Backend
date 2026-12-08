@@ -92,6 +92,13 @@ export function runWithTenantIdentityLookup(schoolId, callback) {
   return tenantContext.run({ schoolId, identityLookup: true }, callback);
 }
 
+export function runWithSchoolDomainLookupContext(callback) {
+  if (currentTenantId() || currentPlatformContext()) {
+    throw new Error('School-domain lookup context cannot be nested inside another authorization context.');
+  }
+  return tenantContext.run({ domainLookup: true }, callback);
+}
+
 export function runWithPlatformContext(callback) {
   if (currentTenantId()) throw new Error('Platform context cannot be entered from a school tenant context.');
   return tenantContext.run({ platformAuth: true }, callback);
@@ -131,6 +138,8 @@ async function queryInContextTransaction(text, params, context) {
       }
     } else if (context.platformAuth) {
       await client.query("select set_config('app.platform_auth', 'true', true)");
+    } else if (context.domainLookup) {
+      await client.query("select set_config('app.domain_lookup', 'true', true)");
     }
     const result = await client.query(text, params);
     await client.query('COMMIT');
@@ -145,7 +154,7 @@ async function queryInContextTransaction(text, params, context) {
 
 export function query(text, params) {
   const context = tenantContext.getStore();
-  if (context?.schoolId || context?.platformAuth) {
+  if (context?.schoolId || context?.platformAuth || context?.domainLookup) {
     return withRetry(() => queryInContextTransaction(text, params, context));
   }
   return withRetry(() => pool.query(text, params));
@@ -169,6 +178,8 @@ export async function transaction(callback) {
       }
     } else if (tenantContext.getStore()?.platformAuth) {
       await client.query("select set_config('app.platform_auth', 'true', true)");
+    } else if (tenantContext.getStore()?.domainLookup) {
+      await client.query("select set_config('app.domain_lookup', 'true', true)");
     }
     const result = await callback(client);
     await client.query('COMMIT');
