@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { httpServerHandler } from 'cloudflare:node';
+import { handleAsNodeRequest } from 'cloudflare:node';
 import process from 'node:process';
 
 let runtimePromise;
@@ -12,9 +12,6 @@ async function initializeRuntime() {
     throw new Error('JWT_SECRET must be configured as a Cloudflare Worker secret with at least 32 characters.');
   }
 
-  // Populate the existing environment-based configuration before loading the
-  // Express application. Do this during a request, not during module startup:
-  // Cloudflare Workers prohibit dynamic imports and other async I/O at global scope.
   const runtimeVariables = {
     CLOUDFLARE_WORKER: 'true',
     DATABASE_URL: env.HYPERDRIVE.connectionString,
@@ -44,19 +41,16 @@ async function initializeRuntime() {
       import('pg'),
     ]);
 
-  // Start the Express-to-Workers bridge only after the first request has
-  // established an I/O context. Background resumers are intentionally omitted;
-  // scheduled delivery requires a separate tenant-safe job design.
+  // Express listens on an internal Workers HTTP server port. Incoming Worker
+  // requests are bridged with handleAsNodeRequest, inside request context.
   app.listen(3000);
-  const handleHttpRequest = httpServerHandler({ port: 3000 });
 
-  return { app, pg, runWithDatabaseClient, handleHttpRequest };
+  return { pg, runWithDatabaseClient };
 }
 
 function getRuntime() {
   if (!runtimePromise) {
     runtimePromise = initializeRuntime().catch((error) => {
-      // Permit a later request to retry initialization after a transient failure.
       runtimePromise = undefined;
       throw error;
     });
@@ -65,11 +59,11 @@ function getRuntime() {
 }
 
 export default {
-  async fetch(request, _workerEnv, ctx) {
+  async fetch(request, _workerEnv, _ctx) {
     let client;
 
     try {
-      const { pg, runWithDatabaseClient, handleHttpRequest } = await getRuntime();
+      const { pg, runWithDatabaseClient } = await getRuntime();
       client = new pg.Client({
         connectionString: env.HYPERDRIVE.connectionString,
       });
@@ -77,7 +71,7 @@ export default {
 
       return await runWithDatabaseClient(
         client,
-        () => handleHttpRequest(request, env, ctx),
+        () => handleAsNodeRequest(3000, request),
       );
     } catch (error) {
       console.error('Nextech API request failed:', error?.message || 'Unknown error');
