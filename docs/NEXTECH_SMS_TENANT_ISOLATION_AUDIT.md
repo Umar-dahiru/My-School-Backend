@@ -287,3 +287,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - This guards against nonexistent tables/columns in staged DDL, in addition to the retired-table check.
 - GitHub Actions run 541 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
 - Static verification only; SQL remains unexecuted and PostgreSQL constraint semantics still require a disposable database.
+
+
+## Background delivery tenant-isolation tests — 8 December 2026
+
+- Added an asynchronous worker test confirming scheduled delivery work captures and re-establishes the originating school context after leaving the request/resumer scope.
+- Added a concurrent two-school test confirming identical channel/announcement identifiers do not collide across tenant-scoped running-job keys and each job observes its own school context.
+- Existing delivery stores and recipient queries were reviewed: they require a tenant context and include explicit `school_id` predicates on queue reads, status updates, quota counts, and recipient resolution.
+- GitHub Actions run 546 passed syntax validation and all 103 automated tests (103 passed, 0 failed).
+- These tests use in-process tenant context and mocked/no database access. Real PostgreSQL RLS and two-school provider delivery tests remain outstanding.
