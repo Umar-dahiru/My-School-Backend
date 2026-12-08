@@ -307,3 +307,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - GitHub Actions run 395 passed JavaScript syntax validation and all 69 repository tests.
 - New coverage includes report-card binding mapping and authenticated preview API behaviour. The report-builder dependency is injected in HTTP tests; live PostgreSQL, RLS, and two-school isolation remain unverified.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Direct pool and destructive script safeguards — 8 December 2026
+
+- Audited direct pool calls: request handlers use tenant-aware database helpers; direct pool access is confined to startup/operational paths in the reviewed matches.
+- The legacy initializer now refuses multi-tenant schemas and requires explicit opt-in for an empty legacy single-school database. The demo seeder refuses production and requires ALLOW_DEMO_RESET=true. The HTTP demo-reset route remains disabled.
+- Platform-admin bootstrap now commits identity lookup, privilege grant, and audit record atomically.
+- Added unit tests for safety guards. No DB operations or script execution were performed.
+- Next: audit transaction callback query usage and background-job tenant context; then continue route-by-route tenant relationship and SQL parameter review.
