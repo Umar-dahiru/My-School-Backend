@@ -18,10 +18,12 @@ export function hostnameFromOrigin(origin) {
 export function normalizeHostname(value) {
   if (typeof value !== 'string') return '';
   const hostname = value.trim().toLowerCase().replace(/\.$/, '');
+  const labels = hostname.split('.');
   if (hostname.length < 4 || hostname.length > 253 ||
       !/^[a-z0-9.-]+$/.test(hostname) ||
-      hostname.startsWith('.') || hostname.endsWith('.') ||
-      hostname.includes('..')) return '';
+      labels.length < 2 ||
+      labels.some((label) => !label || label.length > 63 ||
+        label.startsWith('-') || label.endsWith('-'))) return '';
   return hostname;
 }
 
