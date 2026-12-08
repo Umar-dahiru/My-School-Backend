@@ -62,7 +62,7 @@ export const config = {
       provider,
       from: process.env.EMAIL_FROM || process.env.GMAIL_USER || '',
       gmailUser: process.env.GMAIL_USER || '',
-      gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\\s+/g, ''),
+      gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, ''),
       brevoApiKey: process.env.BREVO_API_KEY || '',
       brevoUrl: process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email',
       blockSize: Math.min(providerMax, Math.max(1, Number(process.env.EMAIL_BLOCK_SIZE) || providerMax)),
@@ -85,7 +85,7 @@ export const config = {
   sms: {
     token: process.env.TEXTFLOW_API_TOKEN || '',
     senderId: (process.env.TEXTFLOW_SENDER_ID || 'Textflow').slice(0, 11),
-    baseUrl: (process.env.TEXTFLOW_BASE_URL || 'https://textflow.ng/api/v1').replace(/\\/+$/, ''),
+    baseUrl: (process.env.TEXTFLOW_BASE_URL || 'https://textflow.ng/api/v1').replace(/\/+$/, ''),
     blockSize: Math.min(200, Math.max(1, Number(process.env.SMS_BLOCK_SIZE) || 100)),
     pricePerPage: Number(process.env.SMS_PRICE_PER_PAGE) || 7,
   },
