@@ -494,3 +494,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added a tenant-scoped report-card PDF preview endpoint that uses the official report data assembler and returns an in-memory PDF with `Cache-Control: no-store`. It does not create generated-document history.
 - Images and multi-column layouts fail closed; tenant asset storage, full Chromium rendering, and persisted generated-document history remain unfinished.
 - GitHub Actions run 560 passed 110 tests, 0 failed. No database or deployment operation was performed.
+
+
+## Empty-tenant report settings defaults — 8 December 2026
+
+- Fixed the report-settings read endpoint for a newly provisioned or admin-only tenant that has no saved `settings` or `report_header` row. It now returns a calculated academic-year/First-Term default and a safe report-header default without inserting or mutating records.
+- Existing school-specific saved settings and report headers remain authoritative.
+- Added tests for missing rows, September academic-year rollover, and preservation of saved values.
+- GitHub Actions run 567 passed syntax validation and all 113 automated tests (113 passed, 0 failed).
+- No database writes, migrations, or deployment were performed.
