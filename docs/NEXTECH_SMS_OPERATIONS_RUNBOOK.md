@@ -269,3 +269,8 @@ The command checks the tenant schema, locks the user row, refuses any account wi
 - The one-time platform-admin bootstrap command now runs under explicit platform context. Keep ALLOW_PLATFORM_ADMIN_BOOTSTRAP=false except during a deliberate, audited bootstrap.
 - GitHub Actions run 665 validated school login, platform login, membership-scoped tokens, platform-only route restrictions, and membership revocation through the actual Express app using a disposable PostgreSQL database and restricted non-BYPASSRLS role.
 - The identity RLS migration remains staged. Before production rollout, inspect actual DB grants/owners and rehearse the complete migration and rollback plan on a disposable copy of representative school data.
+
+
+## Latest academic workflow integration result — 8 December 2026
+
+GitHub Actions run 681 passed 139 tests and the disposable PostgreSQL 16 integration suite. The actual Express app verified two-school authentication, school-scoped class listing and creation, student admission with a school-specific prefix, platform-only route separation, and membership revocation. This remains test-only infrastructure and does not authorize production migration or deployment.
