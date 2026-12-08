@@ -950,4 +950,25 @@ router.get('/class/:classId/cumulative', async (req, res) => {
 });
 
 
+/**
+ * Assemble the authenticated school's existing report-card data for the
+ * Document Designer. Reuse the official report calculation and approval rules.
+ */
+export async function buildDocumentReportCardData({ classId, studentId, year, term }) {
+  const onlyApproved = await approvalRequired();
+  const report = await buildClassReport(classId, year, term, {
+    onlyApproved,
+    withExtras: true,
+  });
+  assertSomethingApproved(report, onlyApproved);
+
+  const card = report.students.find((item) => item.student.id === studentId);
+  if (!card) throw httpError(404, 'This student has no report for that class and period.');
+
+  const school = await loadSchool(false);
+  const { mapReportCardToDocumentData } = await import('../utils/documentReportCardData.js');
+  return mapReportCardToDocumentData({ school, report, card });
+}
+
+
 export default router;
