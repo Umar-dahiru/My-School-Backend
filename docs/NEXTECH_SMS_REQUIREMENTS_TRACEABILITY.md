@@ -42,7 +42,7 @@ For each requirement, the implementation team must attach:
 
 ## Current release decision
 
-The multi-tenant implementation is **not production-ready**. GitHub Actions run 665 passed 139 automated tests and the disposable PostgreSQL 16 integration job. It applied eight staged migrations to a representative populated legacy fixture, verified 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, global identity/membership RLS, two-school read/insert isolation, pooled-context reset, tenant-aware subscription expiry, and actual Express school/platform authentication with membership revocation.
+The multi-tenant implementation is **not production-ready**. GitHub Actions run 681 passed 139 automated tests and the disposable PostgreSQL 16 integration job, including class creation and student admission API workflows across two schools. It applied eight staged migrations to a representative populated legacy fixture, verified 43 forced-RLS tenant tables, 44 composite tenant foreign keys, four association primary keys, global identity/membership RLS, two-school read/insert isolation, pooled-context reset, tenant-aware subscription expiry, and actual Express school/platform authentication with membership revocation.
 
 This is meaningful database and API integration evidence, but it is not an exhaustive migration rehearsal against a full production copy or a complete academic browser workflow. No existing Neon database was accessed and no staging or production migration/deployment occurred.
 
