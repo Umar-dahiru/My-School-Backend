@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { query, queryOne, runWithTenantContext } from '../db.js';
+import { query, queryOne, runWithTenantContext, runWithPlatformContext } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -47,7 +47,16 @@ router.post('/login', loginLimiter, async (req, res) => {
     throw httpError(401, 'Invalid school code, email or password.');
   }
 
-  const account = await queryOne(
+  const school = await queryOne(
+    "select id from schools where upper(school_code) = $1 and status = 'active'",
+    [schoolCode]
+  );
+  if (!school) {
+    await bcrypt.compare(password, DUMMY_HASH);
+    throw httpError(401, 'Invalid school code, email or password.');
+  }
+
+  const account = await runWithTenantContext(school.id, () => queryOne(
     `select u.id, u.name, u.email, u.password_hash, u.status,
             u.preferred_language, sm.id as membership_id,
             sm.role as membership_role, sm.status as membership_status,
@@ -56,14 +65,14 @@ router.post('/login', loginLimiter, async (req, res) => {
        from schools s
        join school_memberships sm on sm.school_id = s.id
        join users u on u.id = sm.user_id
-      where upper(s.school_code) = $1 and lower(u.email) = $2
+      where s.id = $1 and lower(u.email) = $2
         and not exists (
           select 1 from platform_admins pa
            where pa.user_id = u.id and pa.status = 'active'
         )
       limit 1`,
-    [schoolCode, email]
-  );
+    [school.id, email]
+  ));
 
   const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
   if (!account || !passwordMatches || account.status !== 'active' ||
@@ -111,7 +120,7 @@ router.post('/login', loginLimiter, async (req, res) => {
  */
 router.post('/platform-login', loginLimiter, async (req, res) => {
   const { email, password } = platformLoginSchema.parse(req.body);
-  const account = await queryOne(
+  const account = await runWithPlatformContext(() => queryOne(
     `select u.id, u.name, u.email, u.password_hash, u.status,
             pa.status as platform_status
        from users u
@@ -119,7 +128,7 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
       where lower(u.email) = $1
       limit 1`,
     [email]
-  );
+  ));
 
   const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
   if (!account || !passwordMatches || account.status !== 'active' || account.platform_status !== 'active') {
