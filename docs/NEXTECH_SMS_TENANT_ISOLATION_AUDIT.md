@@ -208,3 +208,10 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Updated runtime ON CONFLICT targets for assessment sheets, official assessments, daily attendance, announcement email/SMS deliveries, and term attendance to include school_id.
 - These targets now match the composite unique constraints staged in the tenant business-key migration. Global user identity and unrelated conflict handling remain unchanged.
 - Added static tests covering all seven updated conflict targets. No SQL was executed; the staged migration and upsert behaviour still require disposable PostgreSQL validation.
+
+
+## CI verification — tenant-aware upsert targets — 8 December 2026
+
+- GitHub Actions run 463 passed JavaScript syntax validation and the full test suite: 89 passed, 0 failed.
+- Static tests verify the seven runtime ON CONFLICT targets now include school_id and align with the staged tenant-scoped business-key constraints.
+- These tests do not run the migrations or prove PostgreSQL conflict inference. No database, migration, seed, or deployment operation was performed.
