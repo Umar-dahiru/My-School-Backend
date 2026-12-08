@@ -137,3 +137,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
 - This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
 - No database connection, migration, seed, or deployment was performed.
+
+
+## Tenant-aware business-key uniqueness review — 8 December 2026
+
+- Static comparison of the legacy schema with the tenant foundation found 13 school-owned business keys that remain globally unique. This would prevent different schools from reusing class names, subject names/codes, admission numbers, or matching academic workflow keys.
+- Added a separate staged migration that replaces only exact legacy unique constraints with school-scoped composite unique constraints. It validates table and school_id presence, preserves unrelated unique constraints, and refuses to proceed if the tenant foundation is missing.
+- The global users email uniqueness remains intentional because users are global identities with multiple school memberships.
+- Added static migration-coverage tests. The migration is not wired into the runner and has not been executed. PostgreSQL constraint discovery, duplicate handling, migration rollback, and actual RLS behaviour remain unverified.
+- Composite tenant foreign keys remain a separate critical task; tenant-aware unique constraints alone do not prevent cross-school relationships.
