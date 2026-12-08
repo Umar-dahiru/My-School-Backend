@@ -7,6 +7,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { SqlFilter, emptyToNull } from '../utils/filters.js';
+import { assertNotActivePlatformAdmin } from '../utils/membership.js';
 
 const router = Router();
 
@@ -147,6 +148,8 @@ router.post('/', async (req, res) => {
         [teacher.name, teacher.email, passwordHash, teacher.phone]
       )).rows[0];
     }
+
+    await assertNotActivePlatformAdmin(client, user.id);
 
     const existing = await client.query(
       'select id from school_memberships where school_id = $1 and user_id = $2',
