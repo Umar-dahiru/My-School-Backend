@@ -12,7 +12,7 @@ test('hostnameFromOrigin accepts HTTP(S) origins and normalizes the hostname', (
 });
 
 test('hostnameFromOrigin rejects missing, opaque, malformed, and non-HTTP origins', () => {
-  for (const origin of [undefined, '', 'null', 'ftp://school.example.test', 'not a URL']) {
+  for (const origin of [undefined, '', 'null', 'ftp://school.example.test', 'https://school.example.test/path', 'not a URL']) {
     assert.equal(hostnameFromOrigin(origin), '');
   }
 });
