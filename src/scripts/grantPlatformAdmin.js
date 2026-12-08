@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { pool, transaction } from '../db.js';
+import { pool, transaction, runWithPlatformContext } from '../db.js';
 import { assertNoSchoolMembership } from '../utils/membership.js';
 
 const [rawEmail, rawName] = process.argv.slice(2);
@@ -23,7 +23,7 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (createGlobalAccount 
     }
 
     const passwordHash = createGlobalAccount ? await bcrypt.hash(password, 12) : null;
-    const account = await transaction(async (client) => {
+    const account = await runWithPlatformContext(() => transaction(async (client) => {
       let existing = (await client.query(
         `select id, email, status
            from users
@@ -63,7 +63,7 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (createGlobalAccount 
         [existing.id, JSON.stringify({ email: existing.email, createdGlobalAccount: createGlobalAccount })]
       );
       return existing;
-    });
+    }));
 
     console.log(`Platform administrator access granted to ${account.email}.`);
   } catch (error) {
