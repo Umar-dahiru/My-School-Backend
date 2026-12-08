@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { pool, transaction } from '../db.js';
 import { assertNoSchoolMembership } from '../utils/membership.js';
 
@@ -15,8 +16,9 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new Error('Platform administrator bootstrap requires the multi-tenant schools schema.');
     }
 
+    const passwordHash = createGlobalAccount ? await bcrypt.hash(password, 12) : null;
     const account = await transaction(async (client) => {
-      const existing = (await client.query(
+      let existing = (await client.query(
         `select id, email, status
            from users
           where lower(email) = $1
@@ -25,7 +27,20 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         [email]
       )).rows[0];
 
-      if (!existing) throw new Error('The global user account does not exist. Create the global account first.');
+      if (existing && createGlobalAccount) {
+        throw new Error('This global account already exists. Omit the name and password to grant platform access to the existing account.');
+      }
+      if (!existing && !createGlobalAccount) {
+        throw new Error('The global user account does not exist. Supply a name and 12-character minimum password to create a global-only platform account.');
+      }
+      if (!existing) {
+        existing = (await client.query(
+          `insert into users (role, name, email, password_hash, status)
+           values ('admin', $1, $2, $3, 'active')
+           returning id, email, status`,
+          [name, email, passwordHash]
+        )).rows[0];
+      }
       if (existing.status !== 'active') throw new Error('The global user account is disabled.');
       await assertNoSchoolMembership(client, existing.id);
 
@@ -39,7 +54,7 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       await client.query(
         `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
          values ($1, 'platform_admin.bootstrap_granted', 'user', $1, $2::jsonb)`,
-        [existing.id, JSON.stringify({ email: existing.email })]
+        [existing.id, JSON.stringify({ email: existing.email, createdGlobalAccount: createGlobalAccount })]
       );
       return existing;
     });
