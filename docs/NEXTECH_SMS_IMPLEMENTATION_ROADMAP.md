@@ -401,3 +401,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
 - This is mocked context coverage, not a live PostgreSQL/RLS integration test.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Tenant-aware upsert compatibility — 8 December 2026
+
+- Updated all runtime upsert conflict targets affected by the tenant business-key migration: assessments, assessment sheets, attendance, announcement deliveries, and term attendance.
+- Added static tests that verify the seven conflict targets include school_id.
+- No SQL or database operation was performed. Continue the static migration-to-query compatibility audit before any PostgreSQL validation.
