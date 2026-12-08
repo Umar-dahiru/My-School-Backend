@@ -19,7 +19,7 @@ test('hostnameFromOrigin rejects missing, opaque, malformed, and non-HTTP origin
 
 test('normalizeHostname rejects URL components and malformed hostnames', () => {
   assert.equal(normalizeHostname(' School-A.Nextech.Test. '), 'school-a.nextech.test');
-  for (const hostname of ['https://school.example.test', 'school.example.test/path', 'bad host.test', '.example.test', 'example..test']) {
+  for (const hostname of ['https://school.example.test', 'school.example.test/path', 'bad host.test', '.example.test', 'example..test', '-bad.example.test', 'bad-.example.test', 'localhost']) {
     assert.equal(normalizeHostname(hostname), '');
   }
 });
