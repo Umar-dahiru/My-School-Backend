@@ -269,7 +269,7 @@ async function main() {
     await client.query('grant select on schools to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
-    await client.query('grant insert on school_feature_order_events to nextech_tenant_probe');
+    await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
 
     const schoolA = await client.query(
       "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
