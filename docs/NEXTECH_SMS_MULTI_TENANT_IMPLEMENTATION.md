@@ -122,7 +122,7 @@ Committed to `main`:
 Safety and completion status:
 - The new SQL file is deliberately not wired into `npm run migrate`; it has not been executed.
 - The current API still uses the legacy single-school login and query model. Do not deploy this intermediate commit as a multi-tenant release.
-- Existing global uniqueness rules and singleton configuration keys still require tenant-aware conversion.
+- Thirteen school-owned business-key uniqueness rules have a staged school-scoped conversion migration; runtime ON CONFLICT targets were updated to match. The migration remains unexecuted.
 - Composite tenant foreign keys, RLS policies, request-scoped database context, school-code login/JWT membership enforcement, all route/service query scoping, background-job isolation, and integration tests remain required.
 - No Neon database was accessed, no migration or seed was run, and no deployment was performed.
 
@@ -141,8 +141,8 @@ Additional code committed to `main`:
 This branch is an intermediate migration state and must not be deployed or used against an existing database yet:
 - The new school-code login requires the staged migration to have created `schools`, `school_memberships`, and `platform_admins`.
 - The staged migration has not been executed. It now defines tenant-context RLS policies for the 38 tenant-owned table entries (37 legacy school-owned tables plus the new teacher profile table), but those policies have not been validated against the actual database role and schema.
-- Tenant-aware query context is infrastructure only. Every legacy route, service, background worker, and direct `pool.query` call still needs auditing and conversion. Composite tenant foreign keys and school-scoped uniqueness constraints remain outstanding, so this is not yet a tenant-isolation guarantee.
-- Platform administration APIs, school onboarding/code rotation, school-scoped uniqueness and foreign-key constraints, and end-to-end tests remain outstanding.
+- Tenant-aware query context is infrastructure only. Route, service, background-worker, and direct pool audits are partial. Staged migrations now cover 13 school-scoped business keys and core/operational composite tenant relationships, but no migration has been executed and PostgreSQL/RLS isolation has not been proven.
+- Platform administration APIs and school provisioning/code rotation workflows exist in source. School-scoped uniqueness and composite foreign-key migrations are staged; PostgreSQL integration and end-to-end two-school tests remain outstanding.
 - No database was connected, no SQL was executed, and no deployment was performed.
 
 ## Implementation progress — tenant-scoped configuration
@@ -194,7 +194,7 @@ Additional tenant-scoping work committed to `main`:
 
 - Teacher management has since been redesigned around global identity plus school-specific membership/profile data in `src/routes/teachers.js`. The staged migration adds `school_teacher_profiles` and copies legacy teacher profile values into the legacy tenant. This remains unverified until migration and route integration tests are run.
 - Other academic routes (assessments, exams, attendance, promotions, class history, report approvals and result compilation) still need a full explicit school predicate and membership/relationship audit.
-- Composite tenant foreign keys and school-scoped uniqueness constraints remain incomplete. RLS alone is not accepted as the isolation proof.
+- Composite tenant foreign-key and school-scoped uniqueness migrations are staged across core academic, operational, and reporting relationships. They remain unexecuted; RLS alone is not accepted as the isolation proof.
 - Several route changes are static code edits only. Tests and migration compatibility have not been verified.
 
 No database connection, SQL execution, migration, seed, reset, or deployment was performed.
@@ -258,7 +258,7 @@ Changes committed to `main`:
 
 - The `results.js` route still requires a separate end-to-end tenant audit. The shared official-score helper is now scoped, but other direct reads/writes in that route may still be unscoped.
 - Assessment-sheet and assessment-draft lifecycle routes, review/approval actions, exports, and background jobs require independent review for tenant predicates and tenant-aware conflict keys.
-- The staged migration's table/key definitions and all SQL changes remain unexecuted and unvalidated against PostgreSQL. The old assessment uniqueness constraint has not yet been proven compatible with the final tenant-aware key strategy.
+- The staged tenant-unique migration converts the assessment-sheet key to include school_id, and runtime upsert targets now match that composite key. All migration SQL remains unexecuted and unvalidated against PostgreSQL.
 - No automated tests were executed. No database, migration, seed, reset, or deployment was used.
 
 
@@ -596,3 +596,13 @@ Changes committed to `main`:
 - JavaScript syntax checks passed and npm test reported 54 passed, 0 failed.
 - Six HTTP tests verify inactive denial and active pass-through for exam papers, attendance, and school analytics.
 - Real subscription lookup, PostgreSQL RLS, and two-school data isolation remain unverified.
+
+
+## Consolidated tenant integrity update — 8 December 2026
+
+- Direct-pool and destructive operational scripts were audited. Legacy init/schema setup scripts refuse multi-tenant databases; demo reset is disabled in production and requires explicit disposable-database opt-in. The example environment defaults all such flags to false.
+- Public branding resolves an active school by validated code, then reads settings inside that school's RLS tenant context.
+- Transaction helper review found and fixed the results sheet-description helper to use the supplied transaction client inside transactions.
+- Staged migration 20261209 converts 13 global school-owned business-key unique constraints to school-scoped keys. Runtime upsert conflict targets in results, assessments, attendance, queues, and term attendance now include school_id.
+- Staged migrations 20261210 and 20261211 add core academic and operational composite tenant relationships. They are not executed and have not been PostgreSQL-validated.
+- CI run 463 passed 89 tests, including static migration coverage and tenant-aware upsert target checks. These tests do not establish database-level isolation.
