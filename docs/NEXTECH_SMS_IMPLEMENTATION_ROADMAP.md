@@ -393,3 +393,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Public branding already required an explicit school code, but its settings lookup lacked RLS tenant context. It now resolves the active school first and reads its settings under runWithTenantContext(schoolId).
 - Added tests for tenant context propagation and missing/inactive school behaviour. CI verification is pending.
 - Host/domain-based school resolution remains separate and is not silently inferred from the request host.
+
+
+## CI verification — public branding tenant context — 8 December 2026
+
+- GitHub Actions run 448 passed JavaScript syntax validation and the full test suite: 87 passed, 0 failed.
+- New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
+- This is mocked context coverage, not a live PostgreSQL/RLS integration test.
+- No database, migration, seed, or deployment operation was performed.
