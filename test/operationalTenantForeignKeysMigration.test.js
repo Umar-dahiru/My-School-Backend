@@ -62,3 +62,12 @@ test('operational tenant migration leaves global audit actor identity references
   assert.match(migration, /information_schema\.columns/);
   assert.doesNotMatch(migration, /drop table/i);
 });
+
+test('operational migration does not reference the retired announcement audio table', () => {
+  const schema = readFileSync(
+    new URL('../sql/schema.sql', import.meta.url),
+    'utf8'
+  );
+  assert.match(schema, /drop table if exists announcement_audio/i);
+  assert.doesNotMatch(migration, /announcement_audio/);
+});
