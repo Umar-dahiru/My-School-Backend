@@ -507,59 +507,59 @@ async function main() {
       // The API is exercised through the restricted application DB role and
       // an injected fake provider; no external Gemini request is made.
       const aiFeature = await client.query(
-        \`insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
+        `insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
          values ('ai_assistant', 'AI Assistant', 'Teacher-reviewed report comments', 0, 'NGN', true)
          on conflict (feature_key) do update set is_active = true
-         returning id\`,
+         returning id`,
       );
       const aiOrder = await client.query(
-        \`insert into school_feature_orders (school_id, academic_year, term, status)
-         values ($1, '2026/2027', 'First Term', 'approved') returning id\`,
+        `insert into school_feature_orders (school_id, academic_year, term, status)
+         values ($1, '2026/2027', 'First Term', 'approved') returning id`,
         [schoolAId],
       );
       const aiOrderItem = await client.query(
-        \`insert into school_feature_order_items
+        `insert into school_feature_order_items
            (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
             price_per_term_snapshot, currency)
          values ($1, $2, $3, 'ai_assistant', 'AI Assistant', 0, 'NGN')
-         returning id\`,
+         returning id`,
         [schoolAId, aiOrder.rows[0].id, aiFeature.rows[0].id],
       );
       await client.query(
-        \`insert into school_feature_subscriptions
+        `insert into school_feature_subscriptions
            (school_id, feature_id, order_id, order_item_id, academic_year, term,
             feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
             currency, status, expires_at)
          values ($1, $2, $3, $4, '2026/2027', 'First Term',
-                 'ai_assistant', 'AI Assistant', 0, 'NGN', 'active', now() + interval '30 days')\`,
+                 'ai_assistant', 'AI Assistant', 0, 'NGN', 'active', now() + interval '30 days')`,
         [schoolAId, aiFeature.rows[0].id, aiOrder.rows[0].id, aiOrderItem.rows[0].id],
       );
       await client.query(
-        \`insert into ai_feature_settings
+        `insert into ai_feature_settings
            (school_id, enabled, policy_version, opted_in_by, opted_in_at, updated_by)
-         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)\`,
+         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)`,
         [schoolAId, schoolUserId],
       );
 
       const aiSubject = await client.query(
-        \`insert into subjects (school_id, name, code, levels)
-         values ($1, 'Mathematics', 'AI-MATH', array['Primary']) returning id\`,
+        `insert into subjects (school_id, name, code, levels)
+         values ($1, 'Mathematics', 'AI-MATH', array['Primary']) returning id`,
         [schoolAId],
       );
       const aiStudents = await client.query(
-        \`insert into students (school_id, admission_no, full_name, gender, class_id, status)
+        `insert into students (school_id, admission_no, full_name, gender, class_id, status)
          values ($1, 'AI-A-001', 'AI Integration Student A', 'Male', $2, 'Active'),
                 ($3, 'AI-B-001', 'AI Integration Student B', 'Female', $4, 'Active')
-         returning id, school_id\`,
+         returning id, school_id`,
         [schoolAId, schoolClassA.id, schoolBId, schoolClassB.id],
       );
       const aiStudentAId = aiStudents.rows.find((row) => row.school_id === schoolAId).id;
       const aiStudentBId = aiStudents.rows.find((row) => row.school_id === schoolBId).id;
       await client.query(
-        \`insert into assessments
+        `insert into assessments
            (school_id, student_id, class_id, subject_id, teacher_id,
             academic_year, term, ca1, ca2, ca3, exam)
-         values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 15, 15, 15, 30)\`,
+         values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 15, 15, 15, 30)`,
         [schoolAId, aiStudentAId, schoolClassA.id, aiSubject.rows[0].id, schoolUserId],
       );
 
@@ -637,9 +637,9 @@ async function main() {
         const savedAiComment = await aiDb.runWithTenantContext(
           schoolAId,
           () => aiDb.query(
-            \`select comment from report_head_teacher_comments
+            `select comment from report_head_teacher_comments
               where school_id = $1 and student_id = $2 and class_id = $3
-                and academic_year = '2026/2027' and term = 'First Term'\`,
+                and academic_year = '2026/2027' and term = 'First Term'`,
             [schoolAId, aiStudentAId, schoolClassA.id],
           ),
         );
@@ -648,16 +648,16 @@ async function main() {
         const usageEvents = await aiDb.runWithTenantContext(
           schoolAId,
           () => aiDb.query(
-            \`select request_status from ai_usage_events
-              where school_id = $1 and user_id = $2 order by created_at desc limit 1\`,
+            `select request_status from ai_usage_events
+              where school_id = $1 and user_id = $2 order by created_at desc limit 1`,
             [schoolAId, schoolUserId],
           ),
         );
         assert.equal(usageEvents.rows[0]?.request_status, 'succeeded');
 
         const globalBuckets = await client.query(
-          \`select bucket_type, request_count from ai_platform_quota_buckets
-            where provider = 'gemini' and model = 'gemini-3.8-flash'\`,
+          `select bucket_type, request_count from ai_platform_quota_buckets
+            where provider = 'gemini' and model = 'gemini-3.8-flash'`,
         );
         assert.deepEqual(
           globalBuckets.rows.map((row) => row.bucket_type).sort(),
