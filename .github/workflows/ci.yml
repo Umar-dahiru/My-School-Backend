@@ -74,3 +74,17 @@ jobs:
           DATABASE_URL: postgresql://nextech_tenant_probe:nextech_probe_only@127.0.0.1:5432/nextech_test
           JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
         run: npm run test:postgres-tenant
+
+  cloudflare-worker-build:
+    name: Cloudflare Worker bundle validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Bundle Worker without deploying
+        run: npx wrangler@4 deploy --dry-run --outdir /tmp/nextech-worker-build
