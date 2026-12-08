@@ -267,3 +267,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The six new HTTP tests exercise inactive-denial and active-pass-through behaviour for examination papers, attendance, and school analytics.
 - The routers use injectable entitlement middleware factories in tests; normal app imports continue using the production entitlement lookup.
 - These are middleware wiring tests, not PostgreSQL subscription or RLS integration tests.
+
+
+## Safe document binding resolution — 8 December 2026
+
+- Implemented pure schema-v1 binding resolution for approved text bindings, visibility conditions, and subject-result table fields.
+- Resolution reads only own properties from a caller-supplied data object, rejects object-valued fields, and caps table output at 1,000 rows. It does not query the database or establish tenant authorization; callers must supply already-authorized, tenant-scoped data.
+- Added focused unit tests. CI must verify the new tests before the milestone is considered CI-verified.
+- Asset upload is intentionally blocked pending selection/configuration of a real storage provider; the API must not accept arbitrary external URLs or pretend metadata registration is file upload.
+- Next: build a tenant-scoped data-assembly service with explicit per-document-type query contracts and tests, then preview/rendering. Asset upload and PDF delivery remain dependent on storage and renderer decisions.
