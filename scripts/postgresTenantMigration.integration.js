@@ -503,6 +503,185 @@ async function main() {
       assert.equal(schoolAuthFixture.rows[0].school_code, 'NXT-AAAAAA');
       assert.equal(await bcrypt.compare(password, passwordHash), true);
 
+      // Seed a real, opted-in AI feature subscription and academic records.
+      // The API is exercised through the restricted application DB role and
+      // an injected fake provider; no external Gemini request is made.
+      const aiFeature = await client.query(
+        \`insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
+         values ('ai_assistant', 'AI Assistant', 'Teacher-reviewed report comments', 0, 'NGN', true)
+         on conflict (feature_key) do update set is_active = true
+         returning id\`,
+      );
+      const aiOrder = await client.query(
+        \`insert into school_feature_orders (school_id, academic_year, term, status)
+         values ($1, '2026/2027', 'First Term', 'approved') returning id\`,
+        [schoolAId],
+      );
+      const aiOrderItem = await client.query(
+        \`insert into school_feature_order_items
+           (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+            price_per_term_snapshot, currency)
+         values ($1, $2, $3, 'ai_assistant', 'AI Assistant', 0, 'NGN')
+         returning id\`,
+        [schoolAId, aiOrder.rows[0].id, aiFeature.rows[0].id],
+      );
+      await client.query(
+        \`insert into school_feature_subscriptions
+           (school_id, feature_id, order_id, order_item_id, academic_year, term,
+            feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+            currency, status, expires_at)
+         values ($1, $2, $3, $4, '2026/2027', 'First Term',
+                 'ai_assistant', 'AI Assistant', 0, 'NGN', 'active', now() + interval '30 days')\`,
+        [schoolAId, aiFeature.rows[0].id, aiOrder.rows[0].id, aiOrderItem.rows[0].id],
+      );
+      await client.query(
+        \`insert into ai_feature_settings
+           (school_id, enabled, policy_version, opted_in_by, opted_in_at, updated_by)
+         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)\`,
+        [schoolAId, schoolUserId],
+      );
+
+      const aiSubject = await client.query(
+        \`insert into subjects (school_id, name, code, levels)
+         values ($1, 'Mathematics', 'AI-MATH', array['Primary']) returning id\`,
+        [schoolAId],
+      );
+      const aiStudents = await client.query(
+        \`insert into students (school_id, admission_no, full_name, gender, class_id, status)
+         values ($1, 'AI-A-001', 'AI Integration Student A', 'Male', $2, 'Active'),
+                ($3, 'AI-B-001', 'AI Integration Student B', 'Female', $4, 'Active')
+         returning id, school_id\`,
+        [schoolAId, schoolClassA.id, schoolBId, schoolClassB.id],
+      );
+      const aiStudentAId = aiStudents.rows.find((row) => row.school_id === schoolAId).id;
+      const aiStudentBId = aiStudents.rows.find((row) => row.school_id === schoolBId).id;
+      await client.query(
+        \`insert into assessments
+           (school_id, student_id, class_id, subject_id, teacher_id,
+            academic_year, term, ca1, ca2, ca3, exam)
+         values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 15, 15, 15, 30)\`,
+        [schoolAId, aiStudentAId, schoolClassA.id, aiSubject.rows[0].id, schoolUserId],
+      );
+
+      const aiExpress = (await import('express')).default;
+      const { createServer: createAiServer } = await import('node:http');
+      const { createAiRouter } = await import('../src/routes/ai.js');
+      const { errorHandler: aiErrorHandler } = await import('../src/middleware/errors.js');
+      const aiDb = await import('../src/db.js');
+      let aiProviderCalls = 0;
+      let aiPrompt = '';
+      const aiTestApp = aiExpress();
+      aiTestApp.use(aiExpress.json());
+      aiTestApp.use((req, _res, next) => aiDb.runWithTenantContext(schoolAId, () => {
+        req.user = {
+          id: schoolUserId,
+          role: 'admin',
+          membershipRole: 'school_admin',
+          schoolId: schoolAId,
+        };
+        next();
+      }));
+      aiTestApp.use('/api/ai', createAiRouter({
+        aiConfig: {
+          enabled: true,
+          apiKey: 'disposable-integration-key',
+          model: 'gemini-3.8-flash',
+          monthlyLimit: 10,
+          globalRequestsPerMinute: 10,
+          globalRequestsPerDay: 100,
+          maxOutputTokens: 100,
+        },
+        generateText: async ({ prompt }) => {
+          aiProviderCalls += 1;
+          aiPrompt = prompt;
+          return {
+            text: 'The learner demonstrates steady progress and should continue practising.',
+            usage: { promptTokenCount: 35, candidatesTokenCount: 14 },
+          };
+        },
+      }));
+      aiTestApp.use(aiErrorHandler);
+      const aiHttpServer = createAiServer(aiTestApp);
+      await new Promise((resolve) => aiHttpServer.listen(0, '127.0.0.1', resolve));
+      const aiBaseUrl = 'http://127.0.0.1:' + aiHttpServer.address().port + '/api/ai';
+
+      try {
+        const aiDraftResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            studentId: aiStudentAId,
+            classId: schoolClassA.id,
+            academicYear: '2026/2027',
+            term: 'First Term',
+          }),
+        });
+        assert.equal(aiDraftResponse.status, 201, 'An opted-in, entitled school admin must be able to create an AI draft.');
+        const aiDraft = await aiDraftResponse.json();
+        assert.equal(aiDraft.status, 'draft');
+        assert.equal(aiProviderCalls, 1);
+        assert.match(aiPrompt, /Mathematics/);
+        assert.doesNotMatch(aiPrompt, /AI Integration Student A|AI-A-001/);
+
+        const finalAiComment = 'Teacher-approved comment from the disposable AI API integration test.';
+        const aiApprovalResponse = await fetch(aiBaseUrl + '/report-comments/' + aiDraft.id + '/approve', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ finalText: finalAiComment }),
+        });
+        assert.equal(aiApprovalResponse.status, 200, 'The teacher-approved draft must publish to the report-card comment field.');
+        const aiApproval = await aiApprovalResponse.json();
+        assert.equal(aiApproval.reportCardUpdated, true);
+        assert.equal(aiApproval.status, 'approved');
+
+        const savedAiComment = await aiDb.runWithTenantContext(
+          schoolAId,
+          () => aiDb.query(
+            \`select comment from report_head_teacher_comments
+              where school_id = $1 and student_id = $2 and class_id = $3
+                and academic_year = '2026/2027' and term = 'First Term'\`,
+            [schoolAId, aiStudentAId, schoolClassA.id],
+          ),
+        );
+        assert.equal(savedAiComment.rows[0]?.comment, finalAiComment);
+
+        const usageEvents = await aiDb.runWithTenantContext(
+          schoolAId,
+          () => aiDb.query(
+            \`select request_status from ai_usage_events
+              where school_id = $1 and user_id = $2 order by created_at desc limit 1\`,
+            [schoolAId, schoolUserId],
+          ),
+        );
+        assert.equal(usageEvents.rows[0]?.request_status, 'succeeded');
+
+        const globalBuckets = await client.query(
+          \`select bucket_type, request_count from ai_platform_quota_buckets
+            where provider = 'gemini' and model = 'gemini-3.8-flash'\`,
+        );
+        assert.deepEqual(
+          globalBuckets.rows.map((row) => row.bucket_type).sort(),
+          ['day', 'minute'],
+          'A successful request must reserve both global quota buckets.',
+        );
+        assert.ok(globalBuckets.rows.every((row) => row.request_count === 1));
+
+        const crossTenantResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            studentId: aiStudentBId,
+            classId: schoolClassA.id,
+            academicYear: '2026/2027',
+            term: 'First Term',
+          }),
+        });
+        assert.equal(crossTenantResponse.status, 404, 'A school-A request must not resolve a school-B student.');
+        assert.equal(aiProviderCalls, 1, 'Cross-tenant student access must be rejected before the provider call.');
+      } finally {
+        await new Promise((resolve, reject) => aiHttpServer.close((error) => error ? reject(error) : resolve()));
+      }
+
       const platformUser = await client.query(
         "insert into users (role, name, email, password_hash, status) values ('admin', 'Nextech Platform Admin', 'platform-login@nextech.test', $1, 'active') returning id",
         [passwordHash],
