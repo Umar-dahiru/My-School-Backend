@@ -344,6 +344,94 @@ router.get('/schools/:schoolId', async (req, res) => {
   res.json({ ...school, counts });
 });
 
+router.get('/schools/:schoolId/memberships', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const { page, limit, offset } = getPagination(req, 50);
+  const input = z.object({
+    role: z.enum(['school_admin', 'teacher', 'academic_coordinator']).optional(),
+    status: z.enum(['active', 'disabled', 'invited']).optional(),
+  }).parse(req.query);
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const filter = new SqlFilter();
+  filter.add('sm.school_id = ?', schoolId);
+  if (input.role) filter.add('sm.role = ?', input.role);
+  if (input.status) filter.add('sm.status = ?', input.status);
+
+  const count = await queryOne(
+    `select count(*)::int as total
+       from school_memberships sm
+      join users u on u.id = sm.user_id
+      ${filter.where}`,
+    filter.params
+  );
+  const { rows } = await query(
+    `select sm.id as "membershipId", sm.user_id as "userId",
+            u.name, u.email, sm.role, sm.status,
+            sm.created_at as "createdAt"
+       from school_memberships sm
+       join users u on u.id = sm.user_id
+       ${filter.where}
+      order by sm.created_at desc, u.name
+      limit ${limit} offset ${offset}`,
+    filter.params
+  );
+  res.json({ data: rows, total: count.total, page, limit });
+});
+
+router.patch('/schools/:schoolId/memberships/:membershipId/status', async (req, res) => {
+  const { schoolId, membershipId } = z.object({
+    schoolId: z.string().uuid(),
+    membershipId: z.string().uuid(),
+  }).parse(req.params);
+  const input = z.object({
+    status: z.enum(['active', 'disabled', 'invited']),
+    reason: z.string().trim().min(3).max(300),
+  }).parse(req.body);
+
+  const updated = await transaction(async (client) => {
+    const membership = (await client.query(
+      `select id, user_id, role, status
+         from school_memberships
+        where school_id = $1 and id = $2
+        for update`,
+      [schoolId, membershipId]
+    )).rows[0];
+    if (!membership) throw httpError(404, 'School membership not found.');
+
+    if (membership.role === 'school_admin' && membership.status === 'active' && input.status !== 'active') {
+      const activeAdmins = await client.query(
+        `select count(*)::int as total
+           from school_memberships
+          where school_id = $1 and role = 'school_admin' and status = 'active'`,
+        [schoolId]
+      );
+      if (Number(activeAdmins.rows[0]?.total || 0) <= 1) {
+        throw httpError(409, 'A school must retain at least one active school administrator.');
+      }
+    }
+
+    const result = await client.query(
+      `update school_memberships
+          set status = $1, updated_at = now()
+        where school_id = $2 and id = $3
+        returning id as "membershipId", user_id as "userId", role, status`,
+      [input.status, schoolId, membershipId]
+    );
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.membership_status_changed', 'school_membership', $2, $3::jsonb)`,
+      [req.user.id, membershipId, JSON.stringify({
+        schoolId, userId: membership.user_id, role: membership.role,
+        previousStatus: membership.status, status: input.status, reason: input.reason,
+      })]
+    );
+    return result.rows[0];
+  });
+  res.json({ ...updated, reason: input.reason });
+});
+
 router.get('/schools/:schoolId/feature-orders', async (req, res) => {
   const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
   const school = await queryOne('select id from schools where id = $1', [schoolId]);
