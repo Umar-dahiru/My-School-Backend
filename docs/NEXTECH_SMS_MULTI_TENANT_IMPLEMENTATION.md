@@ -1,6 +1,6 @@
 # Nextech SMS Multi-Tenant Upgrade
 
-Status: Multi-tenant foundation and partial route scoping committed; full tenant isolation, migration validation, platform administration, and rollout remain incomplete.
+Status: Multi-tenant foundation, identity RLS, platform administration foundation, and representative disposable PostgreSQL/Express integration validation committed; full route coverage, production rollout, and browser E2E remain incomplete.
 Target branch: `main`.
 Product: Nextech SMS.
 
@@ -633,3 +633,12 @@ Changes committed to `main`:
 - Added migration-reference tests confirming that all child and parent tables named by the core and operational composite-FK migrations exist in the legacy schema or tenant foundation. This also guards against reintroducing the retired announcement-audio table.
 - GitHub Actions run 504 passed syntax validation and all 96 automated tests (96 passed, 0 failed).
 - No seed, reset, database query, migration, or deployment was executed against any user database. The migrations remain staged; PostgreSQL validation is still required.
+
+
+## Identity RLS and Express authentication verification — 8 December 2026
+
+- Added migration 20261213_nextech_identity_rls.sql, forcing RLS on global users and school_memberships. Users are accessible through a current-school membership, a scoped identity-lookup context for school-admin/teacher creation, or explicit platform context. Membership rows are restricted to the current tenant or platform context.
+- The app database role remains non-owner and NOBYPASSRLS in CI; no blanket RLS bypass is granted. Context flags are applied transaction-locally and reset when the transaction completes.
+- School login resolves the active school code, then authenticates the user inside that tenant context. Platform login and platform API requests use a separate platform context.
+- GitHub Actions run 665 passed 139 automated tests and disposable PostgreSQL 16 integration. The real Express API test verified one global user can sign into two schools through separate memberships, tokens remain school-scoped, platform tokens cannot enter school routes, platform users cannot sign in as school members, and disabling a membership immediately invalidates its token.
+- This is representative integration coverage, not exhaustive route-level or academic-workflow certification. Production migrations remain unexecuted.
