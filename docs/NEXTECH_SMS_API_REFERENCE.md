@@ -273,3 +273,25 @@ The current error handler maps PostgreSQL unique violation (`23505`) to HTTP 409
 ### Contract limitations
 
 This section describes shared middleware behavior only. Individual routes may return additional response fields, status codes, or domain-specific errors. A complete OpenAPI specification still needs exact per-endpoint schemas, examples, security requirements, and response models.
+
+
+## 17. Document Designer
+
+All endpoints below are mounted under /api/document-templates and require an authenticated school administrator with an active document_designer subscription.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/document-templates` | List the school's non-archived templates and latest published versions |
+| POST | `/api/document-templates` | Create a template and its first validated draft version |
+| GET | `/api/document-templates/:templateId` | Read a tenant-owned template and its versions |
+| PUT | `/api/document-templates/:templateId/versions/:versionId` | Update a draft version; published versions are immutable |
+| POST | `/api/document-templates/:templateId/versions` | Create the next draft from the latest published version |
+| POST | `/api/document-templates/:templateId/versions/:versionId/validate` | Validate a saved version |
+| POST | `/api/document-templates/:templateId/versions/:versionId/preview` | Render representative sample data for layout review |
+| POST | `/api/document-templates/:templateId/versions/:versionId/preview/report-card` | Preview a report-card template using the official tenant-scoped report data |
+| POST | `/api/document-templates/:templateId/versions/:versionId/publish` | Publish an immutable draft version |
+| POST | `/api/document-templates/:templateId/archive` | Archive a template |
+
+The report-card preview request body requires `classId`, `studentId`, `year`, and `term`. It reuses the report-card calculation and approval rules; it does not accept arbitrary student data. The sample preview uses fictitious demonstration data and returns `sample: true`; report-card preview returns `sample: false`. Both return rendered HTML inside a JSON response.
+
+Image components remain unavailable until tenant-scoped asset storage is implemented. These preview endpoints do not create official PDFs or generated-document history. The staged template migration has not been executed; database/RLS behaviour remains unverified.
