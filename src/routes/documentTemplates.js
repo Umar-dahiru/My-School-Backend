@@ -7,6 +7,7 @@ import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { validateDocumentTemplate } from '../utils/documentTemplate.js';
 import { renderDocumentTemplateHtml } from '../utils/documentTemplateRenderer.js';
+import { renderDocumentTemplatePdf as defaultRenderDocumentTemplatePdf } from '../utils/documentTemplatePdfRenderer.js';
 import { createDocumentPreviewData } from '../utils/documentPreviewData.js';
 import { buildDocumentReportCardData as defaultBuildReportCardData } from './reports.js';
 
@@ -31,6 +32,7 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     currentTenantId = defaultCurrentTenantId,
     requireFeature = defaultRequireFeature,
     buildReportCardData = defaultBuildReportCardData,
+    renderPdf = defaultRenderDocumentTemplatePdf,
   } = dependencies;
 
   const router = Router();
@@ -258,6 +260,55 @@ export function createDocumentTemplatesRouter(dependencies = {}) {
     const data = await buildReportCardData(input);
     const html = renderDocumentTemplateHtml(definition, data);
     res.json({ html, status: version.status, sample: false });
+  });
+
+  router.post('/:templateId/versions/:versionId/preview/report-card.pdf', async (req, res) => {
+    const { templateId, versionId } = z.object({
+      templateId: templateIdSchema,
+      versionId: templateIdSchema,
+    }).parse(req.params);
+    const input = z.object({
+      classId: z.string().uuid(),
+      studentId: z.string().uuid(),
+      year: z.string().min(4).max(20),
+      term: z.enum(['First Term', 'Second Term', 'Third Term']),
+    }).strict().parse(req.body);
+
+    const id = schoolId();
+    const template = await queryOne(
+      'select document_type as "documentType" from document_templates where school_id = $1 and id = $2',
+      [id, templateId]
+    );
+    if (!template) throw httpError(404, 'Document template not found.');
+    if (template.documentType !== 'report_card') {
+      throw httpError(409, 'PDF preview supports report-card templates only.');
+    }
+
+    const version = await queryOne(
+      `select definition, status
+         from document_template_versions
+        where school_id = $1 and template_id = $2 and id = $3`,
+      [id, templateId, versionId]
+    );
+    if (!version) throw httpError(404, 'Template version not found.');
+
+    const definition = validateDefinition(version.definition);
+    const data = await buildReportCardData(input);
+    let pdf;
+    try {
+      pdf = await renderPdf(definition, data);
+    } catch (error) {
+      if (error?.message?.startsWith('The PDFKit fallback currently supports')) {
+        throw httpError(422, error.message);
+      }
+      throw error;
+    }
+
+    res.status(200);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="nextech-report-card-preview.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
   });
 
   router.post('/:templateId/versions/:versionId/publish', async (req, res) => {
