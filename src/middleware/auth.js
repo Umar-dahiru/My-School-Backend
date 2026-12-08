@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { queryOne, runWithTenantContext } from '../db.js';
+import { queryOne, runWithTenantContext, runWithPlatformContext } from '../db.js';
 import { httpError } from './errors.js';
 
 /**
@@ -21,28 +21,30 @@ export async function authenticate(req, _res, next) {
   }
 
   if (payload.kind === 'platform_admin') {
-    const platformAdmin = await queryOne(
+    const platformAdmin = await runWithPlatformContext(() => queryOne(
       `select u.id, u.name, u.email, u.status,
               pa.status as "platformStatus"
          from users u
          join platform_admins pa on pa.user_id = u.id
         where u.id = $1`,
       [payload.sub]
-    );
+    ));
 
     if (!platformAdmin || platformAdmin.status !== 'active' || platformAdmin.platformStatus !== 'active') {
       throw httpError(401, 'This platform account is unavailable.');
     }
 
-    req.user = { ...platformAdmin, role: 'platform_admin', isPlatformAdmin: true };
-    return next();
+    return runWithPlatformContext(() => {
+      req.user = { ...platformAdmin, role: 'platform_admin', isPlatformAdmin: true };
+      return next();
+    });
   }
 
   if (!payload.schoolId || !payload.membershipId) {
     throw httpError(401, 'This session does not contain a valid school membership. Sign in again.');
   }
 
-  const membership = await queryOne(
+  const membership = await runWithTenantContext(payload.schoolId, () => queryOne(
     `select u.id, u.name, u.email, u.status,
             u.preferred_language as "preferredLanguage",
             sm.id as "membershipId", sm.school_id as "schoolId",
@@ -58,7 +60,7 @@ export async function authenticate(req, _res, next) {
            where pa.user_id = u.id and pa.status = 'active'
         )`,
     [payload.sub, payload.membershipId, payload.schoolId]
-  );
+  ));
 
   if (!membership || membership.status !== 'active' ||
       membership.membershipStatus !== 'active' || membership.schoolStatus !== 'active') {
