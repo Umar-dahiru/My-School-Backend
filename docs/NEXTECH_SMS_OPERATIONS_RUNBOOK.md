@@ -188,3 +188,12 @@ Do not assume rolling back application code automatically reverses a database mi
 - Coverage includes the new guard that blocks the legacy schema setup script on multi-tenant databases and requires explicit opt-in for empty legacy single-school setup.
 - The example environment defaults demo reset and both legacy setup flags to false.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Destructive script and tenant-query audit — 8 December 2026
+
+- Closed a destructive demo-seeder gap: both `resetDemoData()` and the exported `seedDatabase(client)` now reject a database where `public.schools` exists, even when `ALLOW_DEMO_RESET=true`. The opt-in and production checks run before the reset flow proceeds; the in-transaction seed function repeats the tenant-schema check before any `TRUNCATE`.
+- Static review of direct `pool.query` use found only the server's connection health check, the database diagnostic script, and the shared query helper's deliberate global-query path. No application route or background worker directly queries the pool outside tenant-aware helpers.
+- Added migration-reference tests confirming that all child and parent tables named by the core and operational composite-FK migrations exist in the legacy schema or tenant foundation. This also guards against reintroducing the retired announcement-audio table.
+- GitHub Actions run 504 passed syntax validation and all 96 automated tests (96 passed, 0 failed).
+- No seed, reset, database query, migration, or deployment was executed against any user database. The migrations remain staged; PostgreSQL validation is still required.
