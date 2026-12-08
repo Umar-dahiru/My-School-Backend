@@ -68,6 +68,20 @@ The current Wrangler configuration sets production mode, Brevo as the email tran
 6. Confirm the frontend's API base URL points to the new Worker only after the API smoke tests pass.
 7. Validate tenant isolation using two independent school tenants before production traffic is enabled.
 
+## GitHub Actions secrets required for deployment
+
+In the GitHub repository settings, open **Secrets and variables → Actions** and add:
+
+| Secret name | Required | Notes |
+|---|---:|---|
+| `CLOUDFLARE_API_TOKEN` | Yes | Create a Cloudflare API token with Workers Scripts:Edit permission for the Nextech account. Never paste it into chat or commit it. |
+| `NEXTECH_JWT_SECRET` | Yes | A new random value of at least 32 characters. Generate it with a password manager or secure random generator. Do not reuse the legacy Worker value. |
+| `NEXTECH_BREVO_API_KEY` | Optional | Only after rotating the Brevo credential and enabling outbound email. |
+| `NEXTECH_TEXTFLOW_API_TOKEN` | Optional | Only after rotating the TextFlow credential and enabling SMS. |
+| `NEXTECH_GEMINI_API_KEY` | Optional | AI remains disabled unless explicitly configured. |
+
+The deployment workflow is on the `testing` branch. It deploys only when a commit message contains `[deploy-cloudflare]`, or when a workflow-dispatch run is available. This marker prevents ordinary feature commits from deploying production automatically.
+
 ## Deploy commands
 
 From the backend repository root:
