@@ -16,6 +16,24 @@ router.use(adminOnly);
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
+export function reportSettingsDefaults(settings, header, now = new Date()) {
+  const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return {
+    settings: settings || {
+      year: `${startYear}/${startYear + 1}`,
+      term: 'First Term',
+    },
+    header: header || {
+      title: 'Student Report Card',
+      motto: '',
+      phone: '',
+      email: '',
+      showLogo: true,
+    },
+  };
+}
+
+
 const LAYOUT_SECTIONS = [
   'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
   'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
@@ -92,14 +110,15 @@ const SELECT_HEADER = `
 // Everything the report cards page needs for one session and term
 // ---------------------------------------------------------------
 router.get('/', async (req, res) => {
-  const settings = await queryOne('select academic_year as year, current_term as term from settings where school_id = $1', [req.user.schoolId]);
+  const settingsRow = await queryOne('select academic_year as year, current_term as term from settings where school_id = $1', [req.user.schoolId]);
+  const headerRow = await queryOne(SELECT_HEADER, [req.user.schoolId]);
+  const defaults = reportSettingsDefaults(settingsRow, headerRow);
+  const { settings, header } = defaults;
 
   const { year, term } = z.object({
     year: z.string().min(4).default(settings.year),
     term: z.enum(TERMS).default(settings.term),
   }).parse(req.query);
-
-  const header = await queryOne(SELECT_HEADER, [req.user.schoolId]);
 
   const period = (await queryOne(
     `select term_begins::text      as "termBegins",
