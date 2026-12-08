@@ -167,8 +167,8 @@ router.put('/orders/current', async (req, res) => {
       [schoolId, input.academicYear, input.term]
     )).rows[0];
 
-    if (existing && !['draft', 'rejected'].includes(existing.status)) {
-      throw httpError(409, 'This feature order is already submitted or approved and cannot be edited.');
+    if (existing?.status === 'pending_review') {
+      throw httpError(409, 'A feature order is already awaiting payment review for this term.');
     }
 
     const features = (await client.query(
@@ -180,6 +180,17 @@ router.put('/orders/current', async (req, res) => {
     )).rows;
     if (features.length !== input.featureIds.length) {
       throw httpError(400, 'One or more selected features are unavailable.');
+    }
+
+    const activeSelections = await client.query(
+      `select feature_id from school_feature_subscriptions
+        where school_id = $1 and academic_year = $2 and term = $3
+          and status = 'active' and (expires_at is null or expires_at > now())
+          and feature_id = any($4::uuid[])`,
+      [schoolId, input.academicYear, input.term, input.featureIds]
+    );
+    if (activeSelections.rowCount) {
+      throw httpError(409, 'One or more selected modules are already active for this term. Choose only additional modules.');
     }
 
     const currencies = new Set(features.map((feature) => feature.currency.trim()));
