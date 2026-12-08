@@ -394,7 +394,7 @@ test('report-card PDF preview returns a PDF generated from tenant-owned report d
   );
 
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type'), /application\\/pdf/);
+  assert.match(response.headers.get('content-type'), /application\/pdf/);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.body.subarray(0, 5).toString('ascii'), '%PDF-');
   assert.deepEqual(state.lastReportCardInput, input);
