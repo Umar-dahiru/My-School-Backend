@@ -355,3 +355,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added 12 relationships and the composite parent keys required by PostgreSQL. Existing single-column FKs remain to preserve delete semantics; composite constraints are deferrable.
 - Added static coverage tests only. No database migration was executed.
 - Next: extend composite relationship enforcement to attendance, examinations, report records, messaging, and the remaining tenant-owned tables; then validate all staged migrations on an authorized disposable PostgreSQL database.
+
+
+## Operational composite tenant relationships — 8 December 2026
+
+- Added a staged migration for tenant-consistent relationships across student class history, announcements and delivery records, attendance, exam papers/questions, assessment sheets/drafts/corrections, attendance edit requests, report assessments/comments/signatures, and term attendance.
+- Added four composite parent keys and 33 composite relationship definitions. Audit actor columns remain global-user references so historical attribution does not prevent removal of a school membership.
+- The core academic migration now links school teacher profiles and current teacher assignments to same-school memberships. The teacher-removal route clears class-teacher assignments and deletes the school employment profile before removing that membership; historical assessment teacher IDs remain global identity references.
+- Static migration-coverage tests were added. No migration was executed. PostgreSQL validation of trigger ordering, cascades, SET NULL compatibility, existing rows, and cross-school insert rejection is still required.
