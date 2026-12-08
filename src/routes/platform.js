@@ -780,8 +780,17 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
       }
       const existing = (await client.query('select id from users where lower(email) = $1 limit 1 for update', [application.applicant_email])).rows[0];
       if (existing) throw httpError(409, 'The applicant email is now in use. Resolve the account conflict before approval.');
-      const schoolCode = generateSchoolCode();
-      const school = (await client.query("insert into schools (name, school_code, status) values ($1, $2, 'active') returning id, name, school_code as \"schoolCode\", status, created_at as \"createdAt\"", [application.school_name, schoolCode])).rows[0];
+      let school = null;
+      let schoolCode = '';
+      for (let attempt = 0; attempt < 8 && !school; attempt += 1) {
+        schoolCode = generateSchoolCode();
+        const inserted = await client.query(
+          "insert into schools (name, school_code, status) values ($1, $2, 'active') on conflict do nothing returning id, name, school_code as \"schoolCode\", status, created_at as \"createdAt\"",
+          [application.school_name, schoolCode]
+        );
+        school = inserted.rows[0] || null;
+      }
+      if (!school) throw httpError(503, 'A unique school code could not be generated. Please retry approval.');
       await client.query("select set_config('app.tenant_id', $1, true)", [school.id]);
       const user = (await client.query("insert into users (role, name, email, password_hash, status) values ('admin', $1, $2, $3, 'active') returning id, name, email", [application.applicant_name, application.applicant_email, application.admin_password_hash])).rows[0];
       const membership = (await client.query("insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active') returning id", [school.id, user.id])).rows[0];
