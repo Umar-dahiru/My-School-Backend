@@ -9,6 +9,7 @@ const migration = readFileSync(
 
 test('tenant configuration migration replaces legacy global keys with school-scoped keys', () => {
   const expected = [
+    "('settings', array['id']::text[], array['school_id']::text[]",
     "('report_header', array['id']::text[], array['school_id']::text[]",
     "('report_periods', array['academic_year', 'term']::text[], array['school_id', 'academic_year', 'term']::text[]",
     "('report_fees', array['academic_year', 'term', 'level']::text[], array['school_id', 'academic_year', 'term', 'level']::text[]",
