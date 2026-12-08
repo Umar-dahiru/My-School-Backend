@@ -8,7 +8,7 @@ import { query, queryOne, runWithTenantContext, runWithPlatformContext } from '.
 import { authenticate } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
-import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
+import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
 
 const router = Router();
 
@@ -21,7 +21,6 @@ const loginLimiter = rateLimit({
 });
 
 const loginSchema = z.object({
-  schoolCode: z.string().trim().min(1, 'Enter your school code'),
   email: z.string().trim().email().transform((email) => email.toLowerCase()),
   password: z.string().min(1),
 });
@@ -39,21 +38,13 @@ const passwordSchema = z.object({
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
 router.post('/login', loginLimiter, async (req, res) => {
-  const { schoolCode: rawCode, email, password } = loginSchema.parse(req.body);
-  const schoolCode = normalizeSchoolCode(rawCode);
+  const { email, password } = loginSchema.parse(req.body);
+  const hostname = hostnameFromOrigin(req.get('origin'));
+  const school = hostname ? await resolveSchoolByHostname(hostname) : null;
 
-  if (!isValidSchoolCode(schoolCode)) {
-    await bcrypt.compare(password, DUMMY_HASH);
-    throw httpError(401, 'Invalid school code, email or password.');
-  }
-
-  const school = await queryOne(
-    "select id from schools where upper(school_code) = $1 and status = 'active'",
-    [schoolCode]
-  );
   if (!school) {
     await bcrypt.compare(password, DUMMY_HASH);
-    throw httpError(401, 'Invalid school code, email or password.');
+    throw httpError(401, 'Invalid school domain, email or password.');
   }
 
   const account = await runWithTenantContext(school.id, () => queryOne(
@@ -77,7 +68,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
   if (!account || !passwordMatches || account.status !== 'active' ||
       account.membership_status !== 'active' || account.school_status !== 'active') {
-    throw httpError(401, 'Invalid school code, email or password.');
+    throw httpError(401, 'Invalid school domain, email or password.');
   }
 
   const role = account.membership_role === 'school_admin' ? 'admin' : account.membership_role;
