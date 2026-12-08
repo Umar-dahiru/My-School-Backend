@@ -151,7 +151,7 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - GitHub Actions run 357 completed successfully: JavaScript syntax validation passed and `npm test` reported 47 passed, 0 failed.
 - The five document-template HTTP tests cover school-admin creation, validation and publication, immutable published versions/new draft creation, inactive entitlement denial, and rejection of image components before tenant asset storage is available.
 - Tests use an injected in-memory database adapter. They do not verify PostgreSQL RLS, composite foreign keys, trigger behaviour, rollback, or real concurrent publication.
-- The migration remains staged and unexecuted. The document designer is not yet a complete end-user feature because asset management, visual editor UI, data resolution, preview, PDF rendering, and generated-document storage remain unfinished.
+- The document designer migration passed the disposable PostgreSQL 16 CI migration suite but remains unapplied to staging, existing school databases, and production. The document designer is not yet a complete end-user feature because tenant asset management, visual editor UI, complete data resolution, browser preview, production PDF rendering, and generated-document storage remain unfinished.
 
 
 ## Safe document binding resolution milestone — 8 December 2026
