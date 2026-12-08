@@ -17,6 +17,7 @@ test('feature definitions cover the protected optional route groups', () => {
       [FEATURE_KEYS.SCHOOL_ANALYTICS, ['/api/school-report']],
       [FEATURE_KEYS.SMS_MESSAGING, ['/api/sms', '/api/announcements (when channels.sms=true)', '/api/announcements/:id/send (when smsRequested=true)', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']],
       [FEATURE_KEYS.DOCUMENT_DESIGNER, ['/api/document-templates']],
+      [FEATURE_KEYS.AI_ASSISTANT, ['/api/ai']],
       [FEATURE_KEYS.EMAIL_MESSAGING, ['/api/announcements (when channels.email=true)', '/api/announcements/:id/send (when emailRequested=true)', '/api/announcements/email-test', '/api/announcements/:id/email']],
     ]
   );
