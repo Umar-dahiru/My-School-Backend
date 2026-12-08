@@ -235,3 +235,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Fixed the manual-number SMS queue upsert to use `ON CONFLICT (school_id, announcement_id, phone)`; both SMS queue paths are now covered by a static test.
 - GitHub Actions run 478 passed syntax validation and all 91 automated tests (91 passed, 0 failed). Later changes to the operational migration and supplemental association migration are awaiting their own CI verification.
 - All SQL migrations remain staged and unexecuted. PostgreSQL constraint dependencies, existing-row compatibility, and two-school write/read isolation still require disposable-database validation.
+
+
+## CI verification — tenant association key and migration-reference audit — 8 December 2026
+
+- GitHub Actions run 494 passed JavaScript syntax validation and the complete automated test suite: 93 passed, 0 failed.
+- Static coverage now checks the tenant foundation's school-scoped singleton/report keys, the supplemental association-table primary keys, the manual SMS queue's two tenant-aware upserts, and the operational migration's retired-table exclusion.
+- The supplemental association migration is ordered after the operational composite foreign-key migration and only changes association-table primary keys. The tenant foundation already handles the configuration and report keys.
+- This remains static/source validation. No PostgreSQL database was connected, no SQL migration was executed, and no deployment was performed.
