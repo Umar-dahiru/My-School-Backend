@@ -137,7 +137,7 @@ Implemented API and persistence workflow on `testing`:
 - Tenant-scoped class and student-period authorization; teacher access is checked against current class assignments.
 - Server-side academic context assembly from recorded assessment results. Student identifiers, names, admission numbers, guardian data, and raw student records are not sent to Gemini.
 - Persistent draft creation, listing, viewing, teacher editing, regeneration as a new draft, explicit approval, and discard.
-- Approval stores the exact final text, approver, timestamp, and whether the teacher edited it. It does not yet write into the official report-card comment field.
+- Approval stores the exact final text, approver, timestamp, and whether the teacher edited it. In the same database transaction, it upserts `report_head_teacher_comments` for the matching school/student/class/year/term; the report builder now displays this approved text as the Head Teacher's Comment and falls back to the existing deterministic comment when no saved comment exists.
 - Usage-event logging and a serialized per-school monthly request cap (default 50; configurable with `AI_MONTHLY_REQUEST_LIMIT`). This cap is not a shared global provider-quota manager; Gemini project quota exhaustion is still handled as a controlled 429 response.
 - API tests cover school opt-in enforcement, de-identified academic context, and rejection of unexpected client-supplied student fields.
 
