@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { pool, transaction } from '../db.js';
 import { config } from '../config.js';
 import { currentSessionYear } from '../utils/session.js';
+import { assertDemoSeedAllowed } from '../utils/demoSafety.js';
 
 
 // ---------------------------------------------------------------
@@ -88,6 +89,7 @@ const LEVEL_NAMES = { N: 'Nursery', P: 'Primary', J: 'JSS', S: 'SSS' };
 // Main seed function. Runs inside a transaction.
 // ---------------------------------------------------------------
 export async function seedDatabase(client) {
+  assertDemoSeedAllowed({ isProduction: config.isProduction, allowDemoReset: config.allowDemoReset });
   const thisYear = new Date().getFullYear();
   const session = currentSessionYear();
 
@@ -341,6 +343,7 @@ export async function seedDatabase(client) {
 
 
 export function resetDemoData() {
+  assertDemoSeedAllowed({ isProduction: config.isProduction, allowDemoReset: config.allowDemoReset });
   return transaction(seedDatabase);
 }
 
