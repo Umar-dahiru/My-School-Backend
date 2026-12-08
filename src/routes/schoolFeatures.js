@@ -251,7 +251,7 @@ router.put('/orders/current', async (req, res) => {
 router.post('/orders/:orderId/submit-payment', async (req, res) => {
   const { orderId } = z.object({ orderId: z.string().uuid() }).parse(req.params);
   const input = z.object({
-    paymentReference: z.string().trim().min(3).max(160),
+    paymentReference: z.string().trim().max(160).default(''),
     amountPaid: z.number().finite().min(0).refine(
       (value) => {
         try {
@@ -281,6 +281,12 @@ router.post('/orders/:orderId/submit-payment', async (req, res) => {
       [schoolId, orderId]
     )).rows[0];
     if (!order) throw httpError(404, 'Feature order not found.');
+    if (Number(order.total) > 0 && input.paymentReference.length < 3) {
+      throw httpError(400, 'Enter a valid payment reference for this paid module order.');
+    }
+    if (Number(order.total) === 0 && input.amountPaid !== 0) {
+      throw httpError(400, 'No payment is due for this zero-cost module order.');
+    }
     if (!['draft', 'rejected'].includes(order.status)) {
       throw httpError(409, 'This order is not awaiting payment submission.');
     }
