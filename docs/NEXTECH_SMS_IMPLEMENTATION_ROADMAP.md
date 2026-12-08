@@ -519,3 +519,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added static checks that tenant-aware query/transaction helpers use transaction-local `set_config('app.tenant_id', ..., true)`, commit/rollback correctly, and always release pooled connections.
 - GitHub Actions run 585 passed syntax validation and all 120 automated tests (120 passed, 0 failed).
 - These tests verify AsyncLocalStorage behaviour and source wiring only; they do not replace real pooled-connection and PostgreSQL RLS integration tests.
+
+
+## Disposable PostgreSQL tenant validation — 8 December 2026
+
+- Added an isolated PostgreSQL 16 GitHub Actions service job and a guarded integration-test command. It accepts only a local `nextech_test` database URL and rejects hosted, production, Sava, and Neon identifiers.
+- The job builds the legacy schema from scratch, applies the staged tenant migrations in dependency order, checks forced RLS and tenant policies across tenant tables, checks composite tenant foreign keys and association keys, and tests two-school RLS read/insert isolation with a restricted database role.
+- The harness does not use database secrets and does not connect to or modify any existing school database. The application migration runner remains unchanged.
+- CI execution is pending; do not mark PostgreSQL migration validation complete until the job succeeds and its logs are inspected. Rollback/delete-action and broader tenant-query integration coverage remain future work.
+
