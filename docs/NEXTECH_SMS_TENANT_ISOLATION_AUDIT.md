@@ -129,3 +129,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - The standalone results-review description path continues to use the ordinary tenant-aware query helper because it is outside a transaction.
 - Added a focused test proving both description lookups use the supplied client and current tenant ID.
 - This is a targeted audit finding, not a certification that every transaction callback has been exhaustively verified. Continue reviewing helper calls and background services; PostgreSQL transaction/RLS integration remains outstanding.
+
+
+## CI verification — transaction client consistency — 8 December 2026
+
+- GitHub Actions run 414 passed JavaScript syntax validation and the full test suite: 74 passed, 0 failed.
+- The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
+- This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
+- No database connection, migration, seed, or deployment was performed.
