@@ -215,3 +215,22 @@ Do not assume rolling back application code automatically reverses a database mi
 - Existing accounts are locked with `FOR UPDATE`; any school membership blocks platform-admin promotion. User creation, platform role grant, and platform audit record are atomic.
 - GitHub Actions run 535 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
 - The command has not been executed and no platform account was created.
+
+
+### One-time platform administrator bootstrap
+
+The command requires a global user with no school memberships. To create a new global-only platform administrator, set the one-time opt-in and password in the process environment (never pass the password as a CLI argument):
+
+```bash
+ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true \
+PLATFORM_ADMIN_BOOTSTRAP_PASSWORD='use-a-unique-12-character-or-longer-secret' \
+npm run platform:grant-admin -- platform-admin@example.com "Platform Administrator"
+```
+
+To grant an existing global-only account, omit the name and password and keep the explicit opt-in:
+
+```bash
+ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true npm run platform:grant-admin -- existing-global-user@example.com
+```
+
+The command checks the tenant schema, locks the user row, refuses any account with a school membership, and writes the platform-admin grant plus audit event in one transaction. Remove the opt-in and one-time password from the environment immediately after the authorized bootstrap. The command has not been executed as part of this implementation work.
