@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { queryOne } from '../db.js';
+import { queryOne, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 
@@ -14,18 +14,29 @@ function requestedSchoolCode(req) {
   return schoolCode;
 }
 
-async function loadPublicBranding(schoolCode, includeLogo = true) {
-  const columns = includeLogo
-    ? 's.school_name as "schoolName", s.short_name as "shortName", s.logo'
-    : 's.school_name as "schoolName", s.short_name as "shortName"';
-  const brand = await queryOne(
-    `select ${columns}
-       from schools sc
-       join settings s on s.school_id = sc.id
-      where upper(sc.school_code) = $1 and sc.status = 'active'`,
+export async function loadPublicBranding(
+  schoolCode,
+  includeLogo = true,
+  dependencies = {}
+) {
+  const readOne = dependencies.queryOne || queryOne;
+  const withTenant = dependencies.runWithTenantContext || runWithTenantContext;
+  const school = await readOne(
+    `select id
+       from schools
+      where upper(school_code) = $1 and status = 'active'`,
     [schoolCode]
   );
-  if (!brand) throw httpError(404, 'School not found or inactive.');
+  if (!school) throw httpError(404, 'School not found or inactive.');
+
+  const columns = includeLogo
+    ? 'school_name as "schoolName", short_name as "shortName", logo'
+    : 'school_name as "schoolName", short_name as "shortName"';
+  const brand = await withTenant(school.id, () => readOne(
+    `select ${columns} from settings where school_id = $1`,
+    [school.id]
+  ));
+  if (!brand) throw httpError(404, 'School branding is not configured.');
   return brand;
 }
 
