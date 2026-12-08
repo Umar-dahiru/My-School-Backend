@@ -14,9 +14,9 @@ test('AI assistant migration creates school opt-in, drafts, approvals, and usage
     'ai_comment_approvals',
     'ai_usage_events',
   ]) {
-    assert.match(migration, new RegExp(\`create table if not exists \${table}\`, 'i'));
-    assert.match(migration, new RegExp(\`alter table \${table} enable row level security\`, 'i'));
-    assert.match(migration, new RegExp(\`alter table \${table} force row level security\`, 'i'));
+    assert.match(migration, new RegExp('create table if not exists ' + table, 'i'));
+    assert.match(migration, new RegExp('alter table ' + table + ' enable row level security', 'i'));
+    assert.match(migration, new RegExp('alter table ' + table + ' force row level security', 'i'));
   }
 });
 
