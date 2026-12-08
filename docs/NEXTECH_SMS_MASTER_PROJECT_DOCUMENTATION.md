@@ -860,3 +860,12 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Added migration-reference tests confirming that all child and parent tables named by the core and operational composite-FK migrations exist in the legacy schema or tenant foundation. This also guards against reintroducing the retired announcement-audio table.
 - GitHub Actions run 504 passed syntax validation and all 96 automated tests (96 passed, 0 failed).
 - No seed, reset, database query, migration, or deployment was executed against any user database. The migrations remain staged; PostgreSQL validation is still required.
+
+
+## Platform identity separation — 8 December 2026
+
+- Added a shared membership guard that prevents an active global platform administrator identity from being assigned a school-admin or teacher membership.
+- Applied the guard inside the locked user-creation transaction for both school administrator and teacher creation. School provisioning already had an equivalent platform-admin check.
+- Added tests for regular-user allowance, active platform-admin rejection, and guard wiring in both routes.
+- GitHub Actions run 513 passed syntax validation and all 99 automated tests (99 passed, 0 failed).
+- Existing memberships are not automatically removed or altered. This change only blocks new school membership assignments to active platform administrators.
