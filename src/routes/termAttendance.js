@@ -121,7 +121,7 @@ router.put('/sheet', async (req, res) => {
       `insert into term_attendance_sheets
         (school_id, class_id, academic_year, term, total_school_days, status, created_by, updated_at)
        values ($1, $2, $3, $4, $5, 'draft', $6, now())
-       on conflict (class_id, academic_year, term)
+       on conflict (school_id, class_id, academic_year, term)
        do update set total_school_days = excluded.total_school_days,
                      status = 'draft', updated_at = now()
        returning id`,
