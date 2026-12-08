@@ -520,12 +520,14 @@ Audit and convert every query, join, insert, update, delete, export, and aggrega
 
 ### Product features not yet evidenced as implemented
 
-The following billing capabilities have partial backend implementation, but remain unvalidated because the billing migration is staged only and no runtime/database tests have been performed:
+The following billing capabilities have partial backend implementation and disposable PostgreSQL CI validation; they are not production-deployed:
 
 - Feature catalogue and configurable term prices: platform API implemented.
-- School feature selection and server-calculated term totals: school API implemented.
-- Payment reference/evidence submission and SaaS Admin approval/rejection: backend workflow implemented; payment-provider verification is not implemented.
-- Subscription activation and expiry checks: backend records and tenant-aware entitlement helper implemented; optional academic modules are not yet wired to feature gates, and renewal automation is not implemented.
+- School feature selection and server-calculated term totals: school API implemented with immutable price snapshots and revision locking.
+- Payment reference/evidence submission and SaaS Admin approval/rejection: backend workflow and audit history implemented; provider verification and receipt upload storage are not implemented.
+- Subscription activation and entitlement checks: backend activation and selected module gates implemented.
+- Subscription expiry: tenant-aware service and guarded CLI implemented; actual expiry SQL/event writes were validated against disposable PostgreSQL using a restricted non-BYPASSRLS role. A recurring scheduler is not configured.
+- Automated renewal and expiry notifications are not implemented.
 
 The following product capabilities remain unimplemented or not yet evidenced in the backend:
 
