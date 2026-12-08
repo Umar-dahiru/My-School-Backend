@@ -158,6 +158,8 @@ async function main() {
       await client.query('rollback');
     }
 
+    await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
 
