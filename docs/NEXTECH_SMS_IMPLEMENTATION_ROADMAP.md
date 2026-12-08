@@ -331,3 +331,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Fixed the results workflow's sheet-description helper to use the supplied transaction client inside draft-save, submit, and correction transactions, avoiding separate nested tenant transactions for audit descriptions.
 - Added a focused test for transaction-client usage and tenant parameter ordering.
 - Continue the callback/helper audit across the remaining routes and services; no PostgreSQL integration or database operation was performed.
+
+
+## CI verification — transaction client consistency — 8 December 2026
+
+- GitHub Actions run 414 passed JavaScript syntax validation and the full test suite: 74 passed, 0 failed.
+- The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
+- This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
+- No database connection, migration, seed, or deployment was performed.
