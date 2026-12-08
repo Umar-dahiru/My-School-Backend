@@ -70,7 +70,7 @@ This reference describes the legacy schema. The staged multi-tenant migration ad
 - The multi-tenant model introduces `schools`, `school_memberships`, `platform_admins`, and `school_code_history`.
 - `school_teacher_profiles` stores school-specific teacher employment details.
 - Legacy school-owned tables are intended to receive a non-null `school_id` during the staged migration.
-- The exact tenant-owned table list and its constraints are defined in `sql/migrations/20261207_nextech_multitenant_foundation.sql`.
+- The tenant-owned table list and constraints are defined in `sql/migrations/20261207_nextech_multitenant_foundation.sql` and subsequent migrations. Global identity and membership RLS policies are defined in `sql/migrations/20261213_nextech_identity_rls.sql`.
 
 ## 4. Important relationship groups
 
@@ -728,3 +728,10 @@ create table term_attendance_records (
   primary key (sheet_id, student_id)
 );
 ```
+
+
+## Global identity RLS additions — 8 December 2026
+
+- `users` remains a global identity table and does not receive `school_id`. It now has forced RLS with policies for current-school membership visibility, narrowly scoped identity lookup during school membership creation, and explicit platform context.
+- `school_memberships` now has forced RLS. Normal school requests see only memberships for their current `app.tenant_id`; platform control-plane requests use transaction-local `app.platform_auth`.
+- These policies were validated by GitHub Actions run 665 against a disposable PostgreSQL 16 database and a restricted non-owner, NOBYPASSRLS application role. They have not been applied to a live school database.
