@@ -178,3 +178,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - The legacy schema setup script now checks for the schools table and refuses to run on a multi-tenant database. It also requires ALLOW_LEGACY_SINGLE_SCHOOL_MIGRATE=true for an empty legacy single-school database.
 - The example environment now defaults demo reset, legacy initialization, and legacy schema setup flags to false. This prevents a copied development configuration from silently enabling destructive demo operations.
 - Added unit tests for the schema setup guard. The script and SQL were not executed.
+
+
+## CI verification — legacy schema setup guard — 8 December 2026
+
+- GitHub Actions run 439 passed JavaScript syntax validation and the full test suite: 84 passed, 0 failed.
+- Coverage includes the new guard that blocks the legacy schema setup script on multi-tenant databases and requires explicit opt-in for empty legacy single-school setup.
+- The example environment defaults demo reset and both legacy setup flags to false.
+- No database, migration, seed, or deployment operation was performed.
