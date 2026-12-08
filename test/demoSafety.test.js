@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  assertDemoSeedAllowed,
+  assertLegacySingleSchoolInitAllowed,
+} from '../src/utils/demoSafety.js';
+
+test('demo seeding is denied in production even when reset is explicitly enabled', () => {
+  assert.throws(
+    () => assertDemoSeedAllowed({ isProduction: true, allowDemoReset: true }),
+    /disabled in production/
+  );
+});
+
+test('demo seeding requires an explicit disposable reset flag', () => {
+  assert.throws(
+    () => assertDemoSeedAllowed({ isProduction: false, allowDemoReset: false }),
+    /ALLOW_DEMO_RESET=true/
+  );
+  assert.doesNotThrow(
+    () => assertDemoSeedAllowed({ isProduction: false, allowDemoReset: true })
+  );
+});
+
+test('legacy initializer is blocked when the multi-tenant schema exists', () => {
+  assert.throws(
+    () => assertLegacySingleSchoolInitAllowed({
+      tenantSchemaPresent: true,
+      allowLegacySingleSchoolInit: true,
+    }),
+    /cannot run on a multi-tenant schema/
+  );
+});
+
+test('legacy initializer requires explicit opt-in for an empty legacy database', () => {
+  assert.throws(
+    () => assertLegacySingleSchoolInitAllowed({
+      tenantSchemaPresent: false,
+      allowLegacySingleSchoolInit: false,
+    }),
+    /ALLOW_LEGACY_SINGLE_SCHOOL_INIT=true/
+  );
+  assert.doesNotThrow(
+    () => assertLegacySingleSchoolInitAllowed({
+      tenantSchemaPresent: false,
+      allowLegacySingleSchoolInit: true,
+    })
+  );
+});
