@@ -260,3 +260,12 @@ The command checks the tenant schema, locks the user row, refuses any account wi
 - GitHub Actions run 648 passed 132 automated tests. Delivery-engine tests cover partial provider failures, address-level rejection, fatal account errors, rate limiting, daily quota truncation, repeated failures, and continuation after recovery.
 - Tenant-aware background-job tests verify tenant context is captured and re-established for asynchronous work and that identical announcement IDs in different schools do not collide.
 - These are deterministic service/unit tests, not live Brevo/Gmail/TextFlow sandbox tests. Provider callback reconciliation, idempotency around a provider success followed by a database persistence failure, and monitoring/alerts remain open.
+
+
+## Identity and membership RLS controls — 8 December 2026
+
+- Global users and school memberships now have forced RLS under migration 20261213_nextech_identity_rls.sql. Do not grant BYPASSRLS to the normal API database role.
+- The app sets transaction-local app.tenant_id for school requests, app.identity_lookup only for school administrator/teacher membership creation, and app.platform_auth for platform-admin requests. Never persist these settings at session scope.
+- The one-time platform-admin bootstrap command now runs under explicit platform context. Keep ALLOW_PLATFORM_ADMIN_BOOTSTRAP=false except during a deliberate, audited bootstrap.
+- GitHub Actions run 665 validated school login, platform login, membership-scoped tokens, platform-only route restrictions, and membership revocation through the actual Express app using a disposable PostgreSQL database and restricted non-BYPASSRLS role.
+- The identity RLS migration remains staged. Before production rollout, inspect actual DB grants/owners and rehearse the complete migration and rollback plan on a disposable copy of representative school data.
