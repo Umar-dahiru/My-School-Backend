@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
@@ -272,7 +273,7 @@ router.get('/:id', async (req, res) => {
 });
 
 
-router.post('/', adminOnly, async (req, res) => {
+router.post('/', adminOnly, requireFeature('student_management'), async (req, res) => {
   const student = createSchema.parse(req.body);
   // Keep the existing admission-number format; select only the prefix by the student's class section.
   const classRow = await queryOne('select level from classes where school_id = $1 and id = $2', [req.user.schoolId, student.classId]);
@@ -337,7 +338,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
 
 
 // Bulk import. The browser reads the Excel file and sends the rows as JSON.
-router.post('/import', adminOnly, async (req, res) => {
+router.post('/import', adminOnly, requireFeature('student_management'), async (req, res) => {
   const rows = z.array(z.record(z.any())).min(1).max(2000).parse(req.body.rows);
   const defaultPrefix = await loadPrefix(req.user.schoolId);
   const { rows: configuredPrefixes } = await query('select level, prefix from admission_level_settings where school_id = $1', [req.user.schoolId]);

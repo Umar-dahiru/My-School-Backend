@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { queryOne, runWithTenantContext } from '../db.js';
+import { queryOne, runWithTenantContext, runWithPlatformContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
 import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
@@ -45,10 +45,10 @@ export async function loadPublicBrandingBySchoolCode(schoolCode, dependencies = 
 
   const readOne = dependencies.queryOne || queryOne;
   const withTenant = dependencies.runWithTenantContext || runWithTenantContext;
-  const school = await readOne(
+  const school = await runWithPlatformContext(() => readOne(
     "select id from schools where upper(school_code) = $1 and status = 'active'",
     [normalized]
-  );
+  ));
   if (!school) throw httpError(404, 'School not found or inactive.');
 
   const brand = await withTenant(school.id, () => readOne(
@@ -59,10 +59,13 @@ export async function loadPublicBrandingBySchoolCode(schoolCode, dependencies = 
   return brand;
 }
 
-// Public login branding is resolved by the verified request domain. There is deliberately
-// no single-school or legacy-tenant fallback.
+// Public login branding can be resolved by the school code on the shared app host,
+// or by a verified school domain when a school has configured one.
 router.get('/branding', async (req, res) => {
-  const brand = await loadPublicBranding(requestedHostname(req));
+  const schoolCode = typeof req.query.schoolCode === 'string' ? req.query.schoolCode : '';
+  const brand = schoolCode
+    ? await loadPublicBrandingBySchoolCode(schoolCode)
+    : await loadPublicBranding(requestedHostname(req));
   res.set('Cache-Control', 'public, max-age=300');
   res.json(brand);
 });

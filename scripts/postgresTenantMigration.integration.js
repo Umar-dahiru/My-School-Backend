@@ -52,6 +52,8 @@ const migrationPaths = [
   '20261214_nextech_ai_assistant.sql',
   '20261215_nextech_ai_platform_quota.sql',
   '20261216_nextech_school_domains.sql',
+  '20261217_nextech_school_registration_applications.sql',
+  '20261218_nextech_core_feature_catalog.sql',
 ];
 
 const tenantTables = [
@@ -324,13 +326,18 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
-    await client.query('grant select on schools, users, school_memberships, platform_admins, school_code_history to nextech_tenant_probe');
+    await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
+    await client.query('grant select on platform_admins to nextech_tenant_probe');
+    await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
+    await client.query('grant usage, select on all sequences in schema public to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
-    await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select on subjects, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select, insert, update on settings to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
@@ -782,6 +789,15 @@ async function main() {
         });
         assert.equal(brandingA.status, 200);
         assert.equal(brandingA.body.schoolName, 'Tenant A School');
+        const brandingBySchoolCode = await request('/api/public/branding?schoolCode=NXT-AAAAAA');
+        assert.equal(brandingBySchoolCode.status, 200);
+        assert.equal(brandingBySchoolCode.body.schoolName, 'Tenant A School');
+        const codeLoginA = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+        });
+        assert.equal(codeLoginA.status, 200, 'School-code login must resolve an active tenant without a verified custom domain.');
+        assert.equal(codeLoginA.body.user.schoolId, schoolAId);
         assert.equal(loginA.body.user.schoolId, schoolAId);
         assert.equal(loginB.body.user.schoolId, schoolBId);
         assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
@@ -812,6 +828,64 @@ async function main() {
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
 
+        const blockedStudent = await request('/api/students', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {
+            name: 'Tenant A Integration Student',
+            gender: 'Female',
+            admissionNumber: '0001',
+            classId: createdClass.body.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(blockedStudent.status, 403, 'Student creation must be blocked before the student module is activated.');
+        const blockedTeacher = await request('/api/teachers', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {},
+        });
+        assert.equal(blockedTeacher.status, 403, 'Teacher creation must be blocked before the teacher module is activated.');
+        const blockedStaff = await request('/api/admins', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {},
+        });
+        assert.equal(blockedStaff.status, 403, 'Additional staff creation must be blocked before the staff module is activated.');
+
+        const studentFeature = await client.query(
+          "update saas_features set is_active = true where feature_key = 'student_management' returning id",
+        );
+        assert.equal(studentFeature.rowCount, 1);
+        const studentOrder = await client.query(
+          `insert into school_feature_orders
+             (school_id, academic_year, term, revision, status, currency, total)
+           select $1, '2026/2027', 'First Term',
+                  coalesce(max(revision), 0) + 1, 'approved', 'NGN', 0
+             from school_feature_orders
+            where school_id = $1 and academic_year = '2026/2027' and term = 'First Term'
+           returning id`,
+          [schoolAId],
+        );
+        const studentOrderItem = await client.query(
+          `insert into school_feature_order_items
+             (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+              price_per_term_snapshot, currency)
+           values ($1, $2, $3, 'student_management', 'Student Management', 0, 'NGN')
+           returning id`,
+          [schoolAId, studentOrder.rows[0].id, studentFeature.rows[0].id],
+        );
+        await client.query(
+          `insert into school_feature_subscriptions
+             (school_id, feature_id, order_id, order_item_id, academic_year, term,
+              feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+              currency, status, expires_at)
+           values ($1, $2, $3, $4, '2026/2027', 'First Term',
+                   'student_management', 'Student Management', 0, 'NGN', 'active', now() + interval '30 days')`,
+          [schoolAId, studentFeature.rows[0].id, studentOrder.rows[0].id, studentOrderItem.rows[0].id],
+        );
+
         const createdStudent = await request('/api/students', {
           method: 'POST',
           token: loginA.body.token,
@@ -826,6 +900,19 @@ async function main() {
         });
         assert.equal(createdStudent.status, 201);
         assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
+        const deniedStudentB = await request('/api/students', {
+          method: 'POST',
+          token: loginB.body.token,
+          body: {
+            name: 'Tenant B Blocked Student',
+            gender: 'Male',
+            admissionNumber: '0001',
+            classId: schoolClassB.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(deniedStudentB.status, 403, 'A tenant without an active student-management subscription must not add students.');
         const studentsB = await request('/api/students', { token: loginB.body.token });
         assert.equal(studentsB.status, 200);
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
@@ -836,6 +923,61 @@ async function main() {
         });
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+
+        const schoolCountBeforeApplication = await client.query('select count(*)::int as total from schools');
+        const publicApplication = await request('/api/public/school-applications', {
+          method: 'POST',
+          body: {
+            schoolName: 'Nextech Approval Integration School',
+            academicYear: '2026/2027',
+            address: 'Integration Test Address',
+            principal: 'Integration Principal',
+            applicantName: 'New School Administrator',
+            applicantEmail: 'new-school-admin@nextech.test',
+            applicantPhone: '08011112222',
+            password: 'NextechNewSchoolPassword!234',
+          },
+        });
+        assert.equal(publicApplication.status, 201);
+        const schoolCountAfterApplication = await client.query('select count(*)::int as total from schools');
+        assert.equal(
+          schoolCountAfterApplication.rows[0].total,
+          schoolCountBeforeApplication.rows[0].total,
+          'Submitting a public application must not create a school tenant before approval.',
+        );
+        const pendingApplications = await request('/api/platform/school-applications?status=pending', {
+          token: platformLogin.body.token,
+        });
+        assert.equal(pendingApplications.status, 200);
+        assert.ok(pendingApplications.body.data.some((item) => item.id === publicApplication.body.application.id));
+        const approvedApplication = await request(
+          `/api/platform/school-applications/${publicApplication.body.application.id}/decision`,
+          {
+            method: 'PATCH',
+            token: platformLogin.body.token,
+            body: { decision: 'approve', note: 'Disposable integration test approval.' },
+          },
+        );
+        assert.equal(approvedApplication.status, 200);
+        assert.equal(approvedApplication.body.application.status, 'approved');
+        assert.match(approvedApplication.body.school.schoolCode, /^NXT-[A-Z0-9]{6}$/);
+        assert.equal(approvedApplication.body.administrator.email, 'new-school-admin@nextech.test');
+        const approvedSchoolLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: {
+            schoolCode: approvedApplication.body.school.schoolCode,
+            email: 'new-school-admin@nextech.test',
+            password: 'NextechNewSchoolPassword!234',
+          },
+        });
+        assert.equal(approvedSchoolLogin.status, 200);
+        assert.equal(approvedSchoolLogin.body.user.schoolId, approvedApplication.body.school.id);
+        const clearedApplicationPassword = await client.query(
+          'select admin_password_hash from school_registration_applications where id = $1',
+          [publicApplication.body.application.id],
+        );
+        assert.equal(clearedApplicationPassword.rows[0].admin_password_hash, '');
+
         const addedDomain = await request(`/api/platform/schools/${schoolAId}/domains`, {
           method: 'POST',
           token: platformLogin.body.token,
@@ -896,7 +1038,8 @@ async function main() {
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
-    await client.query('revoke all on schools, school_domains, platform_audit_logs, school_code_history from nextech_tenant_probe');
+    await client.query('revoke all on schools, school_domains, school_registration_applications, platform_audit_logs, school_code_history from nextech_tenant_probe');
+    await client.query('revoke all on all sequences in schema public from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);

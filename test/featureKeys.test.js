@@ -12,6 +12,9 @@ test('feature definitions cover the protected optional route groups', () => {
   assert.deepEqual(
     FEATURE_DEFINITIONS.map(({ key, routes }) => [key, [...routes]]),
     [
+      [FEATURE_KEYS.STUDENT_MANAGEMENT, ['/api/students']],
+      [FEATURE_KEYS.TEACHER_MANAGEMENT, ['/api/teachers']],
+      [FEATURE_KEYS.STAFF_MANAGEMENT, ['/api/admins']],
       [FEATURE_KEYS.EXAM_PAPERS, ['/api/exam-papers']],
       [FEATURE_KEYS.ATTENDANCE, ['/api/attendance', '/api/term-attendance']],
       [FEATURE_KEYS.SCHOOL_ANALYTICS, ['/api/school-report']],

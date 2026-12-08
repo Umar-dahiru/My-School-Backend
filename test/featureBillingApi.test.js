@@ -63,6 +63,13 @@ function createDatabase(state) {
         const ids = params[0];
         return { rows: state.features.filter((feature) => ids.includes(feature.id) && feature.is_active), rowCount: ids.length };
       }
+      if (statement.startsWith('select feature_id from school_feature_subscriptions')) {
+        const ids = params[3] || [];
+        const active = state.subscriptions.filter((subscription) =>
+          subscription.status === 'active' && ids.includes(subscription.featureId)
+        );
+        return { rows: active.map((subscription) => ({ feature_id: subscription.featureId })), rowCount: active.length };
+      }
       if (statement.startsWith('select max(revision) as revision from school_feature_orders')) {
         return { rows: [{ revision: state.order?.revision ?? null }], rowCount: 1 };
       }

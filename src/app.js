@@ -9,6 +9,7 @@ import { authenticate, requireSchoolMembership, platformAdminOnly } from './midd
 import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
+import publicSchoolApplicationRoutes from './routes/publicSchoolApplications.js';
 import brandingRoutes from './routes/branding.js';
 import dashboardRoutes from './routes/dashboard.js';
 import studentRoutes from './routes/students.js';
@@ -97,6 +98,7 @@ app.get('/api/health/db', async (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/public/school-applications', publicSchoolApplicationRoutes);
 app.use('/api/public', brandingRoutes);
 app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 

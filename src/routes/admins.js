@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { query, transaction, runWithTenantIdentityLookup } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { assertNotActivePlatformAdmin } from '../utils/membership.js';
 
@@ -42,7 +43,7 @@ router.get('/', async (req, res) => {
   res.json({ data: rows });
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireFeature('staff_management'), async (req, res) => {
   const admin = newAdminSchema.parse(req.body);
   const passwordHash = await bcrypt.hash(admin.password, 10);
 

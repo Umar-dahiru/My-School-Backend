@@ -5,6 +5,7 @@ import { query, queryOne, transaction, runWithTenantIdentityLookup } from '../db
 import { config } from '../config.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { SqlFilter, emptyToNull } from '../utils/filters.js';
 import { assertNotActivePlatformAdmin } from '../utils/membership.js';
@@ -120,7 +121,7 @@ router.get('/:id', async (req, res) => {
 
 // A global identity may belong to several schools. Only the membership and
 // employment profile created here belong to the currently authenticated school.
-router.post('/', async (req, res) => {
+router.post('/', requireFeature('teacher_management'), async (req, res) => {
   const { password, ...profile } = req.body;
   const teacher = teacherSchema.parse(profile);
   const saved = await runWithTenantIdentityLookup(req.user.schoolId, () => transaction(async (client) => {

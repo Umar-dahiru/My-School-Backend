@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, runWithTenantContext, runWithPlatformContext } from '../db.js';
+import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 import { authenticate } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -21,6 +22,7 @@ const loginLimiter = rateLimit({
 });
 
 const loginSchema = z.object({
+  schoolCode: z.string().trim().optional(),
   email: z.string().trim().email().transform((email) => email.toLowerCase()),
   password: z.string().min(1),
 });
@@ -38,13 +40,26 @@ const passwordSchema = z.object({
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
 router.post('/login', loginLimiter, async (req, res) => {
-  const { email, password } = loginSchema.parse(req.body);
-  const hostname = hostnameFromOrigin(req.get('origin'));
-  const school = hostname ? await resolveSchoolByHostname(hostname) : null;
+  const { schoolCode: suppliedSchoolCode, email, password } = loginSchema.parse(req.body);
+  const normalizedCode = normalizeSchoolCode(suppliedSchoolCode || '');
+  let school = null;
+
+  if (suppliedSchoolCode) {
+    if (isValidSchoolCode(normalizedCode)) {
+      school = await runWithPlatformContext(() => queryOne(
+        "select id, school_code from schools where upper(school_code) = $1 and status = 'active'",
+        [normalizedCode]
+      ));
+    }
+  } else {
+    // Verified school domains remain supported as an optional routing method.
+    const hostname = hostnameFromOrigin(req.get('origin'));
+    school = hostname ? await resolveSchoolByHostname(hostname) : null;
+  }
 
   if (!school) {
     await bcrypt.compare(password, DUMMY_HASH);
-    throw httpError(401, 'Invalid school domain, email or password.');
+    throw httpError(401, 'Invalid school code, email or password.');
   }
 
   const account = await runWithTenantContext(school.id, () => queryOne(
@@ -68,7 +83,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
   if (!account || !passwordMatches || account.status !== 'active' ||
       account.membership_status !== 'active' || account.school_status !== 'active') {
-    throw httpError(401, 'Invalid school domain, email or password.');
+    throw httpError(401, 'Invalid school code, email or password.');
   }
 
   const role = account.membership_role === 'school_admin' ? 'admin' : account.membership_role;
