@@ -1,6 +1,6 @@
 # Nextech SMS — Document Designer Technical Design
 
-**Status:** Initial backend foundation implemented: declarative schema validation, tenant-scoped template CRUD, draft editing, validation, immutable publication versions, and optional-feature gating. Tenant asset upload, preview, and PDF rendering remain unfinished.  
+**Status:** Backend template lifecycle, safe data binding, HTML preview, and PDFKit one-column report-card preview implemented. Tenant asset storage, full Chromium rendering, and generated-document history remain unfinished.  
 **Initial scope:** Report cards and school academic documents.
 
 ## 1. Goals
@@ -100,6 +100,9 @@ PDFKit remains a fallback during migration until the Chromium renderer is valida
 - `PUT /api/document-templates/:templateId/versions/:versionId` — implemented for drafts only
 - `POST /api/document-templates/:templateId/versions` — implemented to branch from the latest published version
 - `POST /api/document-templates/:templateId/versions/:versionId/validate` — implemented
+- `POST /api/document-templates/:templateId/versions/:versionId/preview` — implemented for sample HTML preview
+- `POST /api/document-templates/:templateId/versions/:versionId/preview/report-card` — implemented with official tenant-scoped report data
+- `POST /api/document-templates/:templateId/versions/:versionId/preview/report-card.pdf` — implemented as an in-memory PDFKit preview; no generated-document record is stored
 - `POST /api/document-templates/:templateId/versions/:versionId/publish` — implemented
 - `POST /api/document-templates/:templateId/archive` — implemented
 - `POST /api/documents/render`, document retrieval, and PDF download — not implemented
@@ -191,3 +194,14 @@ This validator does not load templates, verify tenant ownership from PostgreSQL,
 - The new tests cover the report-card binding mapper, tenant-scoped template lookup, delegation to the official report builder, and rejection of non-report-card templates.
 - HTTP tests inject the report builder and do not execute report SQL. The report-data assembler reuses existing source queries, but PostgreSQL/RLS and two-school integration tests remain outstanding.
 - No database connection, migration, seed, or deployment was performed.
+
+
+## 13. PDFKit fallback and report-card PDF preview — 8 December 2026
+
+- Added `src/utils/documentTemplatePdfRenderer.js`, a PDFKit fallback renderer that uses the validated schema-v1 template and the existing approved binding resolver.
+- Supports A4, Letter, and Legal pages; portrait/landscape; configured margins; text styling; tables with repeated headers; dividers; and spacing. Oversized text is rejected instead of silently truncated.
+- The fallback explicitly rejects image components until tenant-scoped asset storage exists and rejects multi-column sections rather than silently changing their layout. It is not a substitute for the planned Puppeteer/Chromium renderer.
+- Added a tenant-scoped `POST /api/document-templates/:templateId/versions/:versionId/preview/report-card.pdf` endpoint. It uses the official report-card data assembler, returns a no-store PDF response, and does not persist a generated-document record.
+- Added PDF renderer tests and HTTP tests for PDF preview, document-type checks, asset rejection, multi-column rejection, and approved binding enforcement.
+- GitHub Actions run 560 passed syntax validation and all 110 automated tests (110 passed, 0 failed).
+- No database, migration, or deployment operation was performed. Asset upload, multi-column/asset rendering, generated-document history, and final Chromium print-accuracy validation remain outstanding.
