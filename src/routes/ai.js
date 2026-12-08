@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { config } from '../config.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -14,9 +13,13 @@ import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { canViewClass as defaultCanViewClass } from '../utils/access.js';
 import { approvedOnly } from '../utils/approval.js';
-import { generateAiText as defaultGenerateAiText } from '../services/ai/index.js';
 import { AiProviderError } from '../services/ai/geminiProvider.js';
 import { AI_COMMENT_PROMPT_VERSION, buildReportCommentPrompt } from '../utils/aiReportComment.js';
+
+async function defaultGenerateAiText(input) {
+  const { generateAiText } = await import('../services/ai/index.js');
+  return generateAiText(input);
+}
 
 const POLICY_VERSION = 'gemini-free-tier-data-use-v1';
 const TERM_VALUES = ['First Term', 'Second Term', 'Third Term'];
@@ -490,4 +493,4 @@ export function createAiRouter(dependencies = {}) {
   return router;
 }
 
-export default createAiRouter({ aiConfig: config.ai });
+export default createAiRouter();
