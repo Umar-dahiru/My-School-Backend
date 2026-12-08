@@ -451,3 +451,12 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added tests for regular-user allowance, active platform-admin rejection, and guard wiring in both routes.
 - GitHub Actions run 513 passed syntax validation and all 99 automated tests (99 passed, 0 failed).
 - Existing memberships are not automatically removed or altered. This change only blocks new school membership assignments to active platform administrators.
+
+
+## Platform identity separation hardening — 8 December 2026
+
+- Active platform-admin identities are now rejected by school login and by per-request school-token revalidation, so previously issued school tokens for a dual-role identity no longer pass authentication.
+- School-admin and teacher creation reject active platform-admin identities before creating a new membership.
+- The platform-admin bootstrap CLI now requires `ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true`, verifies the multi-tenant schools schema exists, locks the global user row, and refuses accounts that still have any school membership. `.env.example` defaults the flag to false.
+- Existing memberships were not automatically changed; no user records were inspected or modified in a database.
+- GitHub Actions run 526 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
