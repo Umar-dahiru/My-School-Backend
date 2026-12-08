@@ -289,6 +289,7 @@ All endpoints below are mounted under /api/document-templates and require an aut
 | POST | `/api/document-templates/:templateId/versions/:versionId/validate` | Validate a saved version |
 | POST | `/api/document-templates/:templateId/versions/:versionId/preview` | Render representative sample data for layout review |
 | POST | `/api/document-templates/:templateId/versions/:versionId/preview/report-card` | Preview a report-card template using the official tenant-scoped report data |
+| POST | `/api/document-templates/:templateId/versions/:versionId/preview/report-card.pdf` | Return an in-memory PDFKit report-card preview; not stored in generated-document history |
 | POST | `/api/document-templates/:templateId/versions/:versionId/publish` | Publish an immutable draft version |
 | POST | `/api/document-templates/:templateId/archive` | Archive a template |
 
