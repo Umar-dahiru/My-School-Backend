@@ -23,7 +23,7 @@
 | NXT-016 | Feature lifecycle | Activation, expiry, renewal without data deletion | Master Project Documentation; SaaS Admin Guide | Subscription activation, fail-closed term resolution, selected entitlement gates, and tenant-aware expiry job implemented and PostgreSQL-tested; recurring schedule, automated renewal, and notifications remain outstanding |
 | NXT-017 | Document designer | Validated versioned templates and safe data bindings | Master Project Documentation; Document Designer Design | Tenant-scoped template CRUD, strict schema validation, draft/published lifecycle, approved bindings, safe HTML rendering, sample/report-card preview, and in-memory report-card PDF preview implemented; asset upload/storage and generated-document history remain outstanding |
 | NXT-018 | PDF renderer | Puppeteer/Chromium renderer with PDFKit fallback | Master Project Documentation; Document Designer Design | PDFKit fallback supports one-column text/table/divider/spacer templates and tenant-scoped report-card PDF preview; image/multi-column support, Chromium rendering, and generated-document history remain outstanding |
-| NXT-019 | AI comments | AI drafts report comments; teacher reviews and approves | Master Project Documentation; AI Report Comment Design | Free-tier Gemini adapter and strict de-identified prompt schema implemented; AI Assistant entitlement key and staged tenant/RLS persistence schema added; report-comment APIs, school opt-in UI, shared quotas, approval write-through, and end-to-end tests remain outstanding |
+| NXT-019 | AI comments | AI drafts report comments; teacher reviews and approves | Master Project Documentation; AI Report Comment Design | Free-tier Gemini adapter, strict de-identified academic context, optional-feature entitlement, school opt-in API, draft/edit/regenerate/approve/discard APIs, usage events and per-school monthly cap implemented on testing; frontend, official report-card write-through, global provider quota manager and PostgreSQL/API E2E validation remain outstanding |
 | NXT-020 | Messaging | Tenant-specific announcements, email, SMS, attachments | Tenant Isolation Audit; API Reference | Tenant-scoped announcements/queues and background context isolation exist; delivery engine tests cover partial failures, rate limits, quotas, and recovery; provider sandbox/callback reconciliation, durable idempotency, attachments, and monitoring remain open |
 | NXT-021 | Security audit | Audit sensitive actions and platform operations | Master Project Documentation; Operations Runbook | School activity logs and transactional platform audit events exist; coverage, retention, and operator review procedures need further validation |
 | NXT-022 | Data preservation | Preserve IDs, scores, attendance, reports, and history | Operations Runbook; Implementation Status | Representative legacy data backfill and eight staged migrations passed disposable PostgreSQL CI; no existing school database or production data was migrated |
@@ -107,3 +107,15 @@ GitHub Actions run 665 passed 139 automated tests and the disposable PostgreSQL 
 ## Selected academic API E2E evidence — 8 December 2026
 
 GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used the actual Express app and restricted non-BYPASSRLS role to verify tenant-scoped class list/create and student admission creation with a school-specific prefix. School B could not read School A's class or student records. Full academic workflows remain unverified.
+
+
+## AI report-comment API milestone — 8 December 2026
+
+- Added the authenticated `/api/ai` route group on the `testing` branch.
+- School administrators can opt in/out; enabling requires explicit acceptance of the Gemini Free-tier data-use notice.
+- AI calls require the active `ai_assistant` subscription and server-side AI configuration.
+- Teachers must have access to the class. The backend assembles academic summaries from the selected student's recorded results and sends no student ID, name, admission number, guardian data, or full record to Gemini.
+- Added saved drafts, editing, regeneration, explicit approval, discard, and usage-event logging. Approval records are not yet written into official report-card fields.
+- Added a serialized per-school monthly allowance; it does not replace global Gemini project quota management.
+- Unit/API tests are added. CI exposed a test assertion mismatch which was corrected; the latest full CI and disposable PostgreSQL AI integration results remain pending.
+- No key, live provider call, migration execution, production database change, merge, or deployment.
