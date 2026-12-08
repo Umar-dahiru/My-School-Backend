@@ -37,11 +37,11 @@ create table if not exists ai_comment_drafts (
   created_by uuid references users(id) on delete restrict,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (id, school_id),
-  foreign key (student_id, school_id)
-    references students(id, school_id) on delete restrict,
-  foreign key (class_id, school_id)
-    references classes(id, school_id) on delete restrict
+  unique (school_id, id),
+  foreign key (school_id, student_id)
+    references students(school_id, id) on delete restrict,
+  foreign key (school_id, class_id)
+    references classes(school_id, id) on delete restrict
 );
 
 create index if not exists ai_comment_drafts_school_student_idx
@@ -59,9 +59,9 @@ create table if not exists ai_comment_approvals (
   approved_by uuid references users(id) on delete restrict,
   approved_at timestamptz not null default now(),
   edited boolean not null default false,
-  unique (draft_id, school_id),
-  foreign key (draft_id, school_id)
-    references ai_comment_drafts(id, school_id) on delete restrict
+  unique (school_id, draft_id),
+  foreign key (school_id, draft_id)
+    references ai_comment_drafts(school_id, id) on delete restrict
 );
 
 create index if not exists ai_comment_approvals_school_approved_idx
