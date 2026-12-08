@@ -106,6 +106,7 @@ export const config = {
     model: aiModel,
     maxOutputTokens: Math.min(800, Math.max(32, Number(process.env.AI_MAX_OUTPUT_TOKENS) || 400)),
     timeoutMs: Math.min(30000, Math.max(1000, Number(process.env.AI_TIMEOUT_MS) || 20000)),
+    monthlyLimit: Math.min(500, Math.max(1, Number(process.env.AI_MONTHLY_REQUEST_LIMIT) || 50)),
   },
 
   // SMS and voice calls to parents through TextFlow (textflow.ng).
