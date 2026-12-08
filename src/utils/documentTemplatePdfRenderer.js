@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { resolveDocumentTemplate } from './documentBindingResolver.js';
 
 const MM_TO_POINTS = 72 / 25.4;
-const MAX_PDF_CELL_TEXT = 500;
+const MAX_PDF_TEXT_LENGTH = 4000;
 
 function fontFor(style = {}) {
   if (style.bold && style.italic) return 'Helvetica-BoldOblique';
@@ -13,7 +13,10 @@ function fontFor(style = {}) {
 
 function textValue(value) {
   const text = String(value ?? '');
-  return text.length > MAX_PDF_CELL_TEXT ? `${text.slice(0, MAX_PDF_CELL_TEXT - 1)}…` : text;
+  if (text.length > MAX_PDF_TEXT_LENGTH) {
+    throw new RangeError(`PDF text content exceeds the ${MAX_PDF_TEXT_LENGTH}-character limit.`);
+  }
+  return text;
 }
 
 function contentWidth(doc) {
