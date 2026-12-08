@@ -88,7 +88,6 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
     subjectSummary: true,
     attendanceSummary: false,
     gradeKey: false,
-    schoolSummary: true,
     classTeacherComment: true,
     headTeacherComment: false,
     principalComment: true,
