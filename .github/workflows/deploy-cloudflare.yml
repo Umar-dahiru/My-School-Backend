@@ -1,6 +1,8 @@
 name: Deploy Nextech SMS API to Cloudflare
 
 on:
+  push:
+    branches: [testing]
   workflow_dispatch:
 
 permissions:
@@ -12,6 +14,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-cloudflare]')
     name: Deploy Nextech API Worker
     runs-on: ubuntu-latest
     environment: production
