@@ -119,7 +119,7 @@ export async function queueSmsNumbers(announcementId, numbers) {
     await query(
       `insert into announcement_sms (school_id, announcement_id, phone, guardian_name, batch)
        values ($1, $2, $3, '', $4)
-       on conflict (announcement_id, phone) do nothing`,
+       on conflict (school_id, announcement_id, phone) do nothing`,
       [currentSchoolId(), announcementId, phone, batch]
     );
 
