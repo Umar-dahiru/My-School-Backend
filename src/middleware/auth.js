@@ -52,7 +52,11 @@ export async function authenticate(req, _res, next) {
        from users u
        join school_memberships sm on sm.user_id = u.id
        join schools s on s.id = sm.school_id
-      where u.id = $1 and sm.id = $2 and sm.school_id = $3`,
+      where u.id = $1 and sm.id = $2 and sm.school_id = $3
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )`,
     [payload.sub, payload.membershipId, payload.schoolId]
   );
 
