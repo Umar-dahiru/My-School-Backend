@@ -810,3 +810,11 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - The new test verifies result sheet description queries use the supplied transaction client and current tenant ID when called inside a transaction.
 - This is a focused helper test, not a full audit of every transaction callback or a PostgreSQL/RLS integration test.
 - No database connection, migration, seed, or deployment was performed.
+
+
+## CI verification — operational composite tenant relationships — 8 December 2026
+
+- GitHub Actions run 431 passed JavaScript syntax validation and the complete test suite: 82 passed, 0 failed.
+- Static tests cover the core and operational composite-FK migration definitions and tenant relationship lists. They do not execute SQL or validate PostgreSQL constraint semantics.
+- Teacher removal now clears current class-teacher links and removes the school-specific teacher profile before deleting the school membership. This preserves the intended global user identity and other-school memberships.
+- All tenant-integrity migrations remain staged and unexecuted. No database connection, migration, seed, or deployment was performed.
