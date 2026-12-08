@@ -72,4 +72,3 @@ jobs:
         env:
           NEXTECH_TEST_DATABASE_URL: postgresql://nextech_ci:nextech_ci_only@127.0.0.1:5432/nextech_test
         run: npm run test:postgres-tenant
-\n
