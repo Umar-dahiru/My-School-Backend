@@ -52,6 +52,8 @@ const migrationPaths = [
   '20261214_nextech_ai_assistant.sql',
   '20261215_nextech_ai_platform_quota.sql',
   '20261216_nextech_school_domains.sql',
+  '20261217_nextech_school_registration_applications.sql',
+  '20261218_nextech_core_feature_catalog.sql',
 ];
 
 const tenantTables = [
