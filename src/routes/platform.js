@@ -755,20 +755,8 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
     const input = z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional(), q: z.string().trim().max(120).optional() }).parse(req.query);
     const values = [];
     const where = [];
-    if (input.status) { values.push(input.status); where.push('status = 
-
-export default createPlatformRouter();
- + values.length); }
-    if (input.q) { values.push('%' + input.q + '%'); const n = values.length; where.push('(school_name ilike 
-
-export default createPlatformRouter();
- + n + ' or applicant_name ilike 
-
-export default createPlatformRouter();
- + n + ' or applicant_email ilike 
-
-export default createPlatformRouter();
- + n + ')'); }
+    if (input.status) { values.push(input.status); where.push('status = $' + values.length); }
+    if (input.q) { values.push('%' + input.q + '%'); const n = values.length; where.push('(school_name ilike $' + n + ' or applicant_name ilike $' + n + ' or applicant_email ilike $' + n + ')'); }
     const result = await query(
       'select id, school_name as "schoolName", academic_year as "academicYear", address, principal, applicant_name as "applicantName", applicant_email as "applicantEmail", applicant_phone as "applicantPhone", status, review_note as "reviewNote", school_id as "schoolId", created_at as "createdAt", reviewed_at as "reviewedAt" from school_registration_applications ' + (where.length ? 'where ' + where.join(' and ') : '') + ' order by created_at desc limit 100',
       values
@@ -805,7 +793,6 @@ export default createPlatformRouter();
     });
     res.json(outcome);
   });
-
   return router;
 }
 
