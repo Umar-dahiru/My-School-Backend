@@ -6,14 +6,6 @@
 
 begin;
 
--- The legacy entities retain globally unique UUID primary keys. These
--- additional composite keys let AI records enforce same-school references
--- at the database layer as well as through tenant-scoped application queries.
-create unique index if not exists students_school_id_id_unique
-  on students(school_id, id);
-create unique index if not exists classes_school_id_id_unique
-  on classes(school_id, id);
-
 create table if not exists ai_feature_settings (
   school_id uuid primary key references schools(id) on delete restrict,
   enabled boolean not null default false,
