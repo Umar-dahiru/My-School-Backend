@@ -104,3 +104,12 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Reviewed the announcement queue, recipient lookup, delivery-store, and background-job service SQL. Tenant-owned delivery reads/writes use the current school context and explicit school predicates; the global active-school enumeration in the resumer is intentionally platform-wide and each school is then processed in its own tenant context.
 - Email and SMS delivery actions now have separate optional entitlements. In-app announcement reads remain core.
 - Static source review does not establish database-level isolation. Composite constraints, attachment download paths, provider callbacks, and concurrent two-school delivery tests remain open.
+
+## Direct pool and operational script audit — 8 December 2026
+
+- Repository search found direct pool usage in startup health checking, the tenant-aware database wrapper, and operational scripts. No school request route was found importing and querying the pool directly in the audited search.
+- Startup health check and schema inspection/migration scripts are intentionally global operational paths. Platform-admin bootstrap is also global by design; it now runs the user lookup, platform-admin grant, and platform audit insert in one transaction so a failed audit write rolls back the privilege grant.
+- The legacy single-school initializer now checks for the multi-tenant schools table and refuses to run when that schema is present. On a legacy empty single-school database it additionally requires explicit ALLOW_LEGACY_SINGLE_SCHOOL_INIT=true.
+- The destructive demo seeder now refuses production execution and requires ALLOW_DEMO_RESET=true before truncating or reseeding. The HTTP demo-reset route remains permanently disabled. The explicit flag is for disposable development databases only and is not a production-safe tenant reset mechanism.
+- Added pure unit tests for the destructive-script guards. This remains a static repository audit; no database connection or script execution was performed.
+- Remaining: inspect all route/service transaction callbacks for nested queries that bypass the provided client, audit tenant context in every background callback, and prove isolation with PostgreSQL tests using the actual application role.
