@@ -347,3 +347,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - The migration preserves global user-email uniqueness, checks prerequisite tenant columns/tables, and drops only exact legacy unique constraints before adding tenant-aware keys.
 - Added static coverage tests. The migration remains unexecuted and is not wired into the migration runner.
 - Next: define composite tenant foreign keys for school-owned relationships and validate both migrations against an authorized disposable PostgreSQL copy before any rollout.
+
+
+## Core academic composite tenant foreign keys — 8 December 2026
+
+- Added a staged migration with same-school composite FKs for class/subject/student, teacher assignment, and assessment relationships.
+- Added 12 relationships and the composite parent keys required by PostgreSQL. Existing single-column FKs remain to preserve delete semantics; composite constraints are deferrable.
+- Added static coverage tests only. No database migration was executed.
+- Next: extend composite relationship enforcement to attendance, examinations, report records, messaging, and the remaining tenant-owned tables; then validate all staged migrations on an authorized disposable PostgreSQL database.
