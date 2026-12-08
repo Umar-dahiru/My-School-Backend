@@ -207,6 +207,12 @@ router.patch('/schools/:schoolId/domains/:domainId', async (req, res) => {
     )).rows[0];
     if (!current) throw httpError(404, 'School domain not found.');
 
+    const nextStatus = input.status ?? current.status;
+    const nextVerificationStatus = input.verificationStatus ?? current.verification_status;
+    if (input.isPrimary && (nextStatus !== 'active' || nextVerificationStatus !== 'verified')) {
+      throw httpError(409, 'Only an active, verified domain can be the primary school domain.');
+    }
+
     if (input.isPrimary) {
       await client.query('update school_domains set is_primary = false where school_id = $1', [schoolId]);
     }
@@ -214,7 +220,10 @@ router.patch('/schools/:schoolId/domains/:domainId', async (req, res) => {
       `update school_domains
           set status = coalesce($1, status),
               verification_status = coalesce($2, verification_status),
-              is_primary = coalesce($3, is_primary),
+              is_primary = case
+                when $1 = 'disabled' or $2 = 'rejected' then false
+                else coalesce($3, is_primary)
+              end,
               verified_at = case when $2 = 'verified' then now()
                                  when $2 = 'rejected' then null
                                  else verified_at end,
