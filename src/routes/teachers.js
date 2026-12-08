@@ -265,6 +265,14 @@ router.delete('/:id', async (req, res) => {
 
   await transaction(async (client) => {
     await client.query(
+      'update classes set class_teacher_id = null where school_id = $1 and class_teacher_id = $2',
+      [req.user.schoolId, req.params.id]
+    );
+    await client.query(
+      'delete from school_teacher_profiles where school_id = $1 and user_id = $2',
+      [req.user.schoolId, req.params.id]
+    );
+    await client.query(
       `delete from school_memberships
         where school_id = $1 and user_id = $2 and role = 'teacher'`,
       [req.user.schoolId, req.params.id]
