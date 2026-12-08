@@ -1,6 +1,6 @@
 # Nextech SMS — Tenant Isolation Audit
 
-**Status:** Partial static source review  
+**Status:** Partial static source review plus disposable PostgreSQL integration validation  
 **Branch:** `main`  
 **Audit type:** Repository inspection only; no database connection, migration execution, integration test, or deployment.
 
@@ -332,3 +332,13 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - GitHub Actions run 620 passed both jobs: JavaScript syntax validation and all 121 unit tests (121 passed, 0 failed); the PostgreSQL 16 integration job also passed. Its logs confirm the baseline schema and all seven staged tenant migrations applied successfully on a fresh disposable database, with 43 tenant tables verified for forced RLS/policies, 44 composite tenant foreign keys, four tenant-scoped association primary keys, and real two-school read isolation plus cross-school insert rejection. A restricted application login also exercised the production `src/db.js` query helper across both tenants and confirmed the transaction-local tenant setting was cleared before the pooled connection was reused without tenant context.
 - This validates fresh-schema migration compatibility and a representative live PostgreSQL RLS path only. It does not validate backfilling a populated legacy school, delete/cascade/SET NULL semantics, rollback after partial migration failure, production connection-pool sizing/role deployment, every tenant query, or all feature workflows. The staged migrations remain outside the production migration runner.
 
+
+
+## Disposable PostgreSQL migration and RLS validation — 8 December 2026
+
+- GitHub Actions run 625 completed successfully against an isolated PostgreSQL 16 service database named nextech_test; the test guard rejects remote/production-style database hosts and requires a localhost-only restricted application role.
+- The test inserted a representative legacy single-school fixture before migrations: global admin and teacher identities, settings, class, subject, class-subject association, student, teacher assignment, assessment, attendance, announcement, and announcement delivery.
+- After applying the seven staged migrations, assertions confirmed the legacy school was created from settings, the school code matched the Nextech format, the same global user IDs became school memberships with the correct roles, legacy record IDs remained present, tenant ownership was backfilled, class/subject and teacher associations survived, global users remained unscoped, school settings were preserved, and the teacher profile was backfilled.
+- PostgreSQL catalog assertions verified forced RLS and tenant policies on 43 tenant tables, at least 44 composite tenant foreign keys, and four tenant-scoped association primary keys.
+- A non-owner, non-BYPASSRLS role proved School A could read only its own billing row and could not insert a School B row. The real src/db.js query helper then proved School A and School B receive separate results and that SET LOCAL app.tenant_id does not leak after a pooled transaction commits.
+- This is a successful migration/RLS integration fixture, not a complete tenant-isolation certification. It does not exercise every API route, every write/delete relationship, uploads/exports, production DB roles, provider callbacks, or all possible legacy datasets. No existing Neon database was accessed and no production migration was run.
