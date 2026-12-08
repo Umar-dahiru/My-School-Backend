@@ -86,3 +86,17 @@ No staging or production database has been accessed, migrated, seeded, reset, or
 - Added static checks that tenant-aware query/transaction helpers use transaction-local `set_config('app.tenant_id', ..., true)`, commit/rollback correctly, and always release pooled connections.
 - GitHub Actions run 585 passed syntax validation and all 120 automated tests (120 passed, 0 failed).
 - These tests verify AsyncLocalStorage behaviour and source wiring only; they do not replace real pooled-connection and PostgreSQL RLS integration tests.
+
+
+## Additional verified controls — 8 December 2026
+
+| Requirement | Verification | Status |
+|---|---|---|
+| NXT-025 Global identity RLS | Forced RLS on users with membership, identity-lookup, and platform context policies; no BYPASSRLS grant | Verified in disposable PostgreSQL CI |
+| NXT-026 School membership RLS | Forced RLS on school_memberships scoped to tenant or platform context | Verified in disposable PostgreSQL CI |
+| NXT-027 School authentication | Express login tested for the same global user in two schools; tokens resolve to separate school and membership IDs | Verified in disposable PostgreSQL CI |
+| NXT-028 Platform identity separation | Platform login tested; platform token denied from school-only API; platform identity denied school login | Verified in disposable PostgreSQL CI |
+| NXT-029 Membership revocation | Disabling a school membership invalidates an existing token on the next request | Verified in disposable PostgreSQL CI |
+| NXT-030 Subscription expiry | Two expired subscriptions updated and expiry events recorded; future subscription remains active | Verified in disposable PostgreSQL CI |
+
+GitHub Actions run 665 passed 139 automated tests and the disposable PostgreSQL integration job. This does not imply production migration or deployment approval.
