@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config.js';
+import { queryOne } from './db.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from './utils/schoolDomain.js';
 import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/errors.js';
@@ -76,6 +77,23 @@ app.get('/', (_req, res) => {
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
+});
+
+app.get('/api/health/db', async (_req, res) => {
+  const readiness = await queryOne(`
+    select
+      to_regclass('public.schools') is not null as "schoolSchemaReady",
+      to_regclass('public.school_domains') is not null as "domainRoutingReady",
+      to_regclass('public.report_fees') is not null as "reportCardFeesReady",
+      (select count(*) from public.school_domains) >= 0 as "domainTableAccessible"
+  `);
+  const ok = readiness.schoolSchemaReady && readiness.domainRoutingReady &&
+    readiness.reportCardFeesReady && readiness.domainTableAccessible;
+  res.status(ok ? 200 : 503).json({
+    ok,
+    databaseConnected: true,
+    ...readiness,
+  });
 });
 
 app.use('/api/auth', authRoutes);
