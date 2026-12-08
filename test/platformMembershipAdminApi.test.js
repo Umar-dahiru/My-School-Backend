@@ -22,7 +22,7 @@ function makeState({ role='teacher', status='active', activeAdmins=1 }={}) {
 function makeDatabase(state) {
   const client = {
     async query(sql, params=[]) {
-      const statement=sql.replace(/\\s+/g,' ').trim().toLowerCase();
+      const statement=sql.replace(/\s+/g,' ').trim().toLowerCase();
       state.statements.push({statement,params});
       if(statement.startsWith('select id, user_id, role, status from school_memberships')) {
         return {rows: state.membership && params[0]===SCHOOL_ID && params[1]===MEMBERSHIP_ID ? [state.membership] : [],rowCount:state.membership?1:0};
@@ -43,7 +43,7 @@ function makeDatabase(state) {
   };
   return {
     async query(sql,params=[]) {
-      const statement=sql.replace(/\\s+/g,' ').trim().toLowerCase();
+      const statement=sql.replace(/\s+/g,' ').trim().toLowerCase();
       state.statements.push({statement,params});
       if(statement.startsWith('select count(*)::int as total from school_memberships sm')) return {rows:[{total:1}],rowCount:1};
       if(statement.startsWith('select sm.id as "membershipid"')) return {rows:[{
@@ -54,9 +54,10 @@ function makeDatabase(state) {
       throw new Error('Unexpected query SQL: '+statement);
     },
     async queryOne(sql,params=[]) {
-      const statement=sql.replace(/\\s+/g,' ').trim().toLowerCase();
+      const statement=sql.replace(/\s+/g,' ').trim().toLowerCase();
       state.statements.push({statement,params});
       if(statement.startsWith('select id from schools')) return params[0]===SCHOOL_ID?{id:SCHOOL_ID}:undefined;
+      if(statement.startsWith('select count(*)::int as total from school_memberships sm')) return {total:1};
       throw new Error('Unexpected queryOne SQL: '+statement);
     },
     async transaction(callback) { return callback(client); },
