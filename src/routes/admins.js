@@ -5,6 +5,7 @@ import { query, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
+import { assertNotActivePlatformAdmin } from '../utils/membership.js';
 
 const router = Router();
 
@@ -67,6 +68,8 @@ router.post('/', async (req, res) => {
         [admin.name, admin.email, passwordHash, admin.phone]
       )).rows[0];
     }
+
+    await assertNotActivePlatformAdmin(client, user.id);
 
     const existingMembership = await client.query(
       `select id from school_memberships
