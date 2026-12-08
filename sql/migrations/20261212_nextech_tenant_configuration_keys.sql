@@ -16,6 +16,7 @@ begin
   for target in
     select * from (values
       -- Report header uses a fixed legacy id=1. One header is allowed per school.
+      ('settings', array['id']::text[], array['school_id']::text[], 'settings_school_key'),
       ('report_header', array['id']::text[], array['school_id']::text[], 'report_header_school_key'),
       ('report_periods', array['academic_year', 'term']::text[], array['school_id', 'academic_year', 'term']::text[], 'report_periods_school_period_key'),
       ('report_fees', array['academic_year', 'term', 'level']::text[], array['school_id', 'academic_year', 'term', 'level']::text[], 'report_fees_school_period_level_key'),
