@@ -39,7 +39,7 @@ export async function queueEmails(announcementId, people) {
     await query(
       `insert into announcement_deliveries (school_id, announcement_id, email, guardian_name, batch)
        values ($1, $2, $3, $4, $5)
-       on conflict (announcement_id, email) do nothing`,
+       on conflict (school_id, announcement_id, email) do nothing`,
       [currentSchoolId(), announcementId, email, name, batch]
     );
 
