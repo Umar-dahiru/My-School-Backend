@@ -102,3 +102,8 @@ No staging or production database has been accessed, migrated, seeded, reset, or
 | NXT-030 Subscription expiry | Two expired subscriptions updated and expiry events recorded; future subscription remains active | Verified in disposable PostgreSQL CI |
 
 GitHub Actions run 665 passed 139 automated tests and the disposable PostgreSQL integration job. This does not imply production migration or deployment approval.
+
+
+## Selected academic API E2E evidence — 8 December 2026
+
+GitHub Actions run 681 passed. The disposable PostgreSQL 16 integration job used the actual Express app and restricted non-BYPASSRLS role to verify tenant-scoped class list/create and student admission creation with a school-specific prefix. School B could not read School A's class or student records. Full academic workflows remain unverified.
