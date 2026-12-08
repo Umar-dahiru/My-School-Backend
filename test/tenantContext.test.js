@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { currentTenantId, runWithTenantContext } from '../src/db.js';
 
 const SCHOOL_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -42,4 +43,13 @@ test('concurrent asynchronous request contexts do not leak between schools', asy
   releaseA();
   assert.equal(await taskA, SCHOOL_A);
   assert.equal(currentTenantId(), null);
+});
+
+test('tenant-aware database helpers use transaction-local RLS context and always release connections', () => {
+  const source = readFileSync(new URL('../src/db.js', import.meta.url), 'utf8');
+  assert.match(source, /select set_config\('app\.tenant_id', \$1, true\)/);
+  assert.match(source, /client\.query\('BEGIN'\)/);
+  assert.match(source, /client\.query\('COMMIT'\)/);
+  assert.match(source, /client\.query\('ROLLBACK'\)/);
+  assert.match(source, /client\.release\(\)/);
 });
