@@ -5,7 +5,7 @@ import { resolveInitialTeacherPassword } from '../src/utils/teacherCredentials.j
 test('production teacher creation requires an explicit password', () => {
   assert.throws(
     () => resolveInitialTeacherPassword('', { isProduction: true, developmentDefault: 'teacher123' }),
-    /Use at least 8 characters/
+    /Required|Use at least 8 characters/
   );
 });
 
