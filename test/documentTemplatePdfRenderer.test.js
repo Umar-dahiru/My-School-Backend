@@ -84,3 +84,13 @@ test('PDFKit fallback still enforces approved template bindings', async () => {
     /ZodError|unapproved/
   );
 });
+
+test('PDFKit fallback rejects oversized bound text instead of silently truncating it', async () => {
+  const definition = template([
+    { id: 'student-name', type: 'text', binding: 'student.name' },
+  ]);
+  await assert.rejects(
+    () => renderDocumentTemplatePdf(definition, { student: { name: 'x'.repeat(4001) } }),
+    /4000-character limit/
+  );
+});
