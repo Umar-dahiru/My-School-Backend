@@ -42,12 +42,13 @@ for (const match of tenantBlock.matchAll(/'([a-z_]+)'/g)) {
 
 function relationships(migration) {
   return [...migration.matchAll(
-    /\('([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'(?:CASCADE|NO ACTION|SET NULL(?: \([a-z_]+\))?|RESTRICT)'\)/g
+    /\('([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'([a-z_]+)',\s*'((?:CASCADE|NO ACTION|SET NULL(?: \([a-z_]+\))?|RESTRICT))'\)/g
   )].map((match) => ({
     child: match[1],
     childColumn: match[2],
     parent: match[3],
     parentColumn: match[4],
+    action: match[5].toUpperCase(),
   }));
 }
 
@@ -70,4 +71,34 @@ test('operational composite FK migration includes the expected prerequisites and
   assert.match(operational, /20261207 tenant foundation/);
   assert.match(operational, /20261210 core tenant foreign keys/);
   assert.doesNotMatch(operational, /announcement_audio/);
+});
+
+function originalDeleteActions(source) {
+  const actions = new Map();
+  for (const piece of source.split(/create table if not exists\\s+/i).slice(1)) {
+    const table = piece.match(/^([a-z_]+)\\s*\\(/i)?.[1];
+    const end = piece.indexOf('\\n);');
+    if (!table || end < 0) continue;
+    for (const line of piece.slice(piece.indexOf('(') + 1, end).split('\\n')) {
+      const match = line.trim().match(/^([a-z_]+)\\s+.*references\\s+[a-z_]+\\s*\\(\\s*[a-z_]+\\s*\\)(?:\\s+on delete\\s+(cascade|restrict|set null|set default|no action))?/i);
+      if (match) actions.set(table + '.' + match[1], (match[2] || 'NO ACTION').toUpperCase());
+    }
+  }
+  return actions;
+}
+
+test('composite foreign keys preserve the legacy delete action for existing relationships', () => {
+  const original = originalDeleteActions(schema);
+  for (const migration of [core, operational]) {
+    for (const relation of relationships(migration)) {
+      const legacyAction = original.get(relation.child + '.' + relation.childColumn);
+      if (!legacyAction) continue;
+      const migratedAction = relation.action.replace(/\\s+\\([a-z_]+\\)/, '');
+      assert.equal(
+        migratedAction,
+        legacyAction,
+        'Delete action changed for ' + relation.child + '.' + relation.childColumn
+      );
+    }
+  }
 });
