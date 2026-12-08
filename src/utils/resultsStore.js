@@ -34,7 +34,7 @@ export async function saveOfficialScores(client, input) {
          academic_year, term, ca1, ca2, ca3, exam
        )
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       on conflict (student_id, subject_id, term, academic_year)
+       on conflict (school_id, student_id, subject_id, term, academic_year)
        do update set
          ca1 = excluded.ca1, ca2 = excluded.ca2, ca3 = excluded.ca3,
          exam = excluded.exam, class_id = excluded.class_id,
