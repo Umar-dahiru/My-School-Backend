@@ -386,3 +386,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Coverage includes the new guard that blocks the legacy schema setup script on multi-tenant databases and requires explicit opt-in for empty legacy single-school setup.
 - The example environment defaults demo reset and both legacy setup flags to false.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Public branding tenant-context correction — 8 December 2026
+
+- Public branding already required an explicit school code, but its settings lookup lacked RLS tenant context. It now resolves the active school first and reads its settings under runWithTenantContext(schoolId).
+- Added tests for tenant context propagation and missing/inactive school behaviour. CI verification is pending.
+- Host/domain-based school resolution remains separate and is not silently inferred from the request host.
