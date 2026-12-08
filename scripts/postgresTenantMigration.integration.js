@@ -49,6 +49,7 @@ const migrationPaths = [
   '20261210_nextech_core_tenant_foreign_keys.sql',
   '20261211_nextech_operational_tenant_foreign_keys.sql',
   '20261212_nextech_tenant_association_keys.sql',
+  '20261214_nextech_ai_assistant.sql',
 ];
 
 const tenantTables = [
@@ -67,6 +68,7 @@ const tenantTables = [
   'document_templates', 'document_template_versions',
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
   'school_feature_order_events',
+  'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
 ];
 
 async function main() {
@@ -295,6 +297,7 @@ async function main() {
     await client.query('grant select, insert on students to nextech_tenant_probe');
     await client.query('grant select on subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
+    await client.query('grant select, insert on ai_feature_settings to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
 
@@ -306,6 +309,10 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
+      [schoolAId, schoolBId],
+    );
 
     // Seed one row per tenant as the privileged migration-test owner, then
     // prove a restricted school-A session cannot read school B's row.
@@ -354,6 +361,18 @@ async function main() {
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
       const visible = await client.query('select school_id from school_feature_orders');
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
+
+      await client.query('savepoint cross_tenant_ai_insert');
+      await assert.rejects(
+        client.query(
+          'insert into ai_feature_settings (school_id, enabled) values ($1, false)',
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_ai_insert');
 
       await client.query('savepoint cross_tenant_insert');
       await assert.rejects(
@@ -568,6 +587,7 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
     await client.query('revoke all on activity_logs from nextech_tenant_probe');
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
