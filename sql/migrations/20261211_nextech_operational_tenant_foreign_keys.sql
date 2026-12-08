@@ -1,5 +1,6 @@
 -- Nextech SMS: tenant-consistent relationships for operational and report records.
 -- Prerequisite: 20261207 tenant foundation and 20261210 core tenant foreign keys.
+-- Audit actor columns that reference global users are intentionally left as global identity references.
 -- Staged only. Do not execute without disposable PostgreSQL validation and approval.
 
 begin;
@@ -67,10 +68,8 @@ begin
       ('student_class_history', 'student_id', 'students', 'id', 'CASCADE'),
       ('student_class_history', 'class_id', 'classes', 'id', 'CASCADE'),
       ('student_class_history', 'to_class_id', 'classes', 'id', 'NO ACTION'),
-      ('student_class_history', 'changed_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
       ('announcements', 'class_id', 'classes', 'id', 'NO ACTION'),
-      ('announcements', 'created_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('announcement_reads', 'announcement_id', 'announcements', 'id', 'CASCADE'),
       ('announcement_reads', 'user_id', 'school_memberships', 'user_id', 'CASCADE'),
       ('announcement_deliveries', 'announcement_id', 'announcements', 'id', 'CASCADE'),
@@ -80,44 +79,31 @@ begin
 
       ('attendance', 'student_id', 'students', 'id', 'CASCADE'),
       ('attendance', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('attendance', 'marked_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
-      ('exam_papers', 'teacher_id', 'school_memberships', 'user_id', 'NO ACTION'),
       ('exam_papers', 'class_id', 'classes', 'id', 'CASCADE'),
       ('exam_papers', 'subject_id', 'subjects', 'id', 'CASCADE'),
       ('exam_questions', 'paper_id', 'exam_papers', 'id', 'CASCADE'),
 
       ('assessment_sheets', 'class_id', 'classes', 'id', 'CASCADE'),
       ('assessment_sheets', 'subject_id', 'subjects', 'id', 'CASCADE'),
-      ('assessment_sheets', 'submitted_by', 'school_memberships', 'user_id', 'NO ACTION'),
-      ('assessment_sheets', 'reviewed_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('assessment_drafts', 'sheet_id', 'assessment_sheets', 'id', 'CASCADE'),
       ('assessment_drafts', 'student_id', 'students', 'id', 'CASCADE'),
-      ('assessment_drafts', 'updated_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
       ('result_corrections', 'student_id', 'students', 'id', 'NO ACTION'),
       ('result_corrections', 'class_id', 'classes', 'id', 'NO ACTION'),
       ('result_corrections', 'subject_id', 'subjects', 'id', 'NO ACTION'),
-      ('result_corrections', 'changed_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
       ('attendance_edit_requests', 'class_id', 'classes', 'id', 'CASCADE'),
       ('attendance_edit_requests', 'requested_by', 'school_memberships', 'user_id', 'CASCADE'),
-      ('attendance_edit_requests', 'decided_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
       ('report_student_development_assessments', 'student_id', 'students', 'id', 'CASCADE'),
       ('report_student_development_assessments', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('report_student_development_assessments', 'entered_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('report_head_teacher_comments', 'student_id', 'students', 'id', 'CASCADE'),
       ('report_head_teacher_comments', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('report_head_teacher_comments', 'updated_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('report_head_teacher_signatures', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('report_head_teacher_signatures', 'updated_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('report_head_teacher_class_comments', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('report_head_teacher_class_comments', 'updated_by', 'school_memberships', 'user_id', 'NO ACTION'),
 
       ('term_attendance_sheets', 'class_id', 'classes', 'id', 'CASCADE'),
-      ('term_attendance_sheets', 'created_by', 'school_memberships', 'user_id', 'NO ACTION'),
-      ('term_attendance_sheets', 'reviewed_by', 'school_memberships', 'user_id', 'NO ACTION'),
       ('term_attendance_records', 'sheet_id', 'term_attendance_sheets', 'id', 'CASCADE'),
       ('term_attendance_records', 'student_id', 'students', 'id', 'CASCADE')
     ) as tenant_relations(child_table, child_column, parent_table, parent_column, delete_action)
