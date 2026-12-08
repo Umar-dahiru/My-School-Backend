@@ -25,4 +25,13 @@ alter table school_registration_applications enable row level security;
 alter table school_registration_applications force row level security;
 drop policy if exists school_registration_applications_platform_policy on school_registration_applications;
 create policy school_registration_applications_platform_policy on school_registration_applications using (current_setting('app.platform_auth', true) = 'true') with check (current_setting('app.platform_auth', true) = 'true');
+
+-- Grant the dedicated Nextech Worker access without granting BYPASSRLS.
+do $
+begin
+  if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
+    grant select, insert, update on school_registration_applications to nextech_worker;
+  end if;
+end $;
+
 commit;
