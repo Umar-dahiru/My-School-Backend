@@ -794,3 +794,11 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Email entitlement protects email-enabled announcement creation, email test delivery, email send/retry actions, and the email channel of combined announcement sending.
 - The in-app announcement feed and announcement creation without external email/SMS delivery remain core functionality. Read-only announcement access is not blocked solely because a delivery subscription expires; delivery actions require the active entitlement.
 - Feature registry tests now include both communication keys and their route mappings; they passed in GitHub Actions run 314. No feature catalogue rows were seeded; SaaS Admin must create active entries for the exact keys before schools can order them.
+
+
+## CI verification — direct pool and destructive script safeguards — 8 December 2026
+
+- GitHub Actions run 407 passed JavaScript syntax validation and the full Node test suite: 73 passed, 0 failed.
+- New tests cover production denial for demo seeding, required explicit reset opt-in, multi-tenant schema rejection by the legacy initializer, and explicit legacy initializer opt-in.
+- Platform-admin bootstrap now uses one transaction for user lookup, privilege grant, and audit event.
+- This CI run does not execute the operational scripts or connect to PostgreSQL. No database, migration, seed, or deployment operation was performed.
