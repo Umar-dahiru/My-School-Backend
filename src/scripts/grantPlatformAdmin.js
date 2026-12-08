@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { pool, transaction, runWithPlatformContext } from '../db.js';
 import { assertNoSchoolMembership } from '../utils/membership.js';
