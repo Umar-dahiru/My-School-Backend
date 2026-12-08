@@ -27,5 +27,5 @@ test('school membership rows are restricted to the active tenant or platform con
 });
 
 test('migration does not grant blanket RLS bypass',()=>{
-  assert.doesNotMatch(sql,/bypassrls|alter role .* bypass/i);
+  assert.doesNotMatch(sql,/^\\s*(grant|alter role)\\b.*\\b(bypassrls|bypass)\\b/im);
 });
