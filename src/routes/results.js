@@ -169,11 +169,14 @@ async function openSheet(client, input, gradingConfig) {
   return rows[0];
 }
 
-async function describeSheet(input) {
+export async function describeSheet(input, client = null) {
   const schoolId = currentSchoolId();
+  const readOne = async (sql, params) => client
+    ? (await client.query(sql, params)).rows[0]
+    : queryOne(sql, params);
   const [classRow, subjectRow] = await Promise.all([
-    queryOne('select name from classes where school_id = $1 and id = $2', [schoolId, input.classId]),
-    queryOne('select name from subjects where school_id = $1 and id = $2', [schoolId, input.subjectId]),
+    readOne('select name from classes where school_id = $1 and id = $2', [schoolId, input.classId]),
+    readOne('select name from subjects where school_id = $1 and id = $2', [schoolId, input.subjectId]),
   ]);
 
   return `${classRow?.name || 'Class'}, ${subjectRow?.name || 'Subject'}, ${input.term} ${input.year}`;
@@ -247,7 +250,7 @@ router.put('/draft', async (req, res) => {
     await logActivity(
       req.user,
       'Assessment draft saved',
-      `${await describeSheet(input)}: ${filled.length} student(s)`,
+      `${await describeSheet(input, client)}: ${filled.length} student(s)`,
       client
     );
 
@@ -344,7 +347,7 @@ router.post('/submit', async (req, res) => {
     await logActivity(
       req.user,
       'Assessment submitted',
-      `${await describeSheet(input)}: ${input.records.length} student(s), ${STATUS_LABELS[status].toLowerCase()}`,
+      `${await describeSheet(input, client)}: ${input.records.length} student(s), ${STATUS_LABELS[status].toLowerCase()}`,
       client
     );
 
@@ -459,7 +462,7 @@ router.post('/correct', adminOnly, async (req, res) => {
     await logActivity(
       req.user,
       'Result corrected',
-      `${await describeSheet(input)}: ${saved.corrected} score set(s) changed. Reason: ${input.reason}`,
+      `${await describeSheet(input, client)}: ${saved.corrected} score set(s) changed. Reason: ${input.reason}`,
       client
     );
 
