@@ -201,3 +201,10 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - New tests verify public branding resolves the school globally, then reads settings only inside the resolved school's tenant context; unknown/inactive schools and missing settings fail closed.
 - This is mocked context coverage, not a live PostgreSQL/RLS integration test.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Tenant-aware upsert compatibility — 8 December 2026
+
+- Updated runtime ON CONFLICT targets for assessment sheets, official assessments, daily attendance, announcement email/SMS deliveries, and term attendance to include school_id.
+- These targets now match the composite unique constraints staged in the tenant business-key migration. Global user identity and unrelated conflict handling remain unchanged.
+- Added static tests covering all seven updated conflict targets. No SQL was executed; the staged migration and upsert behaviour still require disposable PostgreSQL validation.
