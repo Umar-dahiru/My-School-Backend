@@ -481,6 +481,8 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
+    await client.query('revoke all on activity_logs from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
     await client.query('revoke all on schools from nextech_tenant_probe');
@@ -492,7 +494,8 @@ async function main() {
       'Verified forced RLS on ' + tenantTables.length + ' tenant tables, '
       + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
       + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
-      + 'and tenant-isolated subscription expiry (two expired; one future subscription retained).',
+      + 'tenant-isolated subscription expiry (two expired; one future subscription retained), '
+      + 'and two-school/platform authentication and membership revocation through Express.',
     );
   } finally {
     await client.end();
