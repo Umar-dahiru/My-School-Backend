@@ -789,6 +789,9 @@ async function main() {
         });
         assert.equal(brandingA.status, 200);
         assert.equal(brandingA.body.schoolName, 'Tenant A School');
+        const brandingBySchoolCode = await request('/api/public/branding?schoolCode=NXT-AAAAAA');
+        assert.equal(brandingBySchoolCode.status, 200);
+        assert.equal(brandingBySchoolCode.body.schoolName, 'Tenant A School');
         const codeLoginA = await request('/api/auth/login', {
           method: 'POST',
           body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
