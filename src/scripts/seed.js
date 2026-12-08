@@ -89,7 +89,12 @@ const LEVEL_NAMES = { N: 'Nursery', P: 'Primary', J: 'JSS', S: 'SSS' };
 // Main seed function. Runs inside a transaction.
 // ---------------------------------------------------------------
 export async function seedDatabase(client) {
-  assertDemoSeedAllowed({ isProduction: config.isProduction, allowDemoReset: config.allowDemoReset });
+  const tenantSchema = await client.query("select to_regclass('public.schools') is not null as present");
+  assertDemoSeedAllowed({
+    isProduction: config.isProduction,
+    allowDemoReset: config.allowDemoReset,
+    tenantSchemaPresent: tenantSchema.rows[0].present,
+  });
   const thisYear = new Date().getFullYear();
   const session = currentSessionYear();
 
@@ -342,8 +347,13 @@ export async function seedDatabase(client) {
 }
 
 
-export function resetDemoData() {
-  assertDemoSeedAllowed({ isProduction: config.isProduction, allowDemoReset: config.allowDemoReset });
+export async function resetDemoData() {
+  const tenantSchema = await pool.query("select to_regclass('public.schools') is not null as present");
+  assertDemoSeedAllowed({
+    isProduction: config.isProduction,
+    allowDemoReset: config.allowDemoReset,
+    tenantSchemaPresent: tenantSchema.rows[0].present,
+  });
   return transaction(seedDatabase);
 }
 
