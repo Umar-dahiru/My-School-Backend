@@ -191,10 +191,10 @@ async function startApi(state, dependencies = createDatabase(state)) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const contentType = response.headers.get('content-type') || '';
-      const body = contentType.includes('application/pdf')
+      const responseBody = contentType.includes('application/pdf')
         ? Buffer.from(await response.arrayBuffer())
         : await response.json();
-      return { status: response.status, body, headers: response.headers };
+      return { status: response.status, body: responseBody, headers: response.headers };
     },
     async close() { await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); },
   };
