@@ -111,3 +111,59 @@ test('document template validator rejects comparison conditions without values',
 
   assert.throws(() => validateDocumentTemplate(template), /comparison value is required/i);
 });
+
+import { resolveDocumentTemplate } from '../src/utils/documentBindingResolver.js';
+
+test('document binding resolver resolves only approved scalar bindings and table fields', () => {
+  const template = validTemplate();
+  const result = resolveDocumentTemplate(template, {
+    school: { name: 'Nextech Academy' },
+    student: { name: 'Amina' },
+    results: { subjects: [{ subject: { name: 'Mathematics', total: 87, grade: 'A' } }] },
+  });
+
+  assert.equal(result.header[0].resolvedText, 'Nextech Academy');
+  assert.equal(result.sections[0].components[1].resolvedText, 'Amina');
+  assert.deepEqual(result.sections[0].components[2].resolvedRows, [{
+    'subject.name': 'Mathematics',
+    'subject.total': 87,
+    'subject.grade': 'A',
+  }]);
+});
+
+test('document binding resolver uses own properties and does not traverse prototype properties', () => {
+  const template = validTemplate();
+  template.header[0].binding = 'school.name';
+  const data = Object.create({ school: { name: 'Injected' } });
+
+  assert.equal(resolveDocumentTemplate(template, data).header[0].resolvedText, '');
+});
+
+test('document binding resolver applies visibility conditions without evaluating expressions', () => {
+  const template = validTemplate();
+  template.header[0].visibleWhen = { binding: 'student.name', operator: 'exists' };
+
+  assert.equal(resolveDocumentTemplate(template, { student: { name: 'Amina' } }).header[0].visible, true);
+  assert.equal(resolveDocumentTemplate(template, { student: { name: '' } }).header[0].visible, false);
+});
+
+test('document binding resolver rejects object values and malformed table collections', () => {
+  const template = validTemplate();
+  assert.throws(
+    () => resolveDocumentTemplate(template, { school: { name: { html: '<b>unsafe</b>' } } }),
+    /must resolve to a scalar/
+  );
+  assert.throws(
+    () => resolveDocumentTemplate(template, { results: { subjects: {} } }),
+    /must resolve to an array/
+  );
+});
+
+test('document binding resolver enforces the maximum table row count', () => {
+  const template = validTemplate();
+  const rows = Array.from({ length: 1001 }, () => ({ subject: { name: 'Math' } }));
+  assert.throws(
+    () => resolveDocumentTemplate(template, { results: { subjects: rows } }),
+    /exceeds 1000 rows/
+  );
+});
