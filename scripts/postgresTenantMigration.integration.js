@@ -324,7 +324,9 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
-    await client.query('grant select on schools, users, school_memberships, platform_admins, school_domains, school_code_history to nextech_tenant_probe');
+    await client.query('grant select on schools, users, school_memberships, platform_admins, school_code_history to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
+    await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
@@ -900,7 +902,7 @@ async function main() {
     await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
     await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
     await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
-    await client.query('revoke all on schools from nextech_tenant_probe');
+    await client.query('revoke all on schools, school_domains, platform_audit_logs, school_code_history from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
