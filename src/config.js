@@ -37,6 +37,17 @@ const sslSetting = process.env.DATABASE_SSL ?? process.env.PGSSL;
 const isHostedDatabase = /supabase\.(co|com)|neon\.tech|render\.com/.test(databaseUrl);
 const useSsl = sslSetting ? sslSetting === 'true' : isHostedDatabase;
 
+// AI is opt-in and pinned to one approved free-tier Gemini model. Do not add
+// paid models or automatic provider fallback to this configuration.
+const aiProvider = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
+const aiModel = process.env.AI_MODEL || 'gemini-3.8-flash';
+if (aiProvider !== 'gemini') {
+  throw new Error('AI_PROVIDER must be gemini. Alternate providers are not enabled.');
+}
+if (aiModel !== 'gemini-3.8-flash') {
+  throw new Error('AI_MODEL must be gemini-3.8-flash. Only the approved free-tier model is enabled.');
+}
+
 
 export const config = {
   port: Number(process.env.PORT) || 3000,
@@ -85,6 +96,17 @@ export const config = {
         : Math.max(0, Number(process.env.EMAIL_DAILY_LIMIT) || 0),
     };
   })(),
+
+  // AI drafting is disabled until explicitly enabled and a Gemini API key is supplied.
+  // The provider gateway allows only the approved free-tier model and has no paid fallback.
+  ai: {
+    enabled: process.env.AI_ENABLED === 'true',
+    provider: aiProvider,
+    apiKey: process.env.GEMINI_API_KEY || '',
+    model: aiModel,
+    maxOutputTokens: Math.min(800, Math.max(32, Number(process.env.AI_MAX_OUTPUT_TOKENS) || 400)),
+    timeoutMs: Math.min(30000, Math.max(1000, Number(process.env.AI_TIMEOUT_MS) || 20000)),
+  },
 
   // SMS and voice calls to parents through TextFlow (textflow.ng).
   sms: {
