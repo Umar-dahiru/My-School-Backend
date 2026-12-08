@@ -59,5 +59,9 @@ test('platform administrator bootstrap requires explicit opt-in and tenant schem
   assert.match(source, /to_regclass\('public\.schools'\)/);
   assert.match(source, /assertNoSchoolMembership\(client, existing\.id\)/);
   assert.match(source, /limit 1\s+for update/i);
+  assert.match(source, /PLATFORM_ADMIN_BOOTSTRAP_PASSWORD/);
+  assert.match(source, /bcrypt\.hash\(password, 12\)/);
+  assert.match(source, /insert into users \(role, name, email, password_hash, status\)/);
   assert.match(env, /ALLOW_PLATFORM_ADMIN_BOOTSTRAP=false/);
+  assert.match(env, /PLATFORM_ADMIN_BOOTSTRAP_PASSWORD=/);
 });
