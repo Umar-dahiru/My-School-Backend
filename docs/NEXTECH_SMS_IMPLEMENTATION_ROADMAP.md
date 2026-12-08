@@ -577,3 +577,11 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added guarded CLI entry point npm run billing:expire-subscriptions. It refuses to run unless RUN_FEATURE_EXPIRY_JOB=true; .env.example defaults the flag to false.
 - GitHub Actions run 640 passed JavaScript validation, 126 automated tests, and the disposable PostgreSQL tenant migration/RLS integration job. The expiry service unit tests verify tenant-by-tenant execution, changed-row counting, and continuation after an individual tenant failure.
 - The job is implemented but not scheduled or executed against any database. The eventual scheduler must use a dedicated approved environment and secret set. Payment-provider verification, renewals, and expiry notifications remain open.
+
+
+## PostgreSQL verification of subscription expiry — 8 December 2026
+
+- Extended the disposable PostgreSQL 16 integration job to seed expired and future-dated subscriptions for two schools, then run the real expiry service through the production database helper using the restricted non-owner application role.
+- CI verifies two expired subscriptions transition to expired, two matching school-scoped expiry events are written, the future subscription remains active, and the tenant processing summary has no failures.
+- GitHub Actions run 644 passed the JavaScript/unit-test job (126 passed, 0 failed) and the disposable PostgreSQL migration/RLS/expiry integration job. This remains an ephemeral CI database only; no existing Neon database was accessed.
+- The scheduler command is still not attached to a recurring host schedule and has not been run against staging or production.
