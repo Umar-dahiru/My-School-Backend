@@ -52,6 +52,7 @@ export const config = {
     .split(',')
     .map((origin) => origin.trim()),
 
+  // Development-only fallback; production teacher creation requires an explicit password.
   defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
 
