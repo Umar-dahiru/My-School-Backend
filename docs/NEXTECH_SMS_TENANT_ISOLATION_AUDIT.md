@@ -155,3 +155,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Existing single-column foreign keys remain in place to preserve legacy delete semantics. Composite constraints are deferrable so nullable legacy relationships that use SET NULL can complete their existing delete action before commit-time validation.
 - Added static migration-coverage tests. The migration is staged only; no SQL was executed. Existing data validation, PostgreSQL trigger behaviour, delete semantics, and two-school relationship tests remain mandatory before rollout.
 - This covers core academic relationships only. Attendance, exams, report records, announcements, term attendance, billing, and document designer relations remain to be audited and constrained.
+
+
+## Operational composite tenant relationships — 8 December 2026
+
+- Added a staged migration for tenant-consistent relationships across student class history, announcements and delivery records, attendance, exam papers/questions, assessment sheets/drafts/corrections, attendance edit requests, report assessments/comments/signatures, and term attendance.
+- Added four composite parent keys and 33 composite relationship definitions. Audit actor columns remain global-user references so historical attribution does not prevent removal of a school membership.
+- The core academic migration now links school teacher profiles and current teacher assignments to same-school memberships. The teacher-removal route clears class-teacher assignments and deletes the school employment profile before removing that membership; historical assessment teacher IDs remain global identity references.
+- Static migration-coverage tests were added. No migration was executed. PostgreSQL validation of trigger ordering, cascades, SET NULL compatibility, existing rows, and cross-school insert rejection is still required.
