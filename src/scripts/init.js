@@ -7,6 +7,7 @@
 //   node src/scripts/init.js "Full school name" "Short name" admin@email.com "StrongPassword" "Admin Name"
 import bcrypt from 'bcryptjs';
 import { pool } from '../db.js';
+import { assertLegacySingleSchoolInitAllowed } from '../utils/demoSafety.js';
 
 
 const [schoolName, shortName, email, password, adminName = 'Administrator'] = process.argv.slice(2);
@@ -27,6 +28,12 @@ const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
 const session = `${start}/${start + 1}`;
 
 try {
+  const tenantSchema = await pool.query("select to_regclass('public.schools') is not null as present");
+  assertLegacySingleSchoolInitAllowed({
+    tenantSchemaPresent: tenantSchema.rows[0].present,
+    allowLegacySingleSchoolInit: process.env.ALLOW_LEGACY_SINGLE_SCHOOL_INIT === 'true',
+  });
+
   const existing = await pool.query('select count(*)::int as n from settings');
 
   if (existing.rows[0].n === 0) {
