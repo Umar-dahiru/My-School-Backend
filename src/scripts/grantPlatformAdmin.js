@@ -20,7 +20,8 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         `select id, email, status
            from users
           where lower(email) = $1
-          limit 1`,
+          limit 1
+          for update`,
         [email]
       )).rows[0];
 
