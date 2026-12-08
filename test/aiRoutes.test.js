@@ -225,3 +225,67 @@ test('teacher approval atomically publishes the final comment to the report-card
   assert.ok(statements.some((item) => item.sql.includes("set status = 'approved'")));
 });
 
+
+
+test('shared global Gemini quota blocks requests before provider invocation', async (t) => {
+  let providerCalls = 0;
+  const queryOne = async (sql) => {
+    if (sql.includes('from ai_feature_settings')) {
+      return { enabled: true, policyVersion: 'gemini-free-tier-data-use-v1', optedInAt: new Date() };
+    }
+    if (sql.includes('from classes')) return { id: CLASS_ID, name: 'Primary 4', level: 'Primary' };
+    if (sql.includes('from students s')) return { id: STUDENT_ID };
+    if (sql.includes('require_approval')) return { required: false };
+    throw new Error(`Unexpected queryOne: ${sql}`);
+  };
+  const query = async (sql) => {
+    if (sql.includes('from assessments a')) {
+      return { rows: [{ subject: 'Mathematics', average: 75, count: 1 }] };
+    }
+    throw new Error(`Unexpected query: ${sql}`);
+  };
+  const transaction = async (callback) => callback({
+    query: async (sql) => {
+      if (sql.includes('select enabled, policy_version as')) return { rows: [{ enabled: true, policyVersion: 'gemini-free-tier-data-use-v1' }] };
+      if (sql.includes('select count(*)')) return { rows: [{ count: 0 }] };
+      if (sql.includes('set_config')) return { rows: [] };
+      if (sql.includes('delete from ai_platform_quota_buckets')) return { rows: [], rowCount: 0 };
+      if (sql.includes('savepoint') || sql.includes('rollback to savepoint')) return { rows: [] };
+      if (sql.includes('insert into ai_platform_quota_buckets')) return { rows: [] };
+      if (sql.includes('insert into ai_usage_events')) return { rows: [] };
+      throw new Error(`Unexpected transaction query: ${sql}`);
+    },
+  });
+
+  const router = createAiRouter({
+    query,
+    queryOne,
+    transaction,
+    currentTenantId: () => SCHOOL_ID,
+    requireFeature: () => (_req, _res, next) => next(),
+    canViewClass: async () => true,
+    aiConfig: {
+      enabled: true, apiKey: 'test-key', monthlyLimit: 5,
+      globalRequestsPerMinute: 1, globalRequestsPerDay: 10,
+    },
+    generateText: async () => {
+      providerCalls += 1;
+      return { text: 'Must not be called.' };
+    },
+  });
+  const baseUrl = await withServer(t, router);
+  const response = await fetch(`${baseUrl}/report-comments/draft`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      studentId: STUDENT_ID,
+      classId: CLASS_ID,
+      academicYear: '2026/2027',
+      term: 'First Term',
+    }),
+  });
+
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /shared Gemini Free-tier request limit/i);
+  assert.equal(providerCalls, 0);
+});
