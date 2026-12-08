@@ -163,3 +163,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Added four composite parent keys and 33 composite relationship definitions. Audit actor columns remain global-user references so historical attribution does not prevent removal of a school membership.
 - The core academic migration now links school teacher profiles and current teacher assignments to same-school memberships. The teacher-removal route clears class-teacher assignments and deletes the school employment profile before removing that membership; historical assessment teacher IDs remain global identity references.
 - Static migration-coverage tests were added. No migration was executed. PostgreSQL validation of trigger ordering, cascades, SET NULL compatibility, existing rows, and cross-school insert rejection is still required.
+
+
+## CI verification — operational composite tenant relationships — 8 December 2026
+
+- GitHub Actions run 431 passed JavaScript syntax validation and the complete test suite: 82 passed, 0 failed.
+- Static tests cover the core and operational composite-FK migration definitions and tenant relationship lists. They do not execute SQL or validate PostgreSQL constraint semantics.
+- Teacher removal now clears current class-teacher links and removes the school-specific teacher profile before deleting the school membership. This preserves the intended global user identity and other-school memberships.
+- All tenant-integrity migrations remain staged and unexecuted. No database connection, migration, seed, or deployment was performed.
