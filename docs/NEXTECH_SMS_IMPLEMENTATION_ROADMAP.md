@@ -626,3 +626,13 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Next: run CI on this branch; then implement school opt-in/entitlement checks, tenant-scoped academic context assembly, persistent draft lifecycle and teacher approval before connecting the frontend.
 
 - Pull request #19 is open and ready for review against `main`; repository CI is configured for pull requests targeting `main`. The new PR head is awaiting its automated checks. No merge or deployment is authorized by this step.
+
+
+## AI persistence and optional-feature milestone — 8 December 2026
+
+- Registered `ai_assistant` as an optional SaaS feature key; schools must have an active subscription before AI routes are exposed.
+- Added staged migration `20261214_nextech_ai_assistant.sql` for explicit school opt-in, tenant-owned comment drafts, approval records, and usage metadata.
+- The migration pins provider/model values, stores only a context fingerprint (not raw prompts or API keys), adds same-school student/class/draft composite foreign keys, and applies forced tenant RLS to all four AI tables.
+- Added migration/feature-registry tests and included the AI tables in the disposable PostgreSQL RLS integration harness, including a cross-tenant AI-settings insert denial check.
+- The migration is not executed against any database. PostgreSQL integration and repository CI results remain pending; no CI run/status is currently visible for PR #19.
+- Next: implement tenant-scoped AI settings and report-comment draft/edit/discard/approval APIs, connect approved comments to the existing report-card comment workflow, add usage limits, and build the teacher UI.
