@@ -263,6 +263,27 @@ async function main() {
       assert.match(row.definition, /school_id/i, `${row.relname} primary key must include school_id`);
     }
 
+    const identityRls = await client.query(
+      `select relname, relrowsecurity, relforcerowsecurity
+         from pg_class
+        where relnamespace = 'public'::regnamespace
+          and relname = any($1::text[])
+        order by relname`,
+      [['users', 'school_memberships']],
+    );
+    assert.equal(identityRls.rows.length, 2);
+    assert.ok(identityRls.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
+      'Global identities and school memberships must have forced RLS.');
+    const identityPolicies = await client.query(
+      `select tablename, policyname from pg_policies
+        where schemaname = 'public'
+          and tablename = any($1::text[])`,
+      [['users', 'school_memberships']],
+    );
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'users' && row.policyname === 'users_context_select'));
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'users' && row.policyname === 'users_context_insert'));
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'school_memberships' && row.policyname === 'school_memberships_context_isolation'));
+
     // Exercise PostgreSQL RLS with a non-owner, non-BYPASSRLS role against
     // an actual school-owned billing table. The service account is privileged,
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
@@ -511,7 +532,7 @@ async function main() {
       + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
       + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
       + 'tenant-isolated subscription expiry (two expired; one future subscription retained), '
-      + 'and two-school/platform authentication and membership revocation through Express.',
+      + 'forced global-identity/membership RLS, and two-school/platform authentication with membership revocation through Express.',
     );
   } finally {
     await client.end();
