@@ -1,7 +1,7 @@
 # Nextech SMS — SaaS Administrator Guide
 
 **Audience:** Authorized Nextech platform operators  
-**Status:** Product workflow specification; dedicated SaaS admin APIs and dashboard remain under development.
+**Status:** Backend platform APIs and an initial separate SaaS admin portal are implemented; operational completeness and end-to-end verification remain in progress.
 
 ## 1. Platform authority
 
