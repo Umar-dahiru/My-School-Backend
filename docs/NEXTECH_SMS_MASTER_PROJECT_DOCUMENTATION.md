@@ -158,7 +158,7 @@ A school administrator must not change a shared global email or password through
 
 ### Tenant-owned records
 
-Every school-owned academic, configuration, communication, report, and operational record must carry `school_id`. The current legacy schema contains 38 tables, including the global `users` identity table. The staged migration's tenant list covers the legacy school-owned tables and adds `school_teacher_profiles`; exact schema/table coverage still requires database-level verification.
+Every school-owned academic, configuration, communication, report, and operational record must carry `school_id`. The current legacy schema contains 38 tables, including the global `users` identity table. The staged migrations associate the legacy school-owned tables with tenants and add `school_teacher_profiles`. Disposable PostgreSQL 16 CI verifies the representative legacy backfill, forced RLS across 43 tenant-owned tables, 44 composite tenant foreign keys, four tenant-scoped association primary keys, and separate forced RLS policies for global `users` and `school_memberships`. This is not a production database migration.
 
 At minimum, tenant ownership must cover:
 - Classes, subjects, class-subject relations, students, and teacher assignments.
@@ -187,8 +187,10 @@ The current database helper uses `AsyncLocalStorage` to carry the authenticated 
 
 - `currentTenantId()` returns the current school ID.
 - `runWithTenantContext(schoolId, callback)` establishes an immutable tenant context.
-- `query()` executes tenant-aware queries in a short transaction and applies transaction-local `app.tenant_id`.
-- `transaction()` sets the same transaction-local setting and passes a client to the callback.
+- `runWithTenantIdentityLookup(schoolId, callback)` grants a narrow transaction-local global identity lookup context for school-admin/teacher membership creation.
+- `runWithPlatformContext(callback)` establishes explicit platform control-plane context.
+- `query()` executes context-aware queries in a short transaction and applies transaction-local `app.tenant_id`, `app.identity_lookup`, or `app.platform_auth` as appropriate.
+- `transaction()` sets the same transaction-local context and passes a client to the callback.
 
 All transaction statements must use the provided transaction client. Direct `pool.query` and background jobs require explicit review because they can bypass request context.
 
@@ -285,7 +287,7 @@ The SaaS platform administrator manages:
 - An expired feature must not erase or corrupt records created while it was active.
 - Feature availability checks must be enforced by the backend, not only hidden in the frontend.
 
-Backend feature-catalogue, school-order, payment-submission, and SaaS Admin approval/rejection APIs now exist in `src/routes/platform.js` and `src/routes/schoolFeatures.js`. Payment-provider verification and a complete SaaS Admin frontend dashboard are not implemented. The billing migration remains staged and unvalidated; optional academic modules still need backend entitlement middleware, and automated renewal is not implemented.
+Backend feature-catalogue, school-order, payment-submission, and SaaS Admin approval/rejection APIs exist in `src/routes/platform.js` and `src/routes/schoolFeatures.js`. An initial separate SaaS Admin frontend portal covers schools, memberships, feature catalogue, payment reviews, and audit history. The staged migrations passed disposable PostgreSQL 16 CI validation, including representative legacy backfill and expiry-service SQL/RLS checks; they have not been run against staging or production. Payment-provider verification, scheduled execution of the expiry job, renewal automation, and complete entitlement coverage remain open.
 
 ---
 
@@ -937,3 +939,12 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - Added static checks that tenant-aware query/transaction helpers use transaction-local `set_config('app.tenant_id', ..., true)`, commit/rollback correctly, and always release pooled connections.
 - GitHub Actions run 585 passed syntax validation and all 120 automated tests (120 passed, 0 failed).
 - These tests verify AsyncLocalStorage behaviour and source wiring only; they do not replace real pooled-connection and PostgreSQL RLS integration tests.
+
+
+## Current implementation and verification snapshot — 8 December 2026
+
+- SaaS Administration: separate platform authentication and authorization; school provisioning/list/detail/status/code rotation; membership administration with last-active-admin protection; feature catalogue; payment review and activation; audit history; initial responsive frontend portal. Domain/subdomain resolution, invitations, high-volume pagination, browser E2E and deployment remain incomplete.
+- Billing: term-based feature orders, immutable price snapshots, payment-reference submission, manual approval/rejection, entitlement checks for selected modules, tenant-aware expiry service and guarded CLI. Expiry SQL is verified in disposable PostgreSQL, but no recurring scheduler or payment provider is configured; renewal automation is outstanding.
+- AI/messaging: announcement/queue tenant scoping and delivery reliability unit tests exist. AI report-card comment generation and provider selection/privacy configuration remain outstanding; provider sandbox/callback reconciliation and durable idempotency remain outstanding.
+- End-to-end verification: GitHub Actions run 665 passed 139 unit/API tests and a disposable PostgreSQL 16 integration suite. The suite exercises legacy backfill, two-school RLS, subscription expiry, school-code login for two memberships, platform login separation, school-route denial for platform tokens, and immediate membership revocation. This is not a complete academic workflow/browser test suite.
+- Production deployment: not performed. Cloudflare/Vercel/Neon production setup, secrets, monitoring, backups, rollback and disaster-recovery rehearsal remain release blockers.
