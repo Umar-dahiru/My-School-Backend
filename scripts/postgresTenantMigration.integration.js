@@ -291,6 +291,8 @@ async function main() {
     await client.query('grant usage on schema public to nextech_tenant_probe');
     await client.query('grant select on schools, users, school_memberships, platform_admins to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
+    await client.query('grant select, insert on classes to nextech_tenant_probe');
+    await client.query('grant select on students, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
@@ -422,6 +424,12 @@ async function main() {
         [schoolAId, schoolBId, schoolUserId],
       );
       const membershipAId = schoolMemberships.rows.find((row) => row.school_id === schoolAId).id;
+      const academicClasses = await client.query(
+        "insert into classes (school_id, name, level, status) values ($1, 'Tenant A Primary 1', 'Primary', 'active'), ($2, 'Tenant B Primary 1', 'Primary', 'active') returning id, school_id, name",
+        [schoolAId, schoolBId],
+      );
+      const schoolClassA = academicClasses.rows.find((row) => row.school_id === schoolAId);
+      const schoolClassB = academicClasses.rows.find((row) => row.school_id === schoolBId);
       const schoolAuthFixture = await client.query(
         `select u.status as user_status, sm.status as membership_status,
                 s.status as school_status, s.school_code
@@ -485,6 +493,25 @@ async function main() {
         assert.equal(meB.status, 200);
         assert.equal(meB.body.user.schoolId, schoolBId);
 
+        const classesA = await request('/api/classes', { token: loginA.body.token });
+        const classesB = await request('/api/classes', { token: loginB.body.token });
+        assert.equal(classesA.status, 200);
+        assert.equal(classesB.status, 200);
+        assert.ok(classesA.body.data.some((row) => row.id === schoolClassA.id));
+        assert.ok(!classesA.body.data.some((row) => row.id === schoolClassB.id));
+        assert.ok(classesB.body.data.some((row) => row.id === schoolClassB.id));
+        assert.ok(!classesB.body.data.some((row) => row.id === schoolClassA.id));
+
+        const createdClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Tenant A Integration Class', level: 'Primary' },
+        });
+        assert.equal(createdClass.status, 201);
+        assert.equal(createdClass.body.name, 'Tenant A Integration Class');
+        const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
+
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
@@ -509,7 +536,7 @@ async function main() {
         );
         const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
         assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
-        console.log('Verified two-school login resolution, membership-scoped tokens, platform/school identity separation, and immediate membership revocation through the Express API.');
+        console.log('Verified two-school login resolution, school-scoped class reads/writes, platform/school identity separation, and immediate membership revocation through the Express API.');
       } finally {
         await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
       }
@@ -532,7 +559,7 @@ async function main() {
       + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
       + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
       + 'tenant-isolated subscription expiry (two expired; one future subscription retained), '
-      + 'forced global-identity/membership RLS, and two-school/platform authentication with membership revocation through Express.',
+      + 'forced global-identity/membership RLS, school-scoped class reads/writes, and two-school/platform authentication with membership revocation through Express.',
     );
   } finally {
     await client.end();
