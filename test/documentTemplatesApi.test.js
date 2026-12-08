@@ -122,6 +122,10 @@ function createDatabase(state) {
     async queryOne(sql, params = []) {
       const statement = sql.replace(/\s+/g, ' ').trim().toLowerCase();
       state.statements.push({ statement, params });
+      if (statement.startsWith('select document_type as "documenttype" from document_templates')) {
+        return state.template?.schoolId === params[0] && state.template.id === params[1]
+          ? { documentType: state.template.documentType } : undefined;
+      }
       if (statement.startsWith('select definition, status from document_template_versions')) {
         const version = state.versions.find((item) => item.schoolId === params[0] && item.templateId === params[1] && item.id === params[2]);
         return version ? { definition: version.definition, status: version.status } : undefined;
@@ -152,6 +156,13 @@ function createDatabase(state) {
     async transaction(callback) { return callback(client); },
     currentTenantId() { return SCHOOL_ID; },
     requireFeature() { return (_req, _res, next) => next(); },
+    async buildReportCardData(input) {
+      state.lastReportCardInput = input;
+      return {
+        school: { name: 'Actual Tenant School' },
+        student: { name: 'Actual Student' },
+      };
+    },
   };
 }
 
@@ -301,4 +312,56 @@ test('sample preview returns not found for a template version outside the curren
     {}
   );
   assert.equal(response.status, 404);
+});
+
+
+test('report-card preview uses tenant-owned template and official report data assembly', async (t) => {
+  const state = createState();
+  const api = await startApi(state);
+  t.after(() => api.close());
+
+  await api.request('/api/document-templates', {
+    name: 'Primary Report Card', documentType: 'report_card', definition: definition(),
+  });
+  const input = {
+    classId: '66666666-6666-4666-8666-666666666666',
+    studentId: '77777777-7777-4777-8777-777777777777',
+    year: '2026/2027',
+    term: 'First Term',
+  };
+  const preview = await api.request(
+    `/api/document-templates/${TEMPLATE_ID}/versions/${VERSION_ONE_ID}/preview/report-card`,
+    input
+  );
+
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.sample, false);
+  assert.match(preview.body.html, /Actual Tenant School/);
+  assert.match(preview.body.html, /Actual Student/);
+  assert.deepEqual(state.lastReportCardInput, input);
+  const templateLookup = state.statements.find((item) =>
+    item.statement.startsWith('select document_type as "documenttype" from document_templates')
+  );
+  assert.deepEqual(templateLookup.params, [SCHOOL_ID, TEMPLATE_ID]);
+});
+
+test('report-card preview rejects templates of another document type', async (t) => {
+  const state = createState();
+  const api = await startApi(state);
+  t.after(() => api.close());
+
+  await api.request('/api/document-templates', {
+    name: 'Broadsheet', documentType: 'broadsheet', definition: definition(),
+  });
+  const response = await api.request(
+    `/api/document-templates/${TEMPLATE_ID}/versions/${VERSION_ONE_ID}/preview/report-card`,
+    {
+      classId: '66666666-6666-4666-8666-666666666666',
+      studentId: '77777777-7777-4777-8777-777777777777',
+      year: '2026/2027',
+      term: 'First Term',
+    }
+  );
+  assert.equal(response.status, 409);
+  assert.equal(state.lastReportCardInput, undefined);
 });
