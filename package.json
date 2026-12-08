@@ -17,7 +17,7 @@
     "db:init": "node src/scripts/init.js",
     "platform:grant-admin": "node src/scripts/grantPlatformAdmin.js",
     "test": "node --test",
-    "test:postgres-tenant": "node test/postgresTenantMigration.integration.js"
+    "test:postgres-tenant": "node scripts/postgresTenantMigration.integration.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
