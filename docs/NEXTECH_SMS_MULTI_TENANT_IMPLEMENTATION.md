@@ -608,10 +608,11 @@ Changes committed to `main`:
 - CI run 463 passed 89 tests, including static migration coverage and tenant-aware upsert target checks. These tests do not establish database-level isolation.
 
 
-## School-scoped singleton and configuration keys — 8 December 2026
+## Tenant key and association audit correction — 8 December 2026
 
-- Static review of the legacy schema found global fixed-ID primary keys on `settings` and `report_header`, plus global `level` / academic-period primary keys on report, grading, admission, and education-section configuration tables. Those keys would prevent independent per-school rows after the tenant foundation adds `school_id`.
-- Added staged migration `sql/migrations/20261212_nextech_tenant_configuration_keys.sql`. It replaces those global keys with school-scoped unique keys, including report periods/fees/signatures, grading settings, admission prefixes, education-section settings, report layouts/development settings, report annotations/signatures, and term-attendance records. It verifies expected legacy primary-key shapes and requires non-null `school_id` before changing constraints.
-- Fixed the remaining manual-number SMS queue upsert to use `ON CONFLICT (school_id, announcement_id, phone)`. Updated static coverage to assert both SMS insertion paths use the tenant-aware key.
-- GitHub Actions run 478 passed syntax validation and all 91 automated tests (91 passed, 0 failed).
-- These are source/static tests only. The migration remains staged and unexecuted; PostgreSQL constraint dependencies, existing-row compatibility, and two-school write/read isolation still require disposable-database validation.
+- Tracing the original tenant foundation migration showed that it already converts the `settings`, `report_header`, report-period/fee/signature, grading, admission, education-section, and report annotation primary keys to school-scoped keys. The supplemental migration was therefore narrowed to avoid duplicating or conflicting with that existing work.
+- Added staged migration `sql/migrations/20261212_nextech_tenant_association_keys.sql` to convert the remaining compound primary keys on `class_subjects`, `announcement_reads`, `assessment_drafts`, and `term_attendance_records` to include `school_id`.
+- Removed an obsolete `announcement_audio` relationship from the operational composite-FK migration because the current schema explicitly retires that table.
+- Fixed the manual-number SMS queue upsert to use `ON CONFLICT (school_id, announcement_id, phone)`; both SMS queue paths are now covered by a static test.
+- GitHub Actions run 478 passed syntax validation and all 91 automated tests (91 passed, 0 failed). Later changes to the operational migration and supplemental association migration are awaiting their own CI verification.
+- All SQL migrations remain staged and unexecuted. PostgreSQL constraint dependencies, existing-row compatibility, and two-school write/read isolation still require disposable-database validation.
