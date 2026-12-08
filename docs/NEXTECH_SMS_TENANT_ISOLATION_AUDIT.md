@@ -351,3 +351,11 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - No BYPASSRLS role grant was added. The integration app role remains non-owner and NOBYPASSRLS.
 - GitHub Actions run 665 passed all 139 tests and the disposable PostgreSQL integration suite. Actual Express HTTP checks proved two-school login separation, distinct membership claims, platform/school role separation, school-route denial for platform tokens, and immediate token invalidation after membership disablement.
 - This test is representative, not exhaustive: it does not yet cover every school user-creation route, every platform provisioning workflow, every data mutation/delete, or production database role configuration.
+
+
+## Selected academic route integration — 8 December 2026
+
+- The actual Express API was run against the disposable PostgreSQL database using a restricted non-owner, non-BYPASSRLS role.
+- School A and School B class listings were isolated; a class created through School A's authenticated API was not visible to School B.
+- A student created in School A received its school-specific admission prefix and was not visible in School B's student list.
+- GitHub Actions run 681 passed. This adds concrete read/write evidence beyond the earlier billing-table RLS fixture; comprehensive route coverage remains incomplete.
