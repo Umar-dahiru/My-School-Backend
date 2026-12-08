@@ -13,6 +13,7 @@ import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
 import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
+import { mapReportCardToDocumentData } from '../utils/documentReportCardData.js';
 
 const router = Router();
 
@@ -966,7 +967,6 @@ export async function buildDocumentReportCardData({ classId, studentId, year, te
   if (!card) throw httpError(404, 'This student has no report for that class and period.');
 
   const school = await loadSchool(false);
-  const { mapReportCardToDocumentData } = await import('../utils/documentReportCardData.js');
   return mapReportCardToDocumentData({ school, report, card });
 }
 
