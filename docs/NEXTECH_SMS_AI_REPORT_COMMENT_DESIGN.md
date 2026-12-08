@@ -131,15 +131,24 @@ Implemented on the `testing` branch:
 - A strict report-comment context schema that rejects unexpected fields, including student identity fields.
 - A versioned prompt that instructs the model to produce a draft only, grounded in supplied academic facts.
 
-Not yet implemented:
-- School-level AI opt-in and feature entitlement enforcement.
-- Tenant-scoped academic context assembly and access checks.
-- Draft persistence, revision history, teacher edit/discard/approval APIs, and audit records.
-- Shared quota accounting/rate limiting across application instances.
-- Frontend teacher workflow and official-report integration.
-- Live provider smoke test after the owner supplies a secret key and explicitly enables the service.
+Implemented API and persistence workflow on `testing`:
+- School administrator opt-in/opt-out with explicit acceptance of the Gemini Free-tier data-use notice and a versioned policy acknowledgement.
+- Active `ai_assistant` subscription enforcement on the AI route group.
+- Tenant-scoped class and student-period authorization; teacher access is checked against current class assignments.
+- Server-side academic context assembly from recorded assessment results. Student identifiers, names, admission numbers, guardian data, and raw student records are not sent to Gemini.
+- Persistent draft creation, listing, viewing, teacher editing, regeneration as a new draft, explicit approval, and discard.
+- Approval stores the exact final text, approver, timestamp, and whether the teacher edited it. It does not yet write into the official report-card comment field.
+- Usage-event logging and a serialized per-school monthly request cap (default 50; configurable with `AI_MONTHLY_REQUEST_LIMIT`). This cap is not a shared global provider-quota manager; Gemini project quota exhaustion is still handled as a controlled 429 response.
+- API tests cover school opt-in enforcement, de-identified academic context, and rejection of unexpected client-supplied student fields.
 
-No API key was added, no live Gemini request was made, and no database schema, migration, seed, existing school database, or deployment was changed.
+Still outstanding:
+- Official report-card write-through after teacher approval, with conflict and audit handling.
+- Frontend school opt-in controls and teacher draft/review/edit/approve interface.
+- Shared global provider quota accounting across all schools and application instances.
+- End-to-end tests against a disposable PostgreSQL tenant database for the AI tables and APIs.
+- Live provider smoke test after the owner supplies a server-side key and explicitly enables AI.
+
+No API key was added, no live Gemini request was made, no staged database migration was executed, and no existing school database or production deployment was changed.
 
 
 ### Additional implementation — tenant persistence and optional entitlement
