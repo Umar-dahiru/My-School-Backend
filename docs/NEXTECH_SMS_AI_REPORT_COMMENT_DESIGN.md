@@ -142,7 +142,7 @@ Implemented API and persistence workflow on `testing`:
 - API tests cover school opt-in enforcement, de-identified academic context, and rejection of unexpected client-supplied student fields.
 
 Still outstanding:
-- Frontend school opt-in controls and teacher draft/review/edit/approve interface (in progress on the frontend `testing-environment` branch).
+- Browser-level E2E testing of the frontend AI workflow; the UI is implemented on `My-school-frontend:testing-environment` and its syntax CI passed, but it has not been tested against a deployed backend.
 - Shared global provider quota accounting across all schools and application instances.
 - End-to-end tests against a disposable PostgreSQL tenant database for the AI tables and APIs.
 - Live provider smoke test after the owner supplies a server-side key and explicitly enables AI.
