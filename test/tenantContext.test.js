@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { currentTenantId, runWithTenantContext } from '../src/db.js';
+import { currentTenantId, currentPlatformContext, runWithTenantContext, runWithTenantIdentityLookup, runWithPlatformContext } from '../src/db.js';
 
 const SCHOOL_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SCHOOL_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -52,4 +52,34 @@ test('tenant-aware database helpers use transaction-local RLS context and always
   assert.match(source, /client\.query\('COMMIT'\)/);
   assert.match(source, /client\.query\('ROLLBACK'\)/);
   assert.match(source, /client\.release\(\)/);
+});
+
+test('global identity lookup is an explicit nested context for one school', async () => {
+  await runWithTenantContext(SCHOOL_A, async () => {
+    assert.equal(currentTenantId(), SCHOOL_A);
+    await runWithTenantIdentityLookup(SCHOOL_A, async () => {
+      assert.equal(currentTenantId(), SCHOOL_A);
+    });
+    assert.equal(currentTenantId(), SCHOOL_A);
+    assert.throws(() => runWithTenantIdentityLookup(SCHOOL_B, () => {}), /switch school context/);
+  });
+  assert.equal(currentTenantId(), null);
+});
+
+test('platform context is explicit and cannot be entered from a school tenant', async () => {
+  await runWithPlatformContext(async () => {
+    assert.equal(currentPlatformContext(), true);
+    assert.equal(currentTenantId(), null);
+    await runWithPlatformContext(async () => assert.equal(currentPlatformContext(), true));
+  });
+  assert.equal(currentPlatformContext(), false);
+  await runWithTenantContext(SCHOOL_A, async () => {
+    assert.throws(() => runWithPlatformContext(() => {}), /cannot be entered from a school tenant/);
+  });
+});
+
+test('database helpers set transaction-local identity and platform flags', () => {
+  const source = readFileSync(new URL('../src/db.js', import.meta.url), 'utf8');
+  assert.match(source, /set_config\('app\.identity_lookup', 'true', true\)/);
+  assert.match(source, /set_config\('app\.platform_auth', 'true', true\)/);
 });
