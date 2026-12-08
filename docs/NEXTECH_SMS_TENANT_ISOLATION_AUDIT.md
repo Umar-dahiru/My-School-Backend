@@ -321,3 +321,13 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Added static checks that tenant-aware query/transaction helpers use transaction-local `set_config('app.tenant_id', ..., true)`, commit/rollback correctly, and always release pooled connections.
 - GitHub Actions run 585 passed syntax validation and all 120 automated tests (120 passed, 0 failed).
 - These tests verify AsyncLocalStorage behaviour and source wiring only; they do not replace real pooled-connection and PostgreSQL RLS integration tests.
+
+
+## Disposable PostgreSQL migration and two-school RLS harness — 8 December 2026
+
+- Added `test/postgresTenantMigration.integration.js` and `npm run test:postgres-tenant`. The harness refuses to connect unless the URL resolves to localhost/127.0.0.1 on port 5432 and the database name is exactly `nextech_test`; URLs containing Neon, Sava, production, Render, or Supabase identifiers are rejected.
+- Added a separate GitHub Actions job using a fresh PostgreSQL 16 service container with CI-only credentials. It applies the legacy baseline schema, then the tenant foundation, feature billing, Document Designer, tenant business-key, core composite-FK, operational composite-FK, and association-key migrations in dependency order.
+- The integration assertions inspect every expected tenant-owned table for enabled and forced RLS plus a tenant policy, verify composite tenant-FK and tenant-scoped association primary-key coverage, and exercise actual two-school read isolation and cross-school insert rejection against `school_feature_orders` using a non-owner, non-superuser, non-BYPASSRLS role.
+- This job is isolated from Sava1, Sava2, Neon, Render, and production secrets. It is a CI-only disposable database; it does not wire the staged migrations into the production migration runner and does not execute migrations on any existing database.
+- The first CI run for this harness is pending at the time of this documentation update. Until its logs are reviewed, migration compatibility and RLS assertions are not yet claimed as passing. Further rollback, delete-action, pooled-connection, and broader application-query integration tests remain outstanding.
+
