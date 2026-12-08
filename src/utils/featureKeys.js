@@ -3,6 +3,9 @@
  * Keep these identifiers stable once schools have active subscriptions.
  */
 export const FEATURE_KEYS = Object.freeze({
+  STUDENT_MANAGEMENT: 'student_management',
+  TEACHER_MANAGEMENT: 'teacher_management',
+  STAFF_MANAGEMENT: 'staff_management',
   EXAM_PAPERS: 'exam_papers',
   ATTENDANCE: 'attendance',
   SCHOOL_ANALYTICS: 'school_analytics',
@@ -13,6 +16,24 @@ export const FEATURE_KEYS = Object.freeze({
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
+  Object.freeze({
+    key: FEATURE_KEYS.STUDENT_MANAGEMENT,
+    name: 'Student Management',
+    description: 'Register, import, update, and manage student records.',
+    routes: Object.freeze(['/api/students']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.TEACHER_MANAGEMENT,
+    name: 'Teacher Management',
+    description: 'Add, manage, and assign teachers to school classes and subjects.',
+    routes: Object.freeze(['/api/teachers']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.STAFF_MANAGEMENT,
+    name: 'Staff Management',
+    description: 'Add and manage additional school administrator accounts.',
+    routes: Object.freeze(['/api/admins']),
+  }),
   Object.freeze({
     key: FEATURE_KEYS.EXAM_PAPERS,
     name: 'Examination Papers',
