@@ -1,4 +1,7 @@
-export function assertDemoSeedAllowed({ isProduction = false, allowDemoReset = false } = {}) {
+export function assertDemoSeedAllowed({ isProduction = false, allowDemoReset = false, tenantSchemaPresent = false } = {}) {
+  if (tenantSchemaPresent) {
+    throw new Error('Demo seeding is blocked on a multi-tenant database. Use tenant-aware disposable fixtures instead.');
+  }
   if (isProduction) {
     throw new Error('Demo seeding is disabled in production environments.');
   }
