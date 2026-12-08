@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { pool } from '../db.js';
 import { expireFeatureSubscriptions } from '../services/featureSubscriptionExpiry.js';
 
