@@ -222,3 +222,6 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Reviewed daily attendance, term attendance, and promotion route SQL. The inspected class, teacher-assignment, student, attendance, edit-request, term-sheet, record, assessment, and class-history queries include explicit school_id scoping.
 - Updated the area status table to distinguish reviewed source scoping from still-pending PostgreSQL/RLS and cross-school integration proof.
 - The operational composite-FK migration now covers the corresponding attendance, term-attendance, history, and report relationships. It remains staged and unexecuted.
+
+
+- Reviewed SQL column order and parameter arrays for all seven updated upserts. Each insert supplies school_id in the first parameter position, and each conflict target matches the corresponding staged composite unique key.
