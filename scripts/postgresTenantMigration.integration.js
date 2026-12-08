@@ -398,7 +398,8 @@ async function main() {
     console.log(
       'Verified forced RLS on ' + tenantTables.length + ' tenant tables, '
       + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
-      + 'two-school RLS read/insert isolation, and application pooled-connection tenant-context reset.',
+      + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
+      + 'and tenant-isolated subscription expiry (two expired; one future subscription retained).',
     );
   } finally {
     await client.end();
