@@ -300,3 +300,10 @@ Do not advance to rollout simply because the product features are complete. Tena
 - Added mapper unit tests and HTTP tests with an injected report builder. Real PostgreSQL/RLS and two-school isolation still require disposable-database integration tests.
 - The development.behaviour binding is intentionally blank because no canonical behaviour aggregate exists in the report model; do not infer one from unrelated trait ratings.
 - Next: extend the same explicit contracts to the other document types only after their source data and authorization rules are audited. Build browser sandbox/preview UI and PDF generation only after storage and renderer deployment decisions.
+
+
+## CI verification — report-card preview integration — 8 December 2026
+
+- GitHub Actions run 395 passed JavaScript syntax validation and all 69 repository tests.
+- New coverage includes report-card binding mapping and authenticated preview API behaviour. The report-builder dependency is injected in HTTP tests; live PostgreSQL, RLS, and two-school isolation remain unverified.
+- No database, migration, seed, or deployment operation was performed.
