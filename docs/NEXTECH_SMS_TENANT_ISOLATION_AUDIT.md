@@ -29,13 +29,13 @@ This audit records the current known implementation state. "Scoped" means explic
 | Term attendance | Not fully audited | Verify sheet/record ownership and review operations |
 | Promotions/class history | Not fully audited | Scope source/destination classes, students, and history records |
 | Dashboard/overview/school reports | Not fully audited | Scope all aggregates and exported results |
-| Public branding/logo | Legacy global settings lookup | Resolve school explicitly from a validated code/domain; no global fallback |
+| Public branding/logo | Requires a valid school code; resolves the active school globally, then reads settings inside that school's RLS tenant context | Add host/domain resolution if domain-based login is enabled; verify cache invalidation and logo asset handling |
 | Announcements/messaging/SMS | Static review of `queues.js`, `recipients.js`, `deliveryStores.js`, and `channelJobs.js` confirms school context and explicit `school_id` predicates in reviewed delivery queries; separate email/SMS subscription gates added | Complete route/attachment/provider-callback audit and run concurrent two-school delivery integration tests |
 | Email/SMS background jobs | Scheduler now captures the originating school ID and re-establishes tenant context inside the asynchronous callback; the periodic resumer enumerates active schools and processes each school in its own context | Audit all worker/store/provider callback queries and prove concurrent two-school isolation with integration tests |
 | Activity/audit logs | Tenant-aware write helper added | Audit list/filter/export routes and ensure log records cannot cross tenants |
-| Demo reset/seed | Legacy destructive behavior remains | Disable outside disposable development; redesign for tenant-safe fixtures |
-| Feature billing | Not yet implemented as a complete module | Build catalogue, price snapshots, request/payment review, activation, expiry, renewal |
-| Document designer/AI comments | Product requirements documented; not yet evidenced as implemented | Build safe template pipeline and teacher-approved AI workflow |
+| Demo reset/seed | HTTP reset route permanently disabled; CLI seeder refuses production and requires explicit opt-in | Replace legacy seed fixtures with tenant-aware disposable fixtures before any multi-tenant test reset |
+| Feature billing | Catalogue, immutable order snapshots, payment submission, platform review, subscription activation/expiry APIs and staged migrations implemented | Seed catalogue intentionally; verify PostgreSQL/RLS workflow, payment evidence storage, provider verification, scheduled expiry and renewal |
+| Document designer/AI comments | Template CRUD/versioning/publication, approved binding resolver, safe HTML renderer, sample and report-card preview APIs implemented | Tenant asset storage, frontend preview, PDF generation, generated-document history and AI comment workflow remain open |
 
 ## 2. Confirmed high-risk code paths
 
@@ -43,9 +43,9 @@ This audit records the current known implementation state. "Scoped" means explic
 
 `src/config.js` currently defaults `DEFAULT_TEACHER_PASSWORD` to `teacher123`. This is predictable and must not be used in production. Replace the fallback with one-time invitation or secure random credentials and forced password setup before production onboarding.
 
-### Public branding
+### Public branding — tenant context corrected
 
-`src/routes/branding.js` reads `settings` without a school selector. In a multi-school application, the public login/branding endpoint must resolve a tenant explicitly. A global settings row or fallback to the first school is not acceptable.
+`src/routes/branding.js` requires a valid school code, resolves an active school from the global `schools` table, and now establishes that school's tenant context before reading the RLS-protected `settings` row. There is no single-school or first-school fallback. Host/domain-based resolution remains a separate product decision and is not implemented by this endpoint.
 
 ### Background email/SMS delivery
 
@@ -186,3 +186,10 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - Coverage includes the new guard that blocks the legacy schema setup script on multi-tenant databases and requires explicit opt-in for empty legacy single-school setup.
 - The example environment defaults demo reset and both legacy setup flags to false.
 - No database, migration, seed, or deployment operation was performed.
+
+
+## Public branding tenant-context correction — 8 December 2026
+
+- Confirmed that public branding already required an explicit school code, but its settings join ran without a tenant context and could be blocked by forced RLS.
+- Updated branding lookup to resolve the active school first, then read the settings row inside runWithTenantContext(schoolId). Unknown/inactive schools fail before entering tenant context.
+- Added tests for context propagation, unknown-school rejection, and missing settings. CI verification is pending.
