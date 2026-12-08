@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import bcrypt from 'bcryptjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -266,7 +267,8 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
-    await client.query('grant select on schools to nextech_tenant_probe');
+    await client.query('grant select on schools, users, school_memberships, platform_admins to nextech_tenant_probe');
+    await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
@@ -383,6 +385,97 @@ async function main() {
         [[orderAId, orderBId]],
       );
       assert.equal(expiryEvents.rows[0].total, 2, 'One expiry event must be recorded for each expired subscription.');
+
+      // Exercise real school and platform login through the Express application
+      // using the same restricted PostgreSQL role as normal tenant requests.
+      const password = 'NextechIntegrationPassword!234';
+      const passwordHash = await bcrypt.hash(password, 10);
+      const schoolUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('admin', 'Tenant Login Admin', 'tenant-login@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      const schoolUserId = schoolUser.rows[0].id;
+      const schoolMemberships = await client.query(
+        "insert into school_memberships (school_id, user_id, role, status) values ($1, $3, 'school_admin', 'active'), ($2, $3, 'school_admin', 'active') returning id, school_id",
+        [schoolAId, schoolBId, schoolUserId],
+      );
+      const membershipAId = schoolMemberships.rows.find((row) => row.school_id === schoolAId).id;
+
+      const platformUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('admin', 'Nextech Platform Admin', 'platform-login@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      await client.query(
+        "insert into platform_admins (user_id, status) values ($1, 'active')",
+        [platformUser.rows[0].id],
+      );
+
+      const app = (await import('../src/app.js')).default;
+      const httpServer = app.listen(0, '127.0.0.1');
+      await new Promise((resolve) => httpServer.once('listening', resolve));
+      const address = httpServer.address();
+      const request = async (route, { method = 'GET', body, token } = {}) => {
+        const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
+          method,
+          headers: {
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...(token ? { authorization: 'Bearer ' + token } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      };
+
+      try {
+        const loginA = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+        });
+        const loginB = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-BBBBBB', email: 'tenant-login@nextech.test', password },
+        });
+        assert.equal(loginA.status, 200);
+        assert.equal(loginB.status, 200);
+        assert.equal(loginA.body.user.schoolId, schoolAId);
+        assert.equal(loginB.body.user.schoolId, schoolBId);
+        assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
+
+        const meA = await request('/api/auth/me', { token: loginA.body.token });
+        const meB = await request('/api/auth/me', { token: loginB.body.token });
+        assert.equal(meA.status, 200);
+        assert.equal(meA.body.user.schoolId, schoolAId);
+        assert.equal(meB.status, 200);
+        assert.equal(meB.body.user.schoolId, schoolBId);
+
+        const platformLogin = await request('/api/auth/platform-login', {
+          method: 'POST',
+          body: { email: 'platform-login@nextech.test', password },
+        });
+        assert.equal(platformLogin.status, 200);
+        assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+        const platformMe = await request('/api/auth/me', { token: platformLogin.body.token });
+        assert.equal(platformMe.status, 200);
+        assert.equal(platformMe.body.user.isPlatformAdmin, true);
+        const blockedSchoolRoute = await request('/api/classes', { token: platformLogin.body.token });
+        assert.equal(blockedSchoolRoute.status, 403, 'Platform identities must not enter school-only APIs.');
+
+        const platformAsSchool = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-AAAAAA', email: 'platform-login@nextech.test', password },
+        });
+        assert.equal(platformAsSchool.status, 401, 'Active platform identities must not authenticate as school members.');
+
+        await client.query(
+          "update school_memberships set status = 'disabled' where school_id = $1 and id = $2",
+          [schoolAId, membershipAId],
+        );
+        const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
+        assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
+        console.log('Verified two-school login resolution, membership-scoped tokens, platform/school identity separation, and immediate membership revocation through the Express API.');
+      } finally {
+        await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+      }
     } finally {
       await pool.end();
     }
