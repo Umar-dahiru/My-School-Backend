@@ -52,3 +52,12 @@ The principal release blockers are:
 5. AI report-card comments, payment-provider verification, and automated subscription renewal remain unfinished.
 
 No staging or production database has been accessed, migrated, seeded, reset, or deployed as part of this implementation work.
+
+
+## Background delivery tenant-isolation tests — 8 December 2026
+
+- Added an asynchronous worker test confirming scheduled delivery work captures and re-establishes the originating school context after leaving the request/resumer scope.
+- Added a concurrent two-school test confirming identical channel/announcement identifiers do not collide across tenant-scoped running-job keys and each job observes its own school context.
+- Existing delivery stores and recipient queries were reviewed: they require a tenant context and include explicit `school_id` predicates on queue reads, status updates, quota counts, and recipient resolution.
+- GitHub Actions run 546 passed syntax validation and all 103 automated tests (103 passed, 0 failed).
+- These tests use in-process tenant context and mocked/no database access. Real PostgreSQL RLS and two-school provider delivery tests remain outstanding.
