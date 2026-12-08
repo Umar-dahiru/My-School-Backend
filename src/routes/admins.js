@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { query, transaction } from '../db.js';
+import { query, transaction, runWithTenantIdentityLookup } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
@@ -46,7 +46,7 @@ router.post('/', async (req, res) => {
   const admin = newAdminSchema.parse(req.body);
   const passwordHash = await bcrypt.hash(admin.password, 10);
 
-  const created = await transaction(async (client) => {
+  const created = await runWithTenantIdentityLookup(req.user.schoolId, () => transaction(async (client) => {
     let user = (await client.query(
       `select id, name, email, phone, status
          from users
@@ -95,7 +95,7 @@ router.post('/', async (req, res) => {
     );
 
     return { ...user, status: membership.status, createdAt: membership.createdAt };
-  });
+  }));
 
   res.status(201).json(created);
 });
