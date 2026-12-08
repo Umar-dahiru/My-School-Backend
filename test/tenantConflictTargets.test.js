@@ -21,6 +21,6 @@ test('attendance, messaging, and term attendance upserts target tenant-aware uni
 
   assert.match(attendance, /on conflict \(school_id, student_id, attendance_date\)/i);
   assert.match(queues, /on conflict \(school_id, announcement_id, email\)/i);
-  assert.match(queues, /on conflict \(school_id, announcement_id, phone\)/i);
+  assert.equal((queues.match(/on conflict \\(school_id, announcement_id, phone\\) do nothing/gi) || []).length, 2);
   assert.match(termAttendance, /on conflict \(school_id, class_id, academic_year, term\)/i);
 });
