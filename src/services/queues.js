@@ -74,7 +74,7 @@ export async function queueSms(announcementId, parents) {
     await query(
       `insert into announcement_sms (school_id, announcement_id, phone, guardian_name, batch)
        values ($1, $2, $3, $4, $5)
-       on conflict (announcement_id, phone) do nothing`,
+       on conflict (school_id, announcement_id, phone) do nothing`,
       [currentSchoolId(), announcementId, phone, name, batch]
     );
 
