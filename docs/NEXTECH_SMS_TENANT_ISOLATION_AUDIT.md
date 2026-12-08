@@ -359,3 +359,8 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 - School A and School B class listings were isolated; a class created through School A's authenticated API was not visible to School B.
 - A student created in School A received its school-specific admission prefix and was not visible in School B's student list.
 - GitHub Actions run 681 passed. This adds concrete read/write evidence beyond the earlier billing-table RLS fixture; comprehensive route coverage remains incomplete.
+
+
+## Latest selected academic E2E confirmation — run 681
+
+GitHub Actions run 681 passed 139 automated tests and the disposable PostgreSQL 16 integration suite. In addition to the identity, RLS, expiry and pooled-context checks, the actual Express app created a class and student for School A, applied the configured admission prefix, and verified School B could not read those records. Full route coverage remains incomplete.
