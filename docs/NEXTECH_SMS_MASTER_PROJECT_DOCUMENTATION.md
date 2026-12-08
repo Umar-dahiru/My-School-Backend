@@ -833,3 +833,12 @@ Do not rename these keys after subscriptions exist without a compatibility/migra
 - GitHub Actions run 463 passed JavaScript syntax validation and the full test suite: 89 passed, 0 failed.
 - Static tests verify the seven runtime ON CONFLICT targets now include school_id and align with the staged tenant-scoped business-key constraints.
 - These tests do not run the migrations or prove PostgreSQL conflict inference. No database, migration, seed, or deployment operation was performed.
+
+
+## School-scoped singleton and configuration keys — 8 December 2026
+
+- Static review of the legacy schema found global fixed-ID primary keys on `settings` and `report_header`, plus global `level` / academic-period primary keys on report, grading, admission, and education-section configuration tables. Those keys would prevent independent per-school rows after the tenant foundation adds `school_id`.
+- Added staged migration `sql/migrations/20261212_nextech_tenant_configuration_keys.sql`. It replaces those global keys with school-scoped unique keys, including report periods/fees/signatures, grading settings, admission prefixes, education-section settings, report layouts/development settings, report annotations/signatures, and term-attendance records. It verifies expected legacy primary-key shapes and requires non-null `school_id` before changing constraints.
+- Fixed the remaining manual-number SMS queue upsert to use `ON CONFLICT (school_id, announcement_id, phone)`. Updated static coverage to assert both SMS insertion paths use the tenant-aware key.
+- GitHub Actions run 478 passed syntax validation and all 91 automated tests (91 passed, 0 failed).
+- These are source/static tests only. The migration remains staged and unexecuted; PostgreSQL constraint dependencies, existing-row compatibility, and two-school write/read isolation still require disposable-database validation.
