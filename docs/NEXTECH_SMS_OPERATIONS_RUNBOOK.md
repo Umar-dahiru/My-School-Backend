@@ -52,7 +52,7 @@ Never commit `.env` files or real credentials. Use separate secrets for local, s
 5. Do not start the API if startup would connect to an unapproved database.
 6. Do not run `npm run migrate`, `npm run seed`, `npm run db:setup`, or `npm run db:init` unless explicitly authorized for a disposable local database.
 7. Review diffs and SQL placeholders before committing.
-8. Keep all authorized repository edits on `main` until the owner changes the branch instruction.
+8. Keep the Cloudflare adapter and deployment preparation on the authorized `testing` branch. Do not merge into `main` or switch production traffic without a separate release decision.
 
 ## 5. Migration validation procedure
 
