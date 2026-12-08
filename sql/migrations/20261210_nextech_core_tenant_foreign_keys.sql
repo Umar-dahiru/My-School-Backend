@@ -65,17 +65,17 @@ declare
 begin
   for relation in
     select * from (values
-      ('classes', 'class_teacher_id', 'school_memberships', 'user_id', 'NO ACTION'),
+      ('classes', 'class_teacher_id', 'school_memberships', 'user_id', 'SET NULL (class_teacher_id)'),
       ('class_subjects', 'class_id', 'classes', 'id', 'CASCADE'),
       ('class_subjects', 'subject_id', 'subjects', 'id', 'CASCADE'),
-      ('students', 'class_id', 'classes', 'id', 'NO ACTION'),
-      ('students', 'elective_subject_id', 'subjects', 'id', 'NO ACTION'),
+      ('students', 'class_id', 'classes', 'id', 'RESTRICT'),
+      ('students', 'elective_subject_id', 'subjects', 'id', 'SET NULL (elective_subject_id)'),
       ('teacher_assignments', 'teacher_id', 'school_memberships', 'user_id', 'CASCADE'),
       ('teacher_assignments', 'class_id', 'classes', 'id', 'CASCADE'),
       ('teacher_assignments', 'subject_id', 'subjects', 'id', 'CASCADE'),
       ('assessments', 'student_id', 'students', 'id', 'CASCADE'),
-      ('assessments', 'class_id', 'classes', 'id', 'NO ACTION'),
-      ('assessments', 'subject_id', 'subjects', 'id', 'NO ACTION'),
+      ('assessments', 'class_id', 'classes', 'id', 'RESTRICT'),
+      ('assessments', 'subject_id', 'subjects', 'id', 'RESTRICT'),
       ('school_teacher_profiles', 'user_id', 'school_memberships', 'user_id', 'CASCADE')
     ) as tenant_relations(child_table, child_column, parent_table, parent_column, delete_action)
   loop
