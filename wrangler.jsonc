@@ -22,5 +22,6 @@
     "AI_ENABLED": "false",
     "ALLOW_DEMO_RESET": "false",
     "CORS_ORIGIN": "https://nextechsms.vercel.app"
-  }
+  },
+  "account_id": "02eabcefc46f2a2646cc8c245c455b89"
 }
