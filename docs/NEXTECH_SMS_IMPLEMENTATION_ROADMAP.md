@@ -612,3 +612,15 @@ Do not advance to rollout simply because the product features are complete. Tena
 - School A then created a student in its new class. The API applied the school's admission prefix (NXT-A/0001); School B's student list did not expose the record.
 - The same integration run retained checks for two-school login, platform identity separation, membership revocation, tenant RLS, and subscription expiry.
 - GitHub Actions run 681 passed the unit/syntax job and the disposable PostgreSQL integration job. This is real API/database E2E for selected class and student workflows, not yet the full academic workflow matrix or browser automation.
+
+
+## AI foundation milestone — 8 December 2026
+
+- Created the `testing` development branch from the current `main` production baseline; implementation commits are isolated from `main`.
+- Added a server-side Gemini provider adapter pinned to `gemini-3.8-flash`, with no paid-model or alternate-provider fallback.
+- AI remains disabled by default. A server-side `GEMINI_API_KEY` and explicit `AI_ENABLED=true` are required before any provider request can occur.
+- Added strict de-identified report-comment context validation and a versioned draft-only prompt.
+- Added environment documentation and privacy restrictions. Google's Free tier may use submitted content to improve its products, so identifiable/confidential student data must not be sent.
+- Added mocked provider tests for API-key handling, model allowlisting, request shape, quota exhaustion, error redaction, and strict input validation.
+- No API key was configured, no live provider request was made, and no database, migration, seed, production branch, or deployment was touched.
+- Next: run CI on this branch; then implement school opt-in/entitlement checks, tenant-scoped academic context assembly, persistent draft lifecycle and teacher approval before connecting the frontend.
