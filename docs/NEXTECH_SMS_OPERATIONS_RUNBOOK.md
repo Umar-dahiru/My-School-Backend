@@ -173,3 +173,10 @@ Do not assume rolling back application code automatically reverses a database mi
 - Public branding/logo routes require explicit school resolution.
 - Full monitoring, backup/restore validation, and incident response procedures have not been demonstrated.
 - No deployment is authorized by this runbook.
+
+
+## Legacy schema setup guard — 8 December 2026
+
+- The legacy schema setup script now checks for the schools table and refuses to run on a multi-tenant database. It also requires ALLOW_LEGACY_SINGLE_SCHOOL_MIGRATE=true for an empty legacy single-school database.
+- The example environment now defaults demo reset, legacy initialization, and legacy schema setup flags to false. This prevents a copied development configuration from silently enabling destructive demo operations.
+- Added unit tests for the schema setup guard. The script and SQL were not executed.
