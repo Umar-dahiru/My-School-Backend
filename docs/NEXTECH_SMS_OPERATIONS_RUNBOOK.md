@@ -197,3 +197,12 @@ Do not assume rolling back application code automatically reverses a database mi
 - Added migration-reference tests confirming that all child and parent tables named by the core and operational composite-FK migrations exist in the legacy schema or tenant foundation. This also guards against reintroducing the retired announcement-audio table.
 - GitHub Actions run 504 passed syntax validation and all 96 automated tests (96 passed, 0 failed).
 - No seed, reset, database query, migration, or deployment was executed against any user database. The migrations remain staged; PostgreSQL validation is still required.
+
+
+## Platform identity separation hardening — 8 December 2026
+
+- Active platform-admin identities are now rejected by school login and by per-request school-token revalidation, so previously issued school tokens for a dual-role identity no longer pass authentication.
+- School-admin and teacher creation reject active platform-admin identities before creating a new membership.
+- The platform-admin bootstrap CLI now requires `ALLOW_PLATFORM_ADMIN_BOOTSTRAP=true`, verifies the multi-tenant schools schema exists, locks the global user row, and refuses accounts that still have any school membership. `.env.example` defaults the flag to false.
+- Existing memberships were not automatically changed; no user records were inspected or modified in a database.
+- GitHub Actions run 526 passed syntax validation and all 102 automated tests (102 passed, 0 failed).
