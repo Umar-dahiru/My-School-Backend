@@ -33,6 +33,10 @@ const platformLoginSchema = z.object({
 });
 
 const languageSchema = z.object({ preferredLanguage: z.enum(['en', 'ar']) });
+const profileSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(150),
+  phone: z.string().trim().max(40).default(''),
+});
 const passwordSchema = z.object({
   currentPassword: z.string(),
   newPassword: z.string().min(8, 'Use at least 8 characters'),
@@ -158,6 +162,22 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
 });
 
 router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
+
+router.patch('/profile', authenticate, async (req, res) => {
+  const { name, phone } = profileSchema.parse(req.body);
+  const profile = await queryOne(
+    `update users
+        set name = $1, phone = $2, updated_at = now()
+      where id = $3
+      returning id, name, email, phone, preferred_language as "preferredLanguage"`,
+    [name, phone, req.user.id]
+  );
+  if (!profile) throw httpError(404, 'Account not found.');
+  if (!req.user.isPlatformAdmin) {
+    await logActivity(req.user, 'Profile updated', 'Updated account name or phone');
+  }
+  res.json({ user: profile });
+});
 
 router.patch('/language', authenticate, async (req, res) => {
   if (req.user.isPlatformAdmin) throw httpError(403, 'Platform accounts do not have school language settings.');
