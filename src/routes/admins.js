@@ -26,6 +26,7 @@ const ADMIN_COLUMNS = `
   u.name,
   u.email,
   u.phone,
+  sm.id as "membershipId",
   sm.status,
   sm.created_at as "createdAt"
 `;
@@ -95,7 +96,7 @@ router.post('/', requireFeature('staff_management'), async (req, res) => {
       client
     );
 
-    return { ...user, status: membership.status, createdAt: membership.createdAt };
+    return { ...user, membershipId: membership.id, status: membership.status, createdAt: membership.createdAt };
   }));
 
   res.status(201).json(created);
