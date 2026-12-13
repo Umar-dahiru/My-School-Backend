@@ -47,6 +47,10 @@ const forgotPlatformPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limi
 const resetPlatformPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const forgotPlatformPasswordSchema = z.object({ email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetPlatformPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
+const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
+const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
@@ -248,6 +252,114 @@ router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req
   }));
   if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
   res.json({ message: 'Your Platform Admin password has been reset. You can now sign in.' });
+});
+
+
+/** School-member recovery is scoped to the supplied active school code and membership. */
+router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, res) => {
+  const { schoolCode: suppliedCode, email } = forgotSchoolPasswordSchema.parse(req.body);
+  const genericMessage = 'If an active school account matches those details, a password reset link will be sent shortly.';
+  const schoolCode = normalizeSchoolCode(suppliedCode);
+  if (!isValidSchoolCode(schoolCode)) return res.json({ message: genericMessage });
+  if (!isEmailConfigured() || !config.frontendUrl) {
+    console.error('School password recovery unavailable: email provider or FRONTEND_URL is not configured.');
+    return res.json({ message: genericMessage });
+  }
+
+  const school = await runWithPlatformContext(() => queryOne(
+    "select id, school_code from schools where upper(school_code) = $1 and status = 'active' limit 1",
+    [schoolCode]
+  ));
+  if (!school) return res.json({ message: genericMessage });
+
+  const account = await runWithTenantContext(school.id, () => queryOne(
+    `select u.id, u.email
+       from users u
+       join school_memberships sm on sm.user_id = u.id
+      where sm.school_id = $1 and lower(u.email) = $2
+        and u.status = 'active' and sm.status = 'active'
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [school.id, email]
+  ));
+  if (!account) return res.json({ message: genericMessage });
+
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashResetToken(token);
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      "update school_password_resets set used_at = now() where user_id = $1 and school_id = $2 and used_at is null",
+      [account.id, school.id]
+    );
+    await client.query(
+      "insert into school_password_resets (user_id, school_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '30 minutes')",
+      [account.id, school.id, tokenHash]
+    );
+  }));
+
+  const resetUrl = new URL('/reset-password', config.frontendUrl);
+  resetUrl.searchParams.set('token', token);
+  try {
+    const result = await sendBlock({
+      fromName: 'Nextech SMS',
+      subject: 'Reset your Nextech SMS school account password',
+      text: 'A password reset was requested for your Nextech SMS school account. Use this one-time link within 30 minutes:\\n\\n' + resetUrl.toString() + '\\n\\nIf you did not request this, ignore this email.',
+      html: '<p>A password reset was requested for your Nextech SMS school account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
+      recipients: [account.email],
+    });
+    if (result.failures?.length || result.rejected?.length) throw new Error('Reset email delivery failed.');
+  } catch (error) {
+    console.error('School password reset email delivery failed:', error.message);
+    await runWithPlatformContext(() => query(
+      'update school_password_resets set used_at = now() where token_hash = $1 and used_at is null',
+      [tokenHash]
+    ));
+  }
+  return res.json({ message: genericMessage });
+});
+
+router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, res) => {
+  const { token, newPassword } = resetSchoolPasswordSchema.parse(req.body);
+  const tokenHash = hashResetToken(token);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const changed = await runWithPlatformContext(() => transaction(async (client) => {
+    const reset = (await client.query(
+      `update school_password_resets set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id, school_id`, [tokenHash]
+    )).rows[0];
+    if (!reset) return false;
+
+    const updated = await client.query(
+      `update users u set password_hash = $1
+        where u.id = $2 and u.status = 'active'
+          and exists (
+            select 1 from school_memberships sm
+            join schools s on s.id = sm.school_id
+            where sm.user_id = u.id and sm.school_id = $3
+              and sm.status = 'active' and s.status = 'active'
+          )
+          and not exists (
+            select 1 from platform_admins pa
+            where pa.user_id = u.id and pa.status = 'active'
+          )`,
+      [passwordHash, reset.user_id, reset.school_id]
+    );
+    if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+
+    // Passwords belong to the global user identity, so invalidate every outstanding
+    // school reset token for this user after a successful password change.
+    await client.query(
+      'update school_password_resets set used_at = now() where user_id = $1 and used_at is null',
+      [reset.user_id]
+    );
+    return true;
+  }));
+  if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+  res.json({ message: 'Your school account password has been reset. You can now sign in.' });
 });
 
 router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
