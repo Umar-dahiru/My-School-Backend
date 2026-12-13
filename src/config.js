@@ -54,6 +54,7 @@ export const config = {
   defaultTeacherPassword: process.env.DEFAULT_TEACHER_PASSWORD || 'teacher123',
   allowDemoReset: process.env.ALLOW_DEMO_RESET === 'true',
   publicUrl: (process.env.PUBLIC_API_URL || '').replace(/\/+$/, ''),
+  frontendUrl: (process.env.FRONTEND_URL || '').replace(/\/+$/, ''),
   email: (() => {
     const provider = (process.env.EMAIL_PROVIDER || 'gmail').toLowerCase();
     const providerMax = provider === 'brevo' ? 50 : 100;
