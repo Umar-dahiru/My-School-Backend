@@ -21,6 +21,7 @@ async function initializeRuntime() {
     CORS_ORIGIN: env.CORS_ORIGIN || '',
     EMAIL_PROVIDER: env.EMAIL_PROVIDER || 'brevo',
     EMAIL_FROM: env.EMAIL_FROM || '',
+    FRONTEND_URL: env.FRONTEND_URL || '',
     BREVO_API_KEY: env.BREVO_API_KEY || '',
     TEXTFLOW_API_TOKEN: env.TEXTFLOW_API_TOKEN || '',
     TEXTFLOW_SENDER_ID: env.TEXTFLOW_SENDER_ID || 'Nextech',
