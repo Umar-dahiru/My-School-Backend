@@ -24,7 +24,7 @@ export function isEmailConfigured() {
     return Boolean(brevoApiKey && from);
   }
 
-  return Boolean(gmailUser && gmailAppPassword);
+  if (process.env.CLOUDFLARE_WORKER === 'true') {\n    return Boolean(gmailUser && config.email.gmailClientId && config.email.gmailClientSecret && config.email.gmailRefreshToken);\n  }\n  return Boolean(gmailUser && gmailAppPassword);
 }
 
 
@@ -116,6 +116,149 @@ async function sendWithBrevo({ senderName, subject, text, html, recipients, atta
   return { rejected: [], failures: failures.map(({ address, error }) => ({ address, error: error.message })), partialError: lastError };
 }
 
+
+// ---------------------------------------------------------------
+// Gmail API (HTTPS) for Cloudflare Workers
+// Gmail SMTP requires raw TCP sockets, so Workers use the Gmail REST API.
+// ---------------------------------------------------------------
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function utf8Base64(value) {
+  return bytesToBase64(new TextEncoder().encode(String(value)));
+}
+
+function wrapBase64(value) {
+  return value.match(/.{1,76}/g)?.join('\r\n') || '';
+}
+
+function encodeHeader(value) {
+  return '=?UTF-8?B?' + utf8Base64(value) + '?=';
+}
+
+function asBytes(content) {
+  if (content instanceof Uint8Array) return content;
+  if (typeof content === 'string') return new TextEncoder().encode(content);
+  if (content?.buffer instanceof ArrayBuffer) {
+    return new Uint8Array(content.buffer, content.byteOffset || 0, content.byteLength);
+  }
+  return new TextEncoder().encode(String(content ?? ''));
+}
+
+function buildGmailRaw({ senderName, subject, text, html, recipients, attachments = [] }) {
+  const boundary = (kind) => 'nextech_' + kind + '_' + crypto.randomUUID().replace(/-/g, '');
+  const alternativeBoundary = boundary('alt');
+  const relatedBoundary = boundary('related');
+  const mixedBoundary = boundary('mixed');
+  const inlineFiles = attachments.filter((file) => file.cid);
+  const regularFiles = attachments.filter((file) => !file.cid);
+  const lines = [
+    'From: ' + encodeHeader(senderName) + ' <' + config.email.gmailUser + '>',
+    'To: ' + config.email.gmailUser,
+    ...(recipients.length ? ['Bcc: ' + recipients.join(', ')] : []),
+    'Subject: ' + encodeHeader(subject),
+    'MIME-Version: 1.0',
+  ];
+
+  const alternative = [
+    '--' + alternativeBoundary,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(utf8Base64(text || '')),
+    '--' + alternativeBoundary,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(utf8Base64(html || text || '')),
+    '--' + alternativeBoundary + '--',
+  ].join('\r\n');
+
+  let body = alternative;
+  let contentType = 'multipart/alternative; boundary="' + alternativeBoundary + '"';
+
+  if (inlineFiles.length) {
+    body = [
+      '--' + relatedBoundary,
+      'Content-Type: multipart/alternative; boundary="' + alternativeBoundary + '"',
+      '',
+      alternative,
+      ...inlineFiles.flatMap((file) => [
+        '--' + relatedBoundary,
+        'Content-Type: ' + (file.contentType || 'application/octet-stream') + '; name="' + String(file.filename || 'inline-file').replace(/["\r\n]/g, '') + '"',
+        'Content-Transfer-Encoding: base64',
+        'Content-ID: <' + String(file.cid).replace(/[<>\r\n]/g, '') + '>',
+        'Content-Disposition: inline',
+        '',
+        wrapBase64(bytesToBase64(asBytes(file.content))),
+      ]),
+      '--' + relatedBoundary + '--',
+    ].join('\r\n');
+    contentType = 'multipart/related; boundary="' + relatedBoundary + '"';
+  }
+
+  if (regularFiles.length) {
+    body = [
+      '--' + mixedBoundary,
+      'Content-Type: ' + contentType,
+      '',
+      body,
+      ...regularFiles.flatMap((file) => [
+        '--' + mixedBoundary,
+        'Content-Type: ' + (file.contentType || 'application/octet-stream') + '; name="' + String(file.filename || 'attachment').replace(/["\r\n]/g, '') + '"',
+        'Content-Transfer-Encoding: base64',
+        'Content-Disposition: attachment; filename="' + String(file.filename || 'attachment').replace(/["\r\n]/g, '') + '"',
+        '',
+        wrapBase64(bytesToBase64(asBytes(file.content))),
+      ]),
+      '--' + mixedBoundary + '--',
+    ].join('\r\n');
+    contentType = 'multipart/mixed; boundary="' + mixedBoundary + '"';
+  }
+
+  lines.push('Content-Type: ' + contentType, '', body);
+  return bytesToBase64(new TextEncoder().encode(lines.join('\r\n')))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function getGmailAccessToken() {
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: config.email.gmailClientId,
+      client_secret: config.email.gmailClientSecret,
+      refresh_token: config.email.gmailRefreshToken,
+      grant_type: 'refresh_token',
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.access_token) {
+    throw new Error('Gmail OAuth token refresh failed: ' + (payload.error_description || payload.error || response.status));
+  }
+  return payload.access_token;
+}
+
+async function sendWithGmailApi({ senderName, subject, text, html, recipients, attachments }) {
+  const accessToken = await getGmailAccessToken();
+  const raw = buildGmailRaw({ senderName, subject, text, html, recipients, attachments });
+  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ raw }),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error('Gmail message send failed (' + response.status + '): ' + detail.slice(0, 300));
+  }
+  return { rejected: [], failures: [] };
+}
 
 // ---------------------------------------------------------------
 // Gmail (SMTP with an app password)
