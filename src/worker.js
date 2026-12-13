@@ -20,7 +20,7 @@ async function initializeRuntime() {
     JWT_EXPIRES: env.JWT_EXPIRES || '8h',
     CORS_ORIGIN: env.CORS_ORIGIN || '',
     EMAIL_PROVIDER: env.EMAIL_PROVIDER || 'brevo',
-    EMAIL_FROM: env.EMAIL_FROM || '',
+    EMAIL_FROM: env.EMAIL_FROM || '',\n    GMAIL_USER: env.GMAIL_USER || '',\n    GMAIL_CLIENT_ID: env.GMAIL_CLIENT_ID || '',\n    GMAIL_CLIENT_SECRET: env.GMAIL_CLIENT_SECRET || '',\n    GMAIL_REFRESH_TOKEN: env.GMAIL_REFRESH_TOKEN || '',
     FRONTEND_URL: env.FRONTEND_URL || '',
     BREVO_API_KEY: env.BREVO_API_KEY || '',
     TEXTFLOW_API_TOKEN: env.TEXTFLOW_API_TOKEN || '',
