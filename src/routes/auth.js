@@ -306,7 +306,7 @@ router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, 
     const result = await sendBlock({
       fromName: 'Nextech SMS',
       subject: 'Reset your Nextech SMS school account password',
-      text: 'A password reset was requested for your Nextech SMS school account. Use this one-time link within 30 minutes:\\n\\n' + resetUrl.toString() + '\\n\\nIf you did not request this, ignore this email.',
+      text: 'A password reset was requested for your Nextech SMS school account. Use this one-time link within 30 minutes:\n\n' + resetUrl.toString() + '\n\nIf you did not request this, ignore this email.',
       html: '<p>A password reset was requested for your Nextech SMS school account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
       recipients: [account.email],
     });
