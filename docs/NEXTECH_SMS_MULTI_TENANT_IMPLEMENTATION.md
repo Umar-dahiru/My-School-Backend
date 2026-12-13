@@ -671,3 +671,14 @@ This section supersedes the earlier school-code login and branding notes above. 
 - See `docs/NEXTECH_DOMAIN_ROUTING_RUNBOOK.md` for the registration and DNS verification procedure.
 
 The implementation is subject to the PostgreSQL integration tests in `scripts/postgresTenantMigration.integration.js`. Production domain registration and frontend-host configuration are separate operational steps.
+
+
+## Implementation progress — school-member password recovery — 13 December 2026
+
+- Added separate `POST /api/auth/forgot-school-password` and `POST /api/auth/reset-school-password` routes. Recovery requires the active school code and the user's registered email; account lookup is scoped to an active school membership and excludes active Platform Admin accounts.
+- Reset links use cryptographically random one-time tokens. Only SHA-256 token digests are stored; tokens expire after 30 minutes, are single-use, and are invalidated after successful reset. Requests use generic responses and rate limits to reduce account enumeration and abuse.
+- Password changes require a minimum of 12 characters and use bcrypt cost 12. The reset transaction confirms the school membership and school are still active before updating the global user identity; all outstanding school reset tokens for that identity are then invalidated.
+- Added `migrations/20261213_school_password_resets.sql` with school/user foreign keys, lookup/expiry indexes, and forced RLS restricted to explicit platform transaction context.
+- Added the school-login “Forgot your password?” action, API methods, `/reset-password` route, and school password reset page in the React frontend. Platform Admin recovery remains on its separate endpoints and route.
+- Frontend CI passed and Vercel production deployment `dpl_3fSP3k3RqWa8ntHH455EZNCyBAPq` reached READY for commit `2f931402042968f1f2816ce9b477ba40c91f56cf`; the live `/reset-password` route returned HTTP 200.
+- Backend CI passed for commit `e4f7f10235af286f629e613cf37e81cde95118bc`. The new migration is committed but has **not** been applied to production, and the Cloudflare Worker has **not** been deployed with the new routes. Email delivery and end-to-end school reset/login remain unverified until migration and backend deployment are completed.
