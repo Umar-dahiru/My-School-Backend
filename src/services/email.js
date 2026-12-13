@@ -24,7 +24,10 @@ export function isEmailConfigured() {
     return Boolean(brevoApiKey && from);
   }
 
-  if (process.env.CLOUDFLARE_WORKER === 'true') {\n    return Boolean(gmailUser && config.email.gmailClientId && config.email.gmailClientSecret && config.email.gmailRefreshToken);\n  }\n  return Boolean(gmailUser && gmailAppPassword);
+  if (process.env.CLOUDFLARE_WORKER === 'true') {
+    return Boolean(gmailUser && config.email.gmailClientId && config.email.gmailClientSecret && config.email.gmailRefreshToken);
+  }
+  return Boolean(gmailUser && gmailAppPassword);
 }
 
 
