@@ -18,7 +18,7 @@
   ],
   "vars": {
     "NODE_ENV": "production",
-    "EMAIL_PROVIDER": "brevo",
+    "EMAIL_PROVIDER": "gmail",\n    "FRONTEND_URL": "https://nextechsms.vercel.app",
     "AI_ENABLED": "false",
     "ALLOW_DEMO_RESET": "false",
     "CORS_ORIGIN": "https://nextechsms.vercel.app,https://nextech-platform-admin.vercel.app"
