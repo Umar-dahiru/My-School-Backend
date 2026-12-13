@@ -304,6 +304,10 @@ export async function sendBlock({ fromName, subject, text, html, recipients, att
     return sendWithBrevo({ senderName, subject, text, html, recipients, attachments });
   }
 
+  if (process.env.CLOUDFLARE_WORKER === 'true') {
+    return sendWithGmailApi({ senderName, subject, text, html, recipients, attachments });
+  }
+
   const mailer = await getGmailTransporter();
 
   // After any failure the connection settings are built again next time.
