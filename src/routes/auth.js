@@ -310,15 +310,18 @@ router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, 
       html: '<p>A password reset was requested for your Nextech SMS school account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
       recipients: [account.email],
     });
-    if (result.failures?.length || result.rejected?.length) throw new Error('Reset email delivery failed.');
+    if (!result.accepted || result.failures?.length || result.rejected?.length) {
+      throw new Error('Brevo did not accept the password reset email.');
+    }
   } catch (error) {
     console.error('School password reset email delivery failed:', error.message);
     await runWithPlatformContext(() => query(
       'update school_password_resets set used_at = now() where token_hash = $1 and used_at is null',
       [tokenHash]
     ));
+    throw httpError(502, 'We could not confirm that the reset email was accepted by the email provider. Please try again later.');
   }
-  return res.json({ message: genericMessage });
+  return res.json({ message: 'Password reset email accepted by the email provider.', deliveryAccepted: true, provider: config.email.provider });
 });
 
 router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, res) => {
