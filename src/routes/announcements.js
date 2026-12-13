@@ -526,42 +526,6 @@ router.post('/:id/email', adminOnly, requireFeature(FEATURE_KEYS.EMAIL_MESSAGING
 
 // Attach an image or PDF to an announcement (admin only).
 // The file is sent as the raw request body: POST /:id/attachments?name=report.pdf
-// Send or retry the SMS deliveries for a parent announcement (admin only).
-router.post('/:id/sms', adminOnly, requireFeature(FEATURE_KEYS.SMS_MESSAGING), async (req, res) => {
-  const announcement = await queryOne(
-    `select id, title, audience, level, class_id as "classId", sms_requested as "smsRequested"
-       from announcements where school_id = $1 and id = $2`,
-    [currentSchoolId(), req.params.id]
-  );
-
-  if (!announcement) throw httpError(404, 'Announcement not found.');
-  if (!isParentAudience(announcement.audience) || !announcement.smsRequested) {
-    throw httpError(409, 'SMS delivery was not selected for this parent announcement.');
-  }
-  if (!isSmsConfigured()) {
-    throw httpError(409, 'SMS is not set up on the server yet.');
-  }
-  if (isRunning('sms', announcement.id)) {
-    throw httpError(409, 'SMS for this announcement is already being sent. Refresh delivery status shortly.');
-  }
-
-  const { batch } = z.object({ batch: z.number().int().min(1).optional() }).parse(req.body || {});
-  await queueAnnouncementSms(announcement);
-
-  const waiting = await queryOne(
-    `select count(*)::int as total
-       from announcement_sms
-      where school_id = $1 and announcement_id = $2
-        and status in ('pending', 'failed')
-        and ($3::int is null or batch = $3)`,
-    [currentSchoolId(), announcement.id, batch ?? null]
-  );
-
-  startSmsJob(announcement.id, { onlyBatch: batch ?? null });
-  await logActivity(req.user, 'Announcement SMS sent', `${announcement.title}: ${waiting.total} SMS message(s) queued`);
-  res.json({ queued: waiting.total });
-});
-
 router.post(
   '/:id/attachments',
   adminOnly,
