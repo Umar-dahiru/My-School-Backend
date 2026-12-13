@@ -116,7 +116,7 @@ async function sendWithBrevo({ senderName, subject, text, html, recipients, atta
   // Nothing at all went out: let the caller decide what kind of problem this is.
   if (delivered === 0 && lastError) throw lastError;
 
-  return { rejected: [], failures: failures.map(({ address, error }) => ({ address, error: error.message })), partialError: lastError };
+  return { accepted: delivered === recipients.length && failures.length === 0, acceptedCount: delivered, rejected: [], failures: failures.map(({ address, error }) => ({ address, error: error.message })), partialError: lastError };
 }
 
 
