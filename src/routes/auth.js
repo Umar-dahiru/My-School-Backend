@@ -1,15 +1,17 @@
 import { Router } from 'express';
+import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { query, queryOne, runWithTenantContext, runWithPlatformContext } from '../db.js';
+import { query, queryOne, transaction, runWithTenantContext, runWithPlatformContext } from '../db.js';
 import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 import { authenticate } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
+import { sendBlock, isEmailConfigured } from '../services/email.js';
 
 const router = Router();
 
@@ -41,6 +43,11 @@ const passwordSchema = z.object({
   currentPassword: z.string(),
   newPassword: z.string().min(8, 'Use at least 8 characters'),
 });
+const forgotPlatformPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const resetPlatformPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const forgotPlatformPasswordSchema = z.object({ email: z.string().trim().email().transform((email) => email.toLowerCase()) });
+const resetPlatformPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
+const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
 router.post('/login', loginLimiter, async (req, res) => {
@@ -159,6 +166,88 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
   );
 
   res.json({ token, user });
+});
+
+
+/** Platform-admin recovery uses a random one-time token; only its SHA-256 digest is stored. */
+router.post('/forgot-platform-password', forgotPlatformPasswordLimiter, async (req, res) => {
+  const { email } = forgotPlatformPasswordSchema.parse(req.body);
+  const genericMessage = 'If an active platform administrator account matches that email, a password reset link will be sent shortly.';
+  if (!isEmailConfigured() || !config.frontendUrl) {
+    console.error('Platform password recovery unavailable: email provider or FRONTEND_URL is not configured.');
+    return res.json({ message: genericMessage });
+  }
+
+  const account = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.email from users u
+       join platform_admins pa on pa.user_id = u.id
+      where lower(u.email) = $1 and u.status = 'active' and pa.status = 'active'
+      limit 1`, [email]
+  ));
+
+  if (account) {
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = hashResetToken(token);
+    await runWithPlatformContext(() => transaction(async (client) => {
+      await client.query(
+        "update platform_admin_password_resets set used_at = now() where user_id = $1 and used_at is null",
+        [account.id]
+      );
+      await client.query(
+        "insert into platform_admin_password_resets (user_id, token_hash, expires_at) values ($1, $2, now() + interval '30 minutes')",
+        [account.id, tokenHash]
+      );
+    }));
+
+    const resetUrl = new URL('/platform/reset-password', config.frontendUrl);
+    resetUrl.searchParams.set('token', token);
+    try {
+      const result = await sendBlock({
+        fromName: 'Nextech SMS',
+        subject: 'Reset your Nextech Platform Admin password',
+        text: 'A password reset was requested for your Nextech SMS Platform Admin account. Use this one-time link within 30 minutes:\n\n' + resetUrl.toString() + '\n\nIf you did not request this, ignore this email.',
+        html: '<p>A password reset was requested for your Nextech SMS Platform Admin account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
+        recipients: [account.email],
+      });
+      if (result.failures?.length || result.rejected?.length) throw new Error('Reset email delivery failed.');
+    } catch (error) {
+      console.error('Platform password reset email delivery failed:', error.message);
+      await runWithPlatformContext(() => query(
+        'update platform_admin_password_resets set used_at = now() where token_hash = $1 and used_at is null',
+        [tokenHash]
+      ));
+    }
+  }
+  res.json({ message: genericMessage });
+});
+
+router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req, res) => {
+  const { token, newPassword } = resetPlatformPasswordSchema.parse(req.body);
+  const tokenHash = hashResetToken(token);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const changed = await runWithPlatformContext(() => transaction(async (client) => {
+    const reset = (await client.query(
+      `update platform_admin_password_resets set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id`, [tokenHash]
+    )).rows[0];
+    if (!reset) return false;
+
+    const updated = await client.query(
+      `update users u set password_hash = $1
+        where u.id = $2 and u.status = 'active'
+          and exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')`,
+      [passwordHash, reset.user_id]
+    );
+    if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+    await client.query(
+      'update platform_admin_password_resets set used_at = now() where user_id = $1 and used_at is null',
+      [reset.user_id]
+    );
+    return true;
+  }));
+  if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+  res.json({ message: 'Your Platform Admin password has been reset. You can now sign in.' });
 });
 
 router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
