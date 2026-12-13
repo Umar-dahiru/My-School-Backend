@@ -19,6 +19,7 @@
   "vars": {
     "NODE_ENV": "production",
     "EMAIL_PROVIDER": "brevo",
+    "EMAIL_FROM": "umardahiru749@gmail.com",
     "FRONTEND_URL": "https://nextechsms.vercel.app",
     "AI_ENABLED": "false",
     "ALLOW_DEMO_RESET": "false",
