@@ -22,7 +22,7 @@ export async function authenticate(req, _res, next) {
 
   if (payload.kind === 'platform_admin') {
     const platformAdmin = await runWithPlatformContext(() => queryOne(
-      `select u.id, u.name, u.email, u.status,
+      `select u.id, u.name, u.email, u.phone, u.status,
               pa.status as "platformStatus"
          from users u
          join platform_admins pa on pa.user_id = u.id
@@ -45,7 +45,7 @@ export async function authenticate(req, _res, next) {
   }
 
   const membership = await runWithTenantContext(payload.schoolId, () => queryOne(
-    `select u.id, u.name, u.email, u.status,
+    `select u.id, u.name, u.email, u.phone, u.status,
             u.preferred_language as "preferredLanguage",
             sm.id as "membershipId", sm.school_id as "schoolId",
             sm.role as "membershipRole", sm.status as "membershipStatus",
@@ -71,6 +71,7 @@ export async function authenticate(req, _res, next) {
     id: membership.id,
     name: membership.name,
     email: membership.email,
+    phone: membership.phone || '',
     role: membership.membershipRole === 'school_admin' ? 'admin' : membership.membershipRole,
     membershipRole: membership.membershipRole,
     membershipId: membership.membershipId,
