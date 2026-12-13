@@ -167,7 +167,7 @@ router.patch('/profile', authenticate, async (req, res) => {
   const { name, phone } = profileSchema.parse(req.body);
   const profile = await queryOne(
     `update users
-        set name = $1, phone = $2, updated_at = now()
+        set name = $1, phone = $2
       where id = $3
       returning id, name, email, phone, preferred_language as "preferredLanguage"`,
     [name, phone, req.user.id]
