@@ -4,6 +4,7 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { createSubscriptionAccess, resolveSubscriptionAccess } from '../src/middleware/tierAccess.js';
 import { errorHandler } from '../src/middleware/errors.js';
+import { isParentLinkVisibleForSubscription } from '../src/routes/parentAuth.js';
 
 const SCHOOL_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_SCHOOL_ID = '99999999-9999-4999-8999-999999999999';
@@ -124,4 +125,25 @@ test('subscription state resolver marks an expired active term as grace when gra
   }, NOW);
   assert.equal(access.state, 'grace');
   assert.equal(access.writeAllowed, false);
+});
+
+
+test('parent school links remain visible during grace after an active term expires', () => {
+  const visible = isParentLinkVisibleForSubscription({
+    status: 'active', tierCode: 'tier_2',
+    endsAt: '2026-12-13T12:00:00.000Z',
+    graceEndsAt: '2026-12-20T12:00:00.000Z',
+  }, NOW);
+  assert.equal(visible, true);
+});
+
+test('parent school links are hidden after grace expires or when the tier is below Tier 2', () => {
+  assert.equal(isParentLinkVisibleForSubscription({
+    status: 'active', tierCode: 'tier_2',
+    endsAt: '2026-12-10T12:00:00.000Z',
+    graceEndsAt: '2026-12-13T12:00:00.000Z',
+  }, NOW), false);
+  assert.equal(isParentLinkVisibleForSubscription({
+    status: 'active', tierCode: 'tier_1', endsAt: null,
+  }, NOW), false);
 });
