@@ -330,6 +330,10 @@ const featureSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+router.use('/features', (_req, _res, next) => {
+  next(httpError(410, 'Per-feature billing has been retired. Use the three-tier subscription catalogue instead.'));
+});
+
 router.get('/features', async (_req, res) => {
   const { rows } = await query(
     `select id, feature_key as "featureKey", name, description,
@@ -656,6 +660,10 @@ router.patch('/schools/:schoolId/memberships/:membershipId/status', async (req, 
     return result.rows[0];
   });
   res.json({ ...updated, reason: input.reason });
+});
+
+router.use('/schools/:schoolId/feature-orders', (_req, _res, next) => {
+  next(httpError(410, 'Legacy feature payments are retired. Subscription billing is managed through Nextech tiers.'));
 });
 
 router.get('/schools/:schoolId/feature-orders', async (req, res) => {
