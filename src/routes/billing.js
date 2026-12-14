@@ -21,6 +21,53 @@ export function createBillingRouter(dependencies = {}) {
     return id;
   }
 
+  router.get('/subscription', async (_req, res) => {
+    const tenantId = schoolId();
+    const subscription = await queryOne(
+      `select ss.id, ss.status, t.id as "tierId", t.code as "tierCode",
+              t.name as "tierName",
+              ss.student_count_at_billing as "studentCountAtBilling",
+              ss.price_per_student_kobo_snapshot as "pricePerStudentKobo",
+              ss.minimum_invoice_kobo_snapshot as "minimumInvoiceKobo",
+              ss.amount_due_kobo as "amountDueKobo", ss.currency,
+              ss.academic_year as "academicYear", ss.term,
+              ss.term_start_date as "termStartDate",
+              ss.trial_started_at as "trialStartedAt", ss.trial_ends_at as "trialEndsAt",
+              ss.starts_at as "startsAt", ss.ends_at as "endsAt",
+              ss.grace_ends_at as "graceEndsAt", ss.created_at as "createdAt"
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1
+        order by ss.created_at desc
+        limit 1`,
+      [tenantId]
+    );
+    res.json({ subscription });
+  });
+
+  router.get('/history', async (_req, res) => {
+    const tenantId = schoolId();
+    const { rows } = await query(
+      `select ss.id, ss.status, t.code as "tierCode", t.name as "tierName",
+              ss.student_count_at_billing as "studentCountAtBilling",
+              ss.price_per_student_kobo_snapshot as "pricePerStudentKobo",
+              ss.minimum_invoice_kobo_snapshot as "minimumInvoiceKobo",
+              ss.amount_due_kobo as "amountDueKobo", ss.currency,
+              ss.academic_year as "academicYear", ss.term,
+              ss.term_start_date as "termStartDate",
+              ss.trial_started_at as "trialStartedAt", ss.trial_ends_at as "trialEndsAt",
+              ss.starts_at as "startsAt", ss.ends_at as "endsAt",
+              ss.grace_ends_at as "graceEndsAt", ss.created_at as "createdAt"
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1
+        order by ss.created_at desc
+        limit 50`,
+      [tenantId]
+    );
+    res.json({ data: rows });
+  });
+
   router.get('/tiers', async (_req, res) => {
     const { rows } = await query(
       `select id, code, name,
