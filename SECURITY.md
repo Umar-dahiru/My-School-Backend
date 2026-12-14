@@ -57,4 +57,4 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - Parent school-link visibility now uses the same subscription-state resolver as school APIs, including read-only grace after an active term expires. Regression tests cover grace, expired grace and Tier 1 trials.
 - Legacy announcement resend rejects stored SMS requests with HTTP 410 before queue/provider work. New mixed-channel requests reject retired SMS before email entitlement evaluation.
 - Tier 1 trials no longer inherit Tier 2 access through the trial-state resolver.
-- These corrections are awaiting the latest PR-head CI run; do not mark them verified until all jobs pass.
+- Backend CI run `49393063328` passed all three jobs, including the JavaScript/API test suite and disposable PostgreSQL migration/RLS integration.
