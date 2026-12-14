@@ -29,7 +29,7 @@
 
 ### BL-004 — Mounted-app authorization review and browser E2E
 - **Impact:** Green CI does not prove the full Express mount order, role matrix, tier gates, or browser billing flows are correct; PR #28 is not merge-ready.
-- **Evidence:** Backend-head CI run 49377857406 passed. Frontend-head CI runs 49377156173 (React build), 49377156168 (static checks), and 49377156272 (grading syntax) passed. Existing tier tests exercise middleware in isolation, not every route mounted in the real app. No production database or deployment was touched.
+- **Evidence:** Latest backend PR-head CI run 49393063328 passed all three jobs, including 187 database-independent tests and disposable PostgreSQL migration/RLS integration. Frontend-head CI runs 49377156173 (React build), 49377156168 (static checks), and 49377156272 (grading syntax) passed. Existing tier tests exercise middleware in isolation, not every route mounted in the real app. No production database or deployment was touched.
 - **Safe path:** Add mounted-app tests for public/auth/platform/parent/billing/school routes, test every changed endpoint by school role and tier, and run browser E2E for quote, tier denial, subscription history and Platform Admin price changes.
 - **Production changes:** None.
 
@@ -63,11 +63,3 @@
 - **Evidence:** The announcement creation route rejects new SMS requests with HTTP 410, and the dedicated SMS routes use the SMS feature gate. However, the shared send route in `src/routes/messaging.js` checks `hasActiveFeature(SMS_MESSAGING)` first and returns HTTP 403 when false. The tier map intentionally marks SMS unavailable, so this branch is reached for legacy SMS announcements.
 - **Safe path:** Change the shared send route to return HTTP 410 whenever the stored announcement requests SMS, before any queue/provider call. Add a regression test proving no SMS job is queued and no provider is called. Preserve historical announcement and delivery records.
 - **Production changes:** None.
-
-
-## Implemented fixes awaiting CI verification — 14 December 2026
-- BL-006: parent school-link visibility now uses the shared subscription-state resolver, so an expired active term with a future grace deadline remains visible read-only; the response strips internal subscription fields. Added regression tests for grace, ended and Tier 1 trial cases.
-- BL-007: legacy `POST /api/announcements/:id/send` now returns HTTP 410 for stored SMS requests before checking email entitlement or invoking any queue/provider path. Mixed new announcement channel requests also prioritize the SMS retirement response. Added regression tests.
-- The fixes are committed on `feat/three-tier-billing-foundation`; they are not considered resolved until the latest PR-head CI passes.
-
-- Backend CI run `49393063328` passed all three jobs after the BL-006/BL-007 fixes. The blockers are closed; the broader release gates listed above remain open.
