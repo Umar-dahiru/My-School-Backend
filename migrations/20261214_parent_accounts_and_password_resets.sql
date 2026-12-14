@@ -43,3 +43,25 @@ alter table parent_password_resets force row level security;
 create policy parent_password_resets_platform_only on parent_password_resets
   using (current_setting('app.platform_auth', true) = 'true')
   with check (current_setting('app.platform_auth', true) = 'true');
+
+
+create table if not exists parent_email_verifications (
+  id uuid primary key default gen_random_uuid(),
+  parent_id uuid not null references parent_accounts(id) on delete cascade,
+  code_hash char(64) not null,
+  expires_at timestamptz not null,
+  attempts integer not null default 0 check (attempts between 0 and 10),
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists parent_email_verifications_parent_created_idx
+  on parent_email_verifications (parent_id, created_at desc);
+create index if not exists parent_email_verifications_expiry_idx
+  on parent_email_verifications (expires_at) where used_at is null;
+
+alter table parent_email_verifications enable row level security;
+alter table parent_email_verifications force row level security;
+create policy parent_email_verifications_platform_only on parent_email_verifications
+  using (current_setting('app.platform_auth', true) = 'true')
+  with check (current_setting('app.platform_auth', true) = 'true');
