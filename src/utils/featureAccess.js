@@ -1,43 +1,35 @@
-import { currentTenantId, queryOne } from '../db.js';
+import { currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
-import { resolveFeaturePeriod } from './featurePeriod.js';
+import { createSubscriptionAccess } from '../middleware/tierAccess.js';
 
-export async function hasActiveFeature(featureKey, period = {}) {
-  const schoolId = currentTenantId();
-  if (!schoolId) throw httpError(401, 'School context is required to check feature access.');
+const subscriptionAccess = createSubscriptionAccess();
 
-  const requestedPeriod = period || {};
-  const hasRequestedYear = typeof requestedPeriod.academicYear === 'string'
-    && requestedPeriod.academicYear.trim().length > 0;
-  const hasRequestedTerm = typeof requestedPeriod.term === 'string'
-    && requestedPeriod.term.trim().length > 0;
-  let settings = null;
-  if (!hasRequestedYear || !hasRequestedTerm) {
-    settings = await queryOne(
-      'select academic_year as "academicYear", current_term as term from settings where school_id = $1',
-      [schoolId]
-    );
-  }
-  const resolvedPeriod = resolveFeaturePeriod(requestedPeriod, settings);
-  if (!resolvedPeriod) return false;
-  const { academicYear, term } = resolvedPeriod;
+export const FEATURE_TIER_LEVELS = Object.freeze({
+  student_management: 1,
+  teacher_management: 1,
+  staff_management: 1,
+  attendance: 1,
+  exam_papers: 2,
+  email_messaging: 2,
+  school_analytics: 3,
+  document_designer: 3,
+  ai_assistant: 3,
+  sms_messaging: 0,
+});
 
-  const result = await queryOne(
-    `select exists (
-       select 1
-         from school_feature_subscriptions
-        where school_id = $1
-          and feature_key_snapshot = $2
-          and academic_year = $3
-          and term = $4
-          and status = 'active'
-          and (expires_at is null or expires_at > now())
-     ) as active`,
-    [schoolId, featureKey, academicYear, term]
-  );
-  return Boolean(result?.active);
+export async function hasActiveFeature(featureKey) {
+  const requiredTier = FEATURE_TIER_LEVELS[featureKey];
+  if (!requiredTier || requiredTier === 3) return false;
+  const access = await subscriptionAccess.load({ user: { schoolId: currentTenantId() } });
+  return ['trial', 'active'].includes(access.state)
+    && access.tierLevel >= requiredTier
+    && access.writeAllowed;
 }
 
+/**
+ * Retained for isolated route tests and for any transitional feature keys.
+ * Production route defaults below now resolve through the school tier.
+ */
 export function createRequireFeature(hasActiveFeatureCheck = hasActiveFeature) {
   return function requireFeature(featureKey) {
     if (!/^[a-z][a-z0-9_]{1,79}$/.test(featureKey)) {
@@ -56,4 +48,17 @@ export function createRequireFeature(hasActiveFeatureCheck = hasActiveFeature) {
   };
 }
 
-export const requireFeature = createRequireFeature();
+export function requireFeature(featureKey) {
+  if (!/^[a-z][a-z0-9_]{1,79}$/.test(featureKey)) {
+    throw new TypeError('Invalid feature key.');
+  }
+  const requiredTier = FEATURE_TIER_LEVELS[featureKey];
+  if (requiredTier === 3) {
+    return (_req, _res, next) => next(httpError(402, 'Coming soon.'));
+  }
+  if (requiredTier === 0) {
+    return (_req, _res, next) => next(httpError(410, 'SMS messaging is not available in the Nextech MVP.'));
+  }
+  if (requiredTier) return subscriptionAccess.requireTier(requiredTier);
+  return createRequireFeature()(featureKey);
+}
