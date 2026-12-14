@@ -21,12 +21,14 @@
 - **Safe path:** Validate null-admission records and school data quality before invoicing. For future terms, persist a term-start enrollment snapshot or add an auditable enrollment history model. Do not infer historical student status from today's status without documenting the limitation.
 - **Production changes:** None.
 
-### BL-004 — Fresh CI verification is pending after source repair
+### BL-004 — Fresh CI verification is pending after Tier 1 fixture correction
 - **Impact:** PR #28 cannot be considered merge-ready while the latest head has no verified green CI.
-- **Evidence:** Run 49359969598 failed syntax, disposable PostgreSQL integration and Worker dry-run because `src/routes/platform.js` contained duplicated source content. The duplicate was removed and new-school trial creation was added, but no fresh workflow run for the latest head was returned at the last check.
+- **Evidence:** Run 49372154577 passed syntax/tests and Worker dry-run. PostgreSQL migration and RLS setup succeeded; tenant API requests passed through school login, classes and student creation. It then failed because the integration script still expected old optional-feature activation to block Tier 1 core routes. The test fixture and expectations have now been corrected, but the correction has not yet passed a fresh CI run.
 - **Safe path:** Obtain a fresh run for the latest PR head, inspect full job logs, and fix every failure. Do not merge or deploy based only on the source correction.
 - **Production changes:** None.
 
 ## Resolved
 - Duplicated imports/module source in `src/routes/platform.js` was removed from the Phase 1 branch.
 - Quote student-count SQL no longer references the nonexistent `students.created_at` column.
+- The application role now has explicit table privileges for tier/subscription/quote/payment tables; RLS remains enabled and forced.
+- Test tenants created after the migration now receive the same default Tier 2 trial used by school onboarding.
