@@ -91,7 +91,10 @@ export function createBillingRouter(dependencies = {}) {
       [input.tierId]
     );
     if (!tier) throw httpError(404, 'Subscription tier not found.');
-    if (!tier.isAvailable || tier.code === 'tier_3') {
+    if (tier.code === 'tier_3') {
+      throw httpError(402, 'Coming soon.');
+    }
+    if (!tier.isAvailable) {
       throw httpError(409, 'This subscription tier is not available yet.');
     }
 
