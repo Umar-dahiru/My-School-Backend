@@ -9,9 +9,11 @@ create table if not exists parent_accounts (
   status text not null default 'pending' check (status in ('pending', 'active', 'suspended')),
   email_verified_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint parent_accounts_email_unique unique (lower(email))
+  updated_at timestamptz not null default now()
 );
+
+create unique index if not exists parent_accounts_email_unique_idx
+  on parent_accounts (lower(email));
 
 create index if not exists parent_accounts_status_email_idx
   on parent_accounts (status, lower(email));
