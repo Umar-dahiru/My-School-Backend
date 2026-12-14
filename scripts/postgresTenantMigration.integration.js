@@ -54,6 +54,7 @@ const migrationPaths = [
   '20261216_nextech_school_domains.sql',
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
+  '20261219_nextech_three_tier_billing.sql',
 ];
 
 const tenantTables = [
@@ -71,7 +72,7 @@ const tenantTables = [
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
   'document_templates', 'document_template_versions',
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
-  'school_feature_order_events',
+  'school_feature_order_events', 'school_subscriptions', 'billing_quotes', 'payments',
   'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
   'school_domains', 'school_code_history',
 ];
