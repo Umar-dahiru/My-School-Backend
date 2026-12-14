@@ -94,6 +94,14 @@ async function main() {
       await client.query(sql);
       console.log(`Fresh-install validation applied ${migration}`);
     }
+    const tierSeed = await client.query(
+      'select code, price_per_student_kobo, minimum_invoice_kobo, is_available from tiers order by sort_order',
+    );
+    assert.deepEqual(tierSeed.rows, [
+      { code: 'tier_1', price_per_student_kobo: '20000', minimum_invoice_kobo: '3000000', is_available: true },
+      { code: 'tier_2', price_per_student_kobo: '40000', minimum_invoice_kobo: '5000000', is_available: true },
+      { code: 'tier_3', price_per_student_kobo: '60000', minimum_invoice_kobo: '7500000', is_available: false },
+    ], 'The three tier prices and Tier 3 availability must match the approved product defaults.');
     const freshSchools = await client.query('select count(*)::int as total from schools');
     assert.equal(freshSchools.rows[0].total, 0,
       'A genuinely empty Nextech install must not create a placeholder school.');
@@ -196,6 +204,19 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+    const trialSubscription = await client.query(
+      `select ss.status, t.code as tier_code, ss.student_count_at_billing,
+              ss.trial_started_at, ss.trial_ends_at
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1 and ss.status = 'trial'`,
+      [legacySchoolId],
+    );
+    assert.equal(trialSubscription.rows.length, 1, 'An existing active school receives exactly one default trial subscription.');
+    assert.equal(trialSubscription.rows[0].tier_code, 'tier_2');
+    assert.equal(trialSubscription.rows[0].student_count_at_billing, 1);
+    assert.ok(new Date(trialSubscription.rows[0].trial_ends_at) > new Date(trialSubscription.rows[0].trial_started_at));
+
     assert.match(legacySchool.rows[0].school_code, /^NXT-[A-Z0-9]{6}$/);
 
     const memberships = await client.query(
