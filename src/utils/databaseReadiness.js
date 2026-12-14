@@ -32,6 +32,8 @@ export function createDatabaseReadinessHandler(queryOne) {
       });
     }
 
+    schema = schema || {};
+
     let domainTableAccessible = false;
     if (schema.domainRoutingReady) {
       try {
