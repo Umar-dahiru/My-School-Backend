@@ -31,7 +31,7 @@ This file records decisions adopted from the Master Autonomous Agent Prompt. Pro
 - Backfill active schools without a current subscription into the prompt's 14-day Tier 2 trial; this is a staged migration only and has not been run on production.
 - Preserve existing global user IDs and historical school memberships. For the new staff rule (one school per staff member), do not split or delete existing multi-school identities without a dedicated migration and preservation plan.
 - Publish the tier names and prices publicly through `/api/public/tiers`; tier catalogue rows are non-sensitive and readable without tenant context, while tier writes remain platform-admin-only.
-- Retire school and public legacy per-feature ordering/pricing APIs with HTTP 410; keep legacy records and tables for historical reference.
+- Retire school and public legacy per-feature ordering/pricing APIs with HTTP 410; keep legacy records and tables for historical reference. Legacy Platform Admin feature catalogue and feature-order payment review APIs are also retired.
 - Retire SMS sending from the MVP with HTTP 410, including announcement SMS delivery. School email messaging remains a Tier 2 capability.
 - Disable new custom grading configuration as a Tier 3 capability; retain previously saved grading settings for existing schools so historical score interpretation is not silently changed.
 - Treat analytics, custom document templates, custom report layouts, signatures and development assessment settings as Tier 3/Coming soon; preserve existing stored customizations but do not expose them in Tier 1/2.
