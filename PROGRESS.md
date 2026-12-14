@@ -25,6 +25,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Removed duplicated source content from `src/routes/platform.js` that caused a JavaScript parse failure.
 - [x] Corrected the quote student-count query to use the actual student schema (which has no `created_at` column).
 - [x] Disabled the legacy school-side optional-feature ordering API with HTTP 410 while retaining historical billing tables and records.
+- [x] Disabled legacy Platform Admin feature catalogue and feature-payment review APIs with HTTP 410; historical order/payment records remain stored.
 - [x] Gated school analytics routes as Tier 3 (HTTP 402 Coming soon).
 - [x] Added least-privilege SQL grants for the application roles on the tier/subscription/quote/payment tables without granting BYPASSRLS.
 - [x] Updated the disposable tenant fixtures to create their default Tier 2 trials and assert Tier 1 core access plus cross-tenant student isolation.
