@@ -21,9 +21,9 @@
 - **Safe path:** Validate null-admission records and school data quality before invoicing. For future terms, persist a term-start enrollment snapshot or add an auditable enrollment history model. Do not infer historical student status from today's status without documenting the limitation.
 - **Production changes:** None.
 
-### BL-004 — Fresh CI verification is pending after onboarding RLS-context correction
+### BL-004 — Fresh CI verification is pending after test-role cleanup correction
 - **Impact:** PR #28 cannot be considered merge-ready while the latest head has no verified green CI.
-- **Evidence:** Run 49372439293 passed syntax/tests and Worker dry-run. PostgreSQL migration/RLS setup, Tier 1 access and cross-tenant student isolation all passed. The school-application approval test then failed because platform provisioning had set `app.platform_auth` but had not also set the newly created tenant's `app.tenant_id` before inserting into RLS-protected `settings`. The onboarding transaction now establishes both contexts before tenant-owned inserts; this correction is not yet verified by a fresh CI run.
+- **Evidence:** Run 49372784558 passed syntax/tests and Worker dry-run. PostgreSQL migration/RLS, Tier 1 access, cross-tenant isolation and new school approval all passed. It failed only during test teardown because the temporary `nextech_tenant_probe` role still held grants on tier billing tables. The test harness now runs `DROP OWNED BY` before dropping the role; this cleanup correction is not yet verified by a fresh CI run.
 - **Safe path:** Obtain a fresh run for the latest PR head, inspect full job logs, and fix every failure. Do not merge or deploy based only on the source correction.
 - **Production changes:** None.
 
@@ -32,4 +32,5 @@
 - Quote student-count SQL no longer references the nonexistent `students.created_at` column.
 - The application role now has explicit table privileges for tier/subscription/quote/payment tables; RLS remains enabled and forced.
 - Platform school onboarding now sets the new tenant ID inside the existing platform transaction before writing tenant-owned rows.
+- The school approval flow passed in disposable PostgreSQL; test-role cleanup now revokes the grants added for tier billing.
 - Test tenants created after the migration now receive the same default Tier 2 trial used by school onboarding.
