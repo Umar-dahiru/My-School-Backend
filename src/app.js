@@ -8,8 +8,7 @@ import { createDatabaseReadinessHandler } from './utils/databaseReadiness.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from './utils/schoolDomain.js';
 import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
 import { requireSubscriptionAccess, requireTier } from './middleware/tierAccess.js';
-import { errorHandler, notFound } from './middleware/errors.js';
-import { httpError } from './middleware/errors.js';
+import { errorHandler, notFound, httpError } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
 import parentAuthRoutes from './routes/parentAuth.js';
