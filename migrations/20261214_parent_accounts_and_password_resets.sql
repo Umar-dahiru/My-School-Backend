@@ -65,3 +65,39 @@ alter table parent_email_verifications force row level security;
 create policy parent_email_verifications_platform_only on parent_email_verifications
   using (current_setting('app.platform_auth', true) = 'true')
   with check (current_setting('app.platform_auth', true) = 'true');
+
+
+-- Parent-to-student relationship requests are tenant-owned. Parent accounts
+-- remain global identities; school data is only visible within its tenant.
+create table if not exists parent_student_links (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references schools(id) on delete cascade,
+  student_id uuid not null,
+  parent_id uuid not null references parent_accounts(id) on delete cascade,
+  relationship text not null default 'Parent',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  requested_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references users(id) on delete set null,
+  review_note text,
+  constraint parent_student_links_student_school_fk
+    foreign key (school_id, student_id) references students(school_id, id) on delete cascade,
+  constraint parent_student_links_unique unique (school_id, student_id, parent_id)
+);
+
+create index if not exists parent_student_links_school_status_idx
+  on parent_student_links (school_id, status, requested_at desc);
+create index if not exists parent_student_links_parent_idx
+  on parent_student_links (parent_id, status, requested_at desc);
+
+alter table parent_student_links enable row level security;
+alter table parent_student_links force row level security;
+create policy parent_student_links_tenant_or_platform on parent_student_links
+  using (
+    school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    or current_setting('app.platform_auth', true) = 'true'
+  )
+  with check (
+    school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    or current_setting('app.platform_auth', true) = 'true'
+  );
