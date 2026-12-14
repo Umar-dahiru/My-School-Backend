@@ -4,7 +4,6 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { createSmsRouter } from '../src/routes/sms.js';
 import { createAnnouncementsRouter } from '../src/routes/announcements.js';
-import { createRequireFeature } from '../src/utils/featureAccess.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
 const ADMIN = { id: '22222222-2222-4222-8222-222222222222', name: 'Test Admin', role: 'admin' };
@@ -17,12 +16,7 @@ async function startApi({ smsActive = false, emailActive = false } = {}) {
     req.user = ADMIN;
     next();
   });
-  app.use('/api/sms', createSmsRouter({
-    requireFeature: createRequireFeature(async (key) => {
-      checks.push(key);
-      return key === 'sms_messaging' && smsActive;
-    }),
-  }));
+  app.use('/api/sms', createSmsRouter());
   app.use('/api/announcements', createAnnouncementsRouter({
     hasActiveFeature: async (key) => {
       checks.push(key);
@@ -51,27 +45,17 @@ async function startApi({ smsActive = false, emailActive = false } = {}) {
   };
 }
 
-test('dedicated SMS API denies an inactive subscription before exposing account details', async (t) => {
+test('dedicated SMS API is retired for the MVP', async (t) => {
   const api = await startApi({ smsActive: false });
   t.after(() => api.close());
 
   const response = await api.request('/api/sms/account', undefined, 'GET');
-  assert.equal(response.status, 403);
-  assert.equal(response.body.error, 'This feature is not active for your school in the current term.');
-  assert.deepEqual(api.checks, ['sms_messaging']);
+  assert.equal(response.status, 410);
+  assert.match(response.body.error, /not available in the Nextech MVP/i);
+  assert.deepEqual(api.checks, []);
 });
 
-test('dedicated SMS API reaches its handler when the SMS entitlement is active', async (t) => {
-  const api = await startApi({ smsActive: true });
-  t.after(() => api.close());
-
-  const response = await api.request('/api/sms/account', undefined, 'GET');
-  assert.equal(response.status, 200);
-  assert.equal(response.body.configured, false);
-  assert.deepEqual(api.checks, ['sms_messaging']);
-});
-
-test('announcement creation rejects SMS delivery when the SMS subscription is inactive', async (t) => {
+test('announcement creation rejects SMS delivery with HTTP 410', async (t) => {
   const api = await startApi({ smsActive: false });
   t.after(() => api.close());
 
@@ -84,9 +68,9 @@ test('announcement creation rejects SMS delivery when the SMS subscription is in
     deferSend: true,
   });
 
-  assert.equal(response.status, 403);
-  assert.match(response.body.error, /SMS messaging is not active/i);
-  assert.deepEqual(api.checks, ['sms_messaging']);
+  assert.equal(response.status, 410);
+  assert.match(response.body.error, /SMS messaging is not available/i);
+  assert.deepEqual(api.checks, []);
 });
 
 test('announcement creation rejects email delivery when the email subscription is inactive', async (t) => {
