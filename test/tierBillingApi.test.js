@@ -46,6 +46,13 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
     currentTenantId: () => tenantId,
     async query(sql, params = []) {
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
+      if (sql.includes('from school_subscriptions ss')) {
+        return { rows: [{
+          id: '66666666-6666-4666-8666-666666666666',
+          status: 'trial', tierCode: 'tier_2', tierName: 'Communication & Teacher Tools',
+          studentCountAtBilling: 0, currency: 'NGN',
+        }], rowCount: 1 };
+      }
       if (sql.includes('from tiers')) {
         return { rows: [
           { ...tier, currency: 'NGN', sortOrder: 1 },
@@ -59,6 +66,12 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
     async queryOne(sql, params = []) {
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
       if (/from tiers\s+where id = \$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
+      if (sql.includes('from school_subscriptions ss')) return {
+        id: '66666666-6666-4666-8666-666666666666',
+        status: 'trial', tierId: '77777777-7777-4777-8777-777777777777',
+        tierCode: 'tier_2', tierName: 'Communication & Teacher Tools',
+        studentCountAtBilling: 0, currency: 'NGN',
+      };
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
       if (sql.includes('from report_periods')) return { termStartDate: '2026-09-01' };
       if (sql.includes('from students')) return { studentCount };
@@ -105,6 +118,20 @@ test('school tier catalogue includes Tier 3 as unavailable', async (t) => {
   const response = await api.request('/tiers');
   assert.equal(response.status, 200);
   assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').isAvailable, false);
+});
+
+test('school can read its current subscription and subscription history', async (t) => {
+  const db = billingDatabase();
+  const api = await serve(createBillingRouter(db));
+  t.after(() => api.close());
+  const current = await api.request('/subscription');
+  assert.equal(current.status, 200);
+  assert.equal(current.body.subscription.tierCode, 'tier_2');
+  const history = await api.request('/history');
+  assert.equal(history.status, 200);
+  assert.equal(history.body.data[0].status, 'trial');
+  assert.deepEqual(db.calls[0].params, [SCHOOL_ID]);
+  assert.deepEqual(db.calls[1].params, [SCHOOL_ID]);
 });
 
 test('quote derives tenant and enrolled student count from authenticated server context', async (t) => {
