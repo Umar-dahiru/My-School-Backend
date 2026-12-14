@@ -693,68 +693,27 @@ async function main() {
             term: 'First Term',
           }),
         });
-        assert.equal(aiDraftResponse.status, 201, 'An opted-in, entitled school admin must be able to create an AI draft.');
-        const aiDraft = await aiDraftResponse.json();
-        assert.equal(aiDraft.status, 'draft');
-        assert.equal(aiProviderCalls, 1);
-        assert.match(aiPrompt, /Mathematics/);
-        assert.doesNotMatch(aiPrompt, /AI Integration Student A|AI-A-001/);
+        const aiDraftBody = await aiDraftResponse.json();
+        assert.equal(aiDraftResponse.status, 402, 'Tier 3 AI endpoints must return Coming soon during MVP.');
+        assert.equal(aiDraftBody.error, 'Coming soon.');
+        assert.equal(aiProviderCalls, 0, 'The provider must not be called for a Tier 3 endpoint during MVP.');
 
-        const finalAiComment = 'Teacher-approved comment from the disposable AI API integration test.';
-        const aiApprovalResponse = await fetch(aiBaseUrl + '/report-comments/' + aiDraft.id + '/approve', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ finalText: finalAiComment }),
-        });
-        assert.equal(aiApprovalResponse.status, 200, 'The teacher-approved draft must publish to the report-card comment field.');
-        const aiApproval = await aiApprovalResponse.json();
-        assert.equal(aiApproval.reportCardUpdated, true);
-        assert.equal(aiApproval.status, 'approved');
-
-        const savedAiComment = await aiDb.runWithTenantContext(
-          schoolAId,
-          () => aiDb.query(
-            `select comment from report_head_teacher_comments
-              where school_id = $1 and student_id = $2 and class_id = $3
-                and academic_year = '2026/2027' and term = 'First Term'`,
-            [schoolAId, aiStudentAId, schoolClassA.id],
-          ),
-        );
-        assert.equal(savedAiComment.rows[0]?.comment, finalAiComment);
-
-        const usageEvents = await aiDb.runWithTenantContext(
+        const aiUsageEvents = await aiDb.runWithTenantContext(
           schoolAId,
           () => aiDb.query(
             `select request_status from ai_usage_events
-              where school_id = $1 and user_id = $2 order by created_at desc limit 1`,
+              where school_id = $1 and user_id = $2`,
             [schoolAId, schoolUserId],
           ),
         );
-        assert.equal(usageEvents.rows[0]?.request_status, 'succeeded');
+        assert.equal(aiUsageEvents.rows.length, 0, 'Unavailable Tier 3 requests must not create AI usage events.');
 
         const globalBuckets = await client.query(
           `select bucket_type, request_count from ai_platform_quota_buckets
             where provider = 'gemini' and model = 'gemini-3.8-flash'`,
         );
-        assert.deepEqual(
-          globalBuckets.rows.map((row) => row.bucket_type).sort(),
-          ['day', 'minute'],
-          'A successful request must reserve both global quota buckets.',
-        );
-        assert.ok(globalBuckets.rows.every((row) => row.request_count === 1));
+        assert.equal(globalBuckets.rows.length, 0, 'Tier 3 AI endpoints must not reserve provider quota during MVP.');
 
-        const crossTenantResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            studentId: aiStudentBId,
-            classId: schoolClassA.id,
-            academicYear: '2026/2027',
-            term: 'First Term',
-          }),
-        });
-        assert.equal(crossTenantResponse.status, 404, 'A school-A request must not resolve a school-B student.');
-        assert.equal(aiProviderCalls, 1, 'Cross-tenant student access must be rejected before the provider call.');
       } finally {
         await new Promise((resolve, reject) => aiHttpServer.close((error) => error ? reject(error) : resolve()));
       }
