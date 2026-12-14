@@ -715,3 +715,5 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 - Parent dashboard notifications, child profile data, and messaging are still mock-only; approved link rows are the authoritative relationship foundation but those read features are not yet integrated.
 - The parent identity and link migrations remain staged and unapplied. No production database operation, Cloudflare deployment, Render deployment, or Vercel deployment was performed.
 - Backend CI and frontend production build are pending for this milestone; live database integration tests for the new parent link RLS policies and approval flow remain required.
+
+- Follow-up review: parent OTP validation now uses a six-digit numeric pattern, guardian phone comparison strips formatting, and authenticated parent link endpoints explicitly run the parent JWT authentication middleware because they are mounted alongside public auth routes. Parent API requests use the isolated Parent Portal token from sessionStorage; school administrator review continues using the existing school session. CI results for the current linking milestone are under investigation and must pass before deployment.
