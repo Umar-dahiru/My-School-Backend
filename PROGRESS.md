@@ -35,21 +35,29 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
 
 ## In progress
-- [x] Latest CI run 49373046480 passed all three jobs: JavaScript syntax and automated tests, disposable PostgreSQL migration/RLS integration, and Cloudflare Worker dry-run.
+- [x] Latest backend-head CI run 49377857406 passed (all workflow jobs completed successfully).
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
-- [ ] Complete a second-pass route inventory and role-by-role authorization review.
+- [ ] Complete a second-pass route inventory and role-by-role authorization review; the latest review identified the need for mounted-app tests covering middleware ordering and all pre-gate route groups.
 - [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
 - [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
-- [ ] Complete frontend billing, school subscription and Platform Admin workflows.
+- [x] Frontend subscription, quote/history, Platform Admin tier pricing and landing-page tier catalogue workflows are implemented on the frontend branch; frontend-head CI runs 49377156173, 49377156168 and 49377156272 all passed.
 
 ## Verified limitations and release gates
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
 - No production Cloudflare or Vercel deployment has been made for this branch.
-- The last observed CI run (49359969598) failed in all three jobs because of duplicated imports/module content in `src/routes/platform.js`. The source correction is committed, but a fresh run for the latest head has not yet been observed.
+- The earlier duplicated-import CI failure was corrected. Latest backend-head CI run 49377857406 is green; latest frontend-head CI runs 49377156173, 49377156168 and 49377156272 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
 Re-run and pass CI on the latest PR #28 head; then address the remaining schema, authorization and workflow gaps before considering merge.
+
+
+## Audit governance checkpoint — 14 December 2026
+- Audit PR #27 remains draft and unmerged. Its audit addendum now records that backend/frontend implementation PRs were opened before Phase 0 was reviewed or accepted; this is a documented sequencing deviation, not a completed phase gate.
+- Backend PR #28 and frontend PR #28 remain draft and unmerged. No production database migration, Cloudflare deployment, or Vercel production deployment has occurred.
+- The current quote query cannot reconstruct historical active enrolment for students who later became inactive; nullable admission dates are treated as pre-term enrolment. A verified term-start snapshot or defensible history model is required before production billing.
+- The current unit tests exercise the subscription middleware in isolation. Mounted Express application tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement.
+- Subscription status and history endpoints are implemented, but payment submission/review, renewals, and complete subscription lifecycle automation remain outstanding.
