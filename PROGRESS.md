@@ -13,6 +13,8 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added server-side quote calculation and school tier catalogue / quote APIs.
 - [x] Added Platform Admin tier catalogue read and audited price/availability update endpoints.
 - [x] Added school-admin endpoints for current subscription status and recent subscription history.
+- [x] Added React school subscription, quote/history, Platform Admin tier pricing, public landing-page tier pricing and Tier 3 Coming soon screens in frontend PR #28; frontend CI run 49376925961 passed.
+- [x] Removed school-facing SMS centre/navigation and announcement SMS controls; Tier 3 analytics and custom grading screens now show Coming soon.
 - [x] Verified current subscription and history endpoints in the latest passing backend CI run (49373554443).
 - [x] Added a public three-tier pricing catalogue for the landing page and retired the public per-feature pricing endpoint with HTTP 410.
 - [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
