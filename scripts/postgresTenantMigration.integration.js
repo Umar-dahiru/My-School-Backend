@@ -865,6 +865,7 @@ async function main() {
         const studentsB = await request('/api/students', { token: loginB.body.token });
         assert.equal(studentsB.status, 200);
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
+        assert.ok(studentsB.body.data.some((row) => row.id === createdStudentB.body.id));
 
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
