@@ -27,10 +27,10 @@
 - **Safe path:** Validate null-admission records and school data quality before invoicing. For future terms, persist a term-start enrollment snapshot or add an auditable enrollment history model. Do not infer historical student status from today's status without documenting the limitation.
 - **Production changes:** None.
 
-### BL-004 — Initial CI passed; full authorization review remains
-- **Impact:** CI is green, but PR #28 is not merge-ready until route-by-route role and tenant authorization review is complete.
-- **Evidence:** Run 49373046480 passed syntax/tests, disposable PostgreSQL migration/RLS integration, and Worker dry-run. New school approval and default Tier 2 trial creation passed in the disposable database. No production database or deployment was touched.
-- **Safe path:** Complete the remaining route inventory, add tests for tier-specific access and subscription transitions, and keep payment-proof upload blocked until private R2 is configured.
+### BL-004 — Mounted-app authorization review and browser E2E
+- **Impact:** Green CI does not prove the full Express mount order, role matrix, tier gates, or browser billing flows are correct; PR #28 is not merge-ready.
+- **Evidence:** Backend-head CI run 49377857406 passed. Frontend-head CI runs 49377156173 (React build), 49377156168 (static checks), and 49377156272 (grading syntax) passed. Existing tier tests exercise middleware in isolation, not every route mounted in the real app. No production database or deployment was touched.
+- **Safe path:** Add mounted-app tests for public/auth/platform/parent/billing/school routes, test every changed endpoint by school role and tier, and run browser E2E for quote, tier denial, subscription history and Platform Admin price changes.
 - **Production changes:** None.
 
 ## Resolved
@@ -40,3 +40,10 @@
 - Platform school onboarding now sets the new tenant ID inside the existing platform transaction before writing tenant-owned rows.
 - The school approval flow passed in disposable PostgreSQL; test-role cleanup now revokes the grants added for tier billing.
 - Test tenants created after the migration now receive the same default Tier 2 trial used by school onboarding.
+
+
+### BL-005 — Phase-gate sequencing deviation
+- **Impact:** The required Phase 0 audit was not reviewed and accepted before Phase 1 implementation began. This weakens the intended control over scope and change safety.
+- **Evidence:** Audit PR #27 was opened at 18:13 UTC and backend implementation PR #28 at 18:18 UTC on 14 December 2026. Audit PR #27 remains draft/unmerged; its addendum records the deviation.
+- **Safe path:** Keep audit and implementation PRs draft. Complete review and disposition of the audit findings, then explicitly accept the baseline before merging implementation. Reconcile the audit's current-main inventory with the feature-branch changes and do not represent Phase 0 as accepted.
+- **Production changes:** None.
