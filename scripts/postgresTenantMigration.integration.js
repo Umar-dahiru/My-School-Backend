@@ -823,64 +823,8 @@ async function main() {
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
 
-        const blockedStudent = await request('/api/students', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {
-            name: 'Tenant A Integration Student',
-            gender: 'Female',
-            admissionNumber: '0001',
-            classId: createdClass.body.id,
-            guardianName: 'Test Parent',
-            guardianPhone: '08000000000',
-          },
-        });
-        assert.equal(blockedStudent.status, 403, 'Student creation must be blocked before the student module is activated.');
-        const blockedTeacher = await request('/api/teachers', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {},
-        });
-        assert.equal(blockedTeacher.status, 403, 'Teacher creation must be blocked before the teacher module is activated.');
-        const blockedStaff = await request('/api/admins', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {},
-        });
-        assert.equal(blockedStaff.status, 403, 'Additional staff creation must be blocked before the staff module is activated.');
-
-        const studentFeature = await client.query(
-          "update saas_features set is_active = true where feature_key = 'student_management' returning id",
-        );
-        assert.equal(studentFeature.rowCount, 1);
-        const studentOrder = await client.query(
-          `insert into school_feature_orders
-             (school_id, academic_year, term, revision, status, currency, total)
-           select $1, '2026/2027', 'First Term',
-                  coalesce(max(revision), 0) + 1, 'approved', 'NGN', 0
-             from school_feature_orders
-            where school_id = $1 and academic_year = '2026/2027' and term = 'First Term'
-           returning id`,
-          [schoolAId],
-        );
-        const studentOrderItem = await client.query(
-          `insert into school_feature_order_items
-             (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
-              price_per_term_snapshot, currency)
-           values ($1, $2, $3, 'student_management', 'Student Management', 0, 'NGN')
-           returning id`,
-          [schoolAId, studentOrder.rows[0].id, studentFeature.rows[0].id],
-        );
-        await client.query(
-          `insert into school_feature_subscriptions
-             (school_id, feature_id, order_id, order_item_id, academic_year, term,
-              feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
-              currency, status, expires_at)
-           values ($1, $2, $3, $4, '2026/2027', 'First Term',
-                   'student_management', 'Student Management', 0, 'NGN', 'active', now() + interval '30 days')`,
-          [schoolAId, studentFeature.rows[0].id, studentOrder.rows[0].id, studentOrderItem.rows[0].id],
-        );
-
+        // Tier 1 includes student, teacher and staff management by default;
+        // old per-feature catalogue activation must not gate these core routes.
         const createdStudent = await request('/api/students', {
           method: 'POST',
           token: loginA.body.token,
@@ -895,11 +839,21 @@ async function main() {
         });
         assert.equal(createdStudent.status, 201);
         assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
-        const deniedStudentB = await request('/api/students', {
+
+        const teacherRoute = await request('/api/teachers', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(teacherRoute.status, 400, 'Tier 1 teacher route must pass subscription access and reach input validation.');
+        const staffRoute = await request('/api/admins', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(staffRoute.status, 400, 'Tier 1 staff route must pass subscription access and reach input validation.');
+
+        const createdStudentB = await request('/api/students', {
           method: 'POST',
           token: loginB.body.token,
           body: {
-            name: 'Tenant B Blocked Student',
+            name: 'Tenant B Integration Student',
             gender: 'Male',
             admissionNumber: '0001',
             classId: schoolClassB.id,
@@ -907,7 +861,7 @@ async function main() {
             guardianPhone: '08000000000',
           },
         });
-        assert.equal(deniedStudentB.status, 403, 'A tenant without an active student-management subscription must not add students.');
+        assert.equal(createdStudentB.status, 201, 'A second school with its own Tier 2 trial receives Tier 1 student management.');
         const studentsB = await request('/api/students', { token: loginB.body.token });
         assert.equal(studentsB.status, 200);
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
