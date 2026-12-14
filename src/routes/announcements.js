@@ -245,8 +245,8 @@ router.post('/', adminOnly, async (req, res) => {
     throw httpError(403, 'Email messaging is not active for your school in the current term.');
   }
 
-  if (wantsSms && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
-    throw httpError(403, 'SMS messaging is not active for your school in the current term.');
+  if (wantsSms) {
+    throw httpError(410, 'SMS messaging is not available in the Nextech MVP.');
   }
 
   if (input.audience === 'parents_class') {
