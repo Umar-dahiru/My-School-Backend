@@ -61,3 +61,9 @@
 - **Evidence:** The announcement creation route rejects new SMS requests with HTTP 410, and the dedicated SMS routes use the SMS feature gate. However, the shared send route in `src/routes/messaging.js` checks `hasActiveFeature(SMS_MESSAGING)` first and returns HTTP 403 when false. The tier map intentionally marks SMS unavailable, so this branch is reached for legacy SMS announcements.
 - **Safe path:** Change the shared send route to return HTTP 410 whenever the stored announcement requests SMS, before any queue/provider call. Add a regression test proving no SMS job is queued and no provider is called. Preserve historical announcement and delivery records.
 - **Production changes:** None.
+
+
+## Implemented fixes awaiting CI verification — 14 December 2026
+- BL-006: parent school-link visibility now uses the shared subscription-state resolver, so an expired active term with a future grace deadline remains visible read-only; the response strips internal subscription fields. Added regression tests for grace, ended and Tier 1 trial cases.
+- BL-007: legacy `POST /api/announcements/:id/send` now returns HTTP 410 for stored SMS requests before checking email entitlement or invoking any queue/provider path. Mixed new announcement channel requests also prioritize the SMS retirement response. Added regression tests.
+- The fixes are committed on `feat/three-tier-billing-foundation`; they are not considered resolved until the latest PR-head CI passes.
