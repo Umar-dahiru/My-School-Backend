@@ -694,3 +694,14 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 - Important dependency: the existing Parent Portal signup, six-digit verification, parent login, student linking, dashboard, and messaging flows remain demo-only. No parent account can currently be created/verified through production API, and there is no production parent login/session implementation yet. The recovery UI therefore becomes operational only after the parent account onboarding/authentication foundation is completed and the staged migration is reviewed/applied.
 - No database connection, migration execution, seed/reset, Cloudflare deployment, Render deployment, or Vercel deployment was performed as part of this work.
 - Automated CI and live email delivery have not yet been verified for these new commits. Brevo acceptance, inbox delivery, link opening, and successful password reset remain separate verification steps.
+
+## Implementation progress — real Parent Portal identity foundation — 14 December 2026
+
+- Extended the staged parent schema with parent_email_verifications, including SHA-256 verification-code digests, 15-minute expiry, bounded attempt counts, lookup indexes, forced RLS, and platform-context-only access.
+- Added public parent registration, email verification, and login endpoints under /api/auth: POST /parent-register, POST /parent-verify-email, and POST /parent-login.
+- Registration requires a 12-character minimum password, hashes it with bcrypt cost 12, sends a six-digit email code, and leaves the account pending until successful verification. Existing unverified pending records can be safely re-registered; an already active verified email cannot be registered again.
+- Parent login issues a JWT with a distinct kind: parent. Authentication middleware revalidates active/verified parent status on each authenticated request and marks the request as a parent identity. School membership middleware continues to reject parent identities from school-only API routes.
+- The React Parent Portal registration and verification pages now call the backend. Added a dedicated parent login page and route. Parent session data is stored separately in sessionStorage so it does not overwrite the school/platform login session.
+- Student linking, school approval, parent dashboard data, and parent messaging remain mock-only. Parent authenticated endpoints for those capabilities are not implemented yet.
+- The parent schema migration remains staged and has not been applied. No database connection or migration execution was performed. Cloudflare, Render, and Vercel deployments were not performed.
+- Backend CI is running for the backend changes. Frontend CI status must be checked after the latest route/page commits. Email acceptance, OTP verification, parent login, and session revalidation still require integration testing against a database with the staged migration applied.
