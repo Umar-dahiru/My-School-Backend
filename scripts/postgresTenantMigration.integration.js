@@ -370,6 +370,8 @@ async function main() {
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
+    await client.query('grant select, update on tiers to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_tenant_probe');
 
     const schoolA = await client.query(
       "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
