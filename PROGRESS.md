@@ -15,7 +15,9 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added school-admin endpoints for current subscription status and recent subscription history.
 - [x] Verified current subscription and history endpoints in the latest passing backend CI run (49373554443).
 - [x] Added a public three-tier pricing catalogue for the landing page and retired the public per-feature pricing endpoint with HTTP 410.
+- [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
 - [x] Disabled SMS in the MVP: dedicated SMS API and announcement SMS requests return HTTP 410.
+- [x] Gated custom report layouts, signatures and development assessment settings as Tier 3; school analytics now displays Coming soon.
 - [x] Added a 14-day Tier 2 trial backfill for existing active schools without any prior school subscription.
 - [x] Added transactional 14-day Tier 2 trial creation for newly provisioned and newly approved schools.
 - [x] Added disposable PostgreSQL migration harness coverage and initial billing / subscription middleware tests.
