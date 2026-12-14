@@ -10,6 +10,7 @@ import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
 import parentAuthRoutes from './routes/parentAuth.js';
+import parentLinkRoutes from './routes/parentLinks.js';
 import publicSchoolApplicationRoutes from './routes/publicSchoolApplications.js';
 import publicFeaturesRoutes from './routes/publicFeatures.js';
 import brandingRoutes from './routes/branding.js';
@@ -109,6 +110,7 @@ app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 
 // ---------- Everything below needs a valid login token ----------
 app.use('/api', authenticate, requireSchoolMembership);
+app.use('/api/parent-links', parentLinkRoutes);
 
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/students', studentRoutes);
