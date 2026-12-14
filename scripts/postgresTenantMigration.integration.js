@@ -991,6 +991,7 @@ async function main() {
     await client.query('revoke all on schools, school_domains, school_registration_applications, platform_audit_logs, school_code_history from nextech_tenant_probe');
     await client.query('revoke all on all sequences in schema public from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
+    await client.query('drop owned by nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
 
