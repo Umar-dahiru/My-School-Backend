@@ -372,6 +372,13 @@ async function main() {
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
     await client.query('grant select, update on tiers to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_tenant_probe');
+    // Public marketing pricing must remain readable without tenant or
+    // platform identity; tier rows contain only public names and prices.
+    await client.query('set role nextech_tenant_probe');
+    await client.query("select set_config('app.tenant_id', '', false), set_config('app.platform_auth', 'false', false)");
+    const publicTierCount = await client.query('select count(*)::int as count from tiers');
+    assert.equal(publicTierCount.rows[0].count, 3);
+    await client.query('reset role');
 
     const schoolA = await client.query(
       "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
