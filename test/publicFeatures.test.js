@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createServer } from 'node:http';
 import { createPublicFeaturesRouter } from '../src/routes/publicFeatures.js';
+import { errorHandler } from '../src/middleware/errors.js';
 
 async function serve(router, t) {
   const app = express();
   app.use('/api/public', router);
+  app.use(errorHandler);
   const server = createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
