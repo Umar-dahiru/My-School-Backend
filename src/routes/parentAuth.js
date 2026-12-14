@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { query, queryOne, transaction, runWithPlatformContext } from '../db.js';
+import { query, queryOne, transaction, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 
@@ -22,6 +22,11 @@ const signupSchema = z.object({
 const verifySchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
   code: z.string().regex(/^\\d{6}$/),
+});
+const parentLinkSchema = z.object({
+  schoolCode: z.string().trim().min(2).max(40),
+  admissionNumber: z.string().trim().min(1).max(80),
+  relationship: z.enum(['Parent', 'Mother', 'Father', 'Guardian']).default('Parent'),
 });
 const loginSchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
@@ -144,6 +149,74 @@ router.post('/parent-login', loginLimiter, async (req, res) => {
   }
   const token = jwt.sign({ sub: parent.id, kind: 'parent' }, config.jwtSecret, { expiresIn: config.jwtExpires });
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
+});
+
+router.post('/parent-school-link', async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = parentLinkSchema.parse(req.body);
+  const parent = await runWithPlatformContext(() => queryOne(
+    "select id, email, phone from parent_accounts where id = $1 and status = 'active' and email_verified_at is not null",
+    [req.user.id]
+  ));
+  if (!parent) throw httpError(401, 'Your parent account is unavailable.');
+
+  const school = await runWithPlatformContext(() => queryOne(
+    "select id, name, school_code from schools where upper(school_code) = upper($1) and status = 'active' limit 1",
+    [input.schoolCode]
+  ));
+  if (!school) throw httpError(404, 'We could not find an active school with that code.');
+
+  const result = await runWithTenantContext(school.id, async () => {
+    const student = await queryOne(
+      `select id, guardian_email, guardian_phone
+         from students
+        where school_id = $1 and lower(admission_no) = lower($2) and status = 'Active'
+        limit 1`,
+      [school.id, input.admissionNumber]
+    );
+    if (!student) throw httpError(404, 'The admission number was not found at this school.');
+    const emailMatches = Boolean(student.guardian_email) &&
+      student.guardian_email.trim().toLowerCase() === parent.email.trim().toLowerCase();
+    const phoneDigits = (value) => String(value || '').replace(/\\D/g, '');
+    const parentPhone = phoneDigits(parent.phone);
+    const guardianPhone = phoneDigits(student.guardian_phone);
+    const phoneMatches = parentPhone.length >= 10 && guardianPhone.length >= 10 &&
+      (parentPhone.endsWith(guardianPhone.slice(-10)) || guardianPhone.endsWith(parentPhone.slice(-10)));
+    if (!emailMatches && !phoneMatches) {
+      throw httpError(403, 'Your email or phone does not match the guardian contact recorded by this school. Contact the school to update its records.');
+    }
+
+    return queryOne(
+      `insert into parent_student_links (school_id, student_id, parent_id, relationship, status, requested_at, reviewed_at, reviewed_by, review_note)
+        values ($1, $2, $3, $4, 'pending', now(), null, null, null)
+        on conflict (school_id, student_id, parent_id)
+        do update set relationship = excluded.relationship, status = 'pending',
+          requested_at = now(), reviewed_at = null, reviewed_by = null, review_note = null
+        returning id, status, requested_at as "requestedAt"`,
+      [school.id, student.id, parent.id, input.relationship]
+    );
+  });
+  res.status(201).json({ ...result, school: { id: school.id, name: school.name, schoolCode: school.school_code } });
+});
+
+router.get('/parent-school-links', async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const links = await runWithPlatformContext(() => query(
+    `select l.id, l.school_id as "schoolId", s.name as "schoolName",
+            s.school_code as "schoolCode", l.student_id as "studentId",
+            st.full_name as "studentName", st.admission_no as "admissionNumber",
+            c.name as "className", l.relationship, l.status,
+            l.requested_at as "requestedAt", l.reviewed_at as "reviewedAt",
+            l.review_note as "reviewNote"
+       from parent_student_links l
+       join schools s on s.id = l.school_id
+       join students st on st.id = l.student_id and st.school_id = l.school_id
+       join classes c on c.id = st.class_id and c.school_id = l.school_id
+      where l.parent_id = $1
+      order by l.requested_at desc`,
+    [req.user.id]
+  ));
+  res.json({ data: links.rows });
 });
 
 router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
