@@ -147,3 +147,17 @@ test('parent school links are hidden after grace expires or when the tier is bel
     status: 'active', tierCode: 'tier_1', endsAt: null,
   }, NOW), false);
 });
+
+
+test('Tier 1 trial does not inherit Tier 2 access', () => {
+  const access = resolveSubscriptionAccess({
+    status: 'trial', tierCode: 'tier_1',
+    trialEndsAt: '2026-12-20T12:00:00.000Z',
+  }, NOW);
+  assert.equal(access.state, 'trial');
+  assert.equal(access.tierLevel, 1);
+  assert.equal(isParentLinkVisibleForSubscription({
+    status: 'trial', tierCode: 'tier_1',
+    trialEndsAt: '2026-12-20T12:00:00.000Z',
+  }, NOW), false);
+});
