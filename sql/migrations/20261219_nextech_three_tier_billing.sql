@@ -26,12 +26,11 @@ on conflict (code) do nothing;
 alter table tiers enable row level security;
 alter table tiers force row level security;
 drop policy if exists tiers_read_policy on tiers;
+-- Tier names and prices are public catalogue data; no tenant identity is
+-- required to read them. Mutations remain platform-admin-only below.
 create policy tiers_read_policy on tiers
   for select
-  using (
-    nullif(current_setting('app.tenant_id', true), '') is not null
-    or current_setting('app.platform_auth', true) = 'true'
-  );
+  using (true);
 drop policy if exists tiers_platform_write_policy on tiers;
 create policy tiers_platform_write_policy on tiers
   for all
