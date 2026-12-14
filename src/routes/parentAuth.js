@@ -42,6 +42,11 @@ const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const genericMessage = 'If an active, verified parent account matches that email, a password reset link will be sent shortly.';
 
+export function isParentLinkVisibleForSubscription(subscription, now = new Date()) {
+  const access = resolveSubscriptionAccess(subscription, now);
+  return access.tierLevel >= 2 && ['trial', 'active', 'grace'].includes(access.state);
+}
+
 router.post('/parent-register', signupLimiter, async (req, res) => {
   const input = signupSchema.parse(req.body);
   if (!isEmailConfigured()) throw httpError(503, 'Parent registration email is not configured. Please try again later.');
@@ -226,7 +231,12 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
             st.full_name as "studentName", st.admission_no as "admissionNumber",
             c.name as "className", l.relationship, l.status,
             l.requested_at as "requestedAt", l.reviewed_at as "reviewedAt",
-            l.review_note as "reviewNote"
+            l.review_note as "reviewNote",
+            subscription.status as "subscriptionStatus",
+            subscription.trial_ends_at as "trialEndsAt",
+            subscription.grace_ends_at as "graceEndsAt",
+            subscription.ends_at as "endsAt",
+            subscription.tier_code as "tierCode"
        from parent_student_links l
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
@@ -242,16 +252,19 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
          limit 1
       ) subscription on true
       where l.parent_id = $1
-        and subscription.tier_code in ('tier_2', 'tier_3')
-        and (
-          (subscription.status = 'trial' and subscription.trial_ends_at > now())
-          or (subscription.status = 'active' and (subscription.ends_at is null or subscription.ends_at > now()))
-          or (subscription.status = 'grace' and subscription.grace_ends_at > now())
-        )
       order by l.requested_at desc`,
     [req.user.id]
   ));
-  res.json({ data: links.rows });
+  const visibleLinks = links.rows
+    .filter((link) => isParentLinkVisibleForSubscription({
+      status: link.subscriptionStatus,
+      trialEndsAt: link.trialEndsAt,
+      graceEndsAt: link.graceEndsAt,
+      endsAt: link.endsAt,
+      tierCode: link.tierCode,
+    }))
+    .map(({ subscriptionStatus, trialEndsAt, graceEndsAt, endsAt, tierCode, ...link }) => link);
+  res.json({ data: visibleLinks });
 });
 
 router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
