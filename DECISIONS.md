@@ -1,0 +1,33 @@
+# Nextech SMS MVP Decisions
+
+This file records decisions adopted from the Master Autonomous Agent Prompt. Product defaults are not evidence that production has been migrated or charged.
+
+| Area | Adopted decision |
+|---|---|
+| Trial | 14 days with Tier 2 access. |
+| Billing basis | Active/enrolled students counted at term start; mid-term additions billed next term; no proration. |
+| Tier pricing | Tier 1 ₦200/student/term; Tier 2 ₦400/student/term; Tier 3 ₦600/student/term. |
+| Minimum invoice | Tier 1 ₦30,000; Tier 2 ₦50,000; Tier 3 ₦75,000 per term. |
+| Availability | Tier 1 and Tier 2 available; Tier 3 unavailable and presented as Coming soon. |
+| Currency | NGN; store integer kobo; display naira. |
+| Fee categories | No monetary amounts; per-student Paid/Owe only. |
+| Parent fee view | Read-only status by fee category. |
+| Email | One Nextech sending domain; school name in subject/body; rate-limited per school; no customer-supplied sending domains. |
+| Exam questions | Simple teacher-created paper workflow; MCQ and theory; no CBT or randomization. |
+| Result sheets | Classic, Modern, Minimal built-in templates only for Tier 1/2. |
+| Staff invites | Single-use, expire after 24–48 hours. |
+| OTP | 10-minute expiry, maximum 3 attempts. |
+| Rate limits | Login 5/minute/IP; OTP 3/5 minutes/phone; invites 10/hour/school. |
+| Passwords | Minimum 8 characters and common-password blocklist. |
+| Session | 15-minute access token and 7-day refresh token. |
+| Timezone | Africa/Lagos (WAT). |
+| Retention | Never automatically delete school data; deletion only through an approved request process. |
+
+## Implementation decisions
+- Keep the existing optional-feature tables and records intact as historical data; the three-tier model is additive.
+- Use `students.status = 'Active'` and the authenticated tenant's `school_id` for the server-side billing count. Never accept student count, tenant ID, or amount from the browser.
+- A quote snapshots tier price, minimum invoice, student count, school, academic year and term, and expires after 30 minutes.
+- Seed tier prices with `ON CONFLICT DO NOTHING` so rerunning the staged migration cannot overwrite Platform Admin price changes.
+- Backfill active schools without a current subscription into the prompt's 14-day Tier 2 trial; this is a staged migration only and has not been run on production.
+- Preserve existing global user IDs and historical school memberships. For the new staff rule (one school per staff member), do not split or delete existing multi-school identities without a dedicated migration and preservation plan.
+- Do not accept a public evidence URL as a substitute for private payment-proof upload. Wait for private object storage and tenant-safe download authorization.
