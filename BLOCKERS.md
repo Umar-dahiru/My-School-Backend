@@ -21,9 +21,9 @@
 - **Safe path:** Validate null-admission records and school data quality before invoicing. For future terms, persist a term-start enrollment snapshot or add an auditable enrollment history model. Do not infer historical student status from today's status without documenting the limitation.
 - **Production changes:** None.
 
-### BL-004 — Fresh CI verification is pending after Tier 1 fixture correction
+### BL-004 — Fresh CI verification is pending after onboarding RLS-context correction
 - **Impact:** PR #28 cannot be considered merge-ready while the latest head has no verified green CI.
-- **Evidence:** Run 49372154577 passed syntax/tests and Worker dry-run. PostgreSQL migration and RLS setup succeeded; tenant API requests passed through school login, classes and student creation. It then failed because the integration script still expected old optional-feature activation to block Tier 1 core routes. The test fixture and expectations have now been corrected, but the correction has not yet passed a fresh CI run.
+- **Evidence:** Run 49372439293 passed syntax/tests and Worker dry-run. PostgreSQL migration/RLS setup, Tier 1 access and cross-tenant student isolation all passed. The school-application approval test then failed because platform provisioning had set `app.platform_auth` but had not also set the newly created tenant's `app.tenant_id` before inserting into RLS-protected `settings`. The onboarding transaction now establishes both contexts before tenant-owned inserts; this correction is not yet verified by a fresh CI run.
 - **Safe path:** Obtain a fresh run for the latest PR head, inspect full job logs, and fix every failure. Do not merge or deploy based only on the source correction.
 - **Production changes:** None.
 
@@ -31,4 +31,5 @@
 - Duplicated imports/module source in `src/routes/platform.js` was removed from the Phase 1 branch.
 - Quote student-count SQL no longer references the nonexistent `students.created_at` column.
 - The application role now has explicit table privileges for tier/subscription/quote/payment tables; RLS remains enabled and forced.
+- Platform school onboarding now sets the new tenant ID inside the existing platform transaction before writing tenant-owned rows.
 - Test tenants created after the migration now receive the same default Tier 2 trial used by school onboarding.
