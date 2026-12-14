@@ -17,6 +17,13 @@ export function createPlatformRouter(dependencies = {}) {
   } = dependencies;
   const router = Router();
 
+  async function establishSchoolRlsContext(client, schoolId) {
+    // Platform provisioning starts in platform_auth context. Tenant-owned
+    // inserts (settings, memberships, subscriptions) also need the new
+    // school_id in the same transaction's RLS context.
+    await client.query("select set_config('app.tenant_id', $1, true)", [schoolId]);
+  }
+
   async function startTierTwoTrial(client, schoolId, actorUserId) {
     const result = await client.query(
       `insert into school_subscriptions
@@ -79,8 +86,8 @@ router.post('/schools', async (req, res) => {
       [input.name, schoolCode]
     )).rows[0];
 
-    // Establish the new tenant inside this transaction before touching RLS tables.
-
+    // Establish tenant RLS context before inserting tenant-owned records.
+    await establishSchoolRlsContext(client, school.id);
 
     let user = (await client.query(
       `select id, name, email, status
@@ -882,7 +889,8 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
         school = inserted.rows[0] || null;
       }
       if (!school) throw httpError(503, 'A unique school code could not be generated. Please retry approval.');
-  
+      await establishSchoolRlsContext(client, school.id);
+
       const user = (await client.query("insert into users (role, name, email, password_hash, status) values ('admin', $1, $2, $3, 'active') returning id, name, email", [application.applicant_name, application.applicant_email, application.admin_password_hash])).rows[0];
       const membership = (await client.query("insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active') returning id", [school.id, user.id])).rows[0];
       await client.query('insert into settings (school_id, school_name, address, academic_year, principal) values ($1, $2, $3, $4, $5)', [school.id, application.school_name, application.address, application.academic_year, application.principal]);
