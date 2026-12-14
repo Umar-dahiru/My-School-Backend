@@ -18,4 +18,4 @@
 - Aligned Parent Portal school-link visibility with the shared subscription resolver, preserving read-only access during valid grace periods.
 - Corrected Tier 1 trial entitlement resolution so trial status does not implicitly elevate the tier.
 - Changed legacy announcement resend and mixed-channel announcement SMS requests to return HTTP 410 before any SMS queue/provider work.
-- Added regression tests; verification is pending the latest backend CI run.
+- Added regression tests; all three jobs passed in backend CI run `49393063328`.
