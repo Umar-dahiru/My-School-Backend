@@ -30,4 +30,9 @@ This file records decisions adopted from the Master Autonomous Agent Prompt. Pro
 - Seed tier prices with `ON CONFLICT DO NOTHING` so rerunning the staged migration cannot overwrite Platform Admin price changes.
 - Backfill active schools without a current subscription into the prompt's 14-day Tier 2 trial; this is a staged migration only and has not been run on production.
 - Preserve existing global user IDs and historical school memberships. For the new staff rule (one school per staff member), do not split or delete existing multi-school identities without a dedicated migration and preservation plan.
+- Publish the tier names and prices publicly through `/api/public/tiers`; tier catalogue rows are non-sensitive and readable without tenant context, while tier writes remain platform-admin-only.
+- Retire school and public legacy per-feature ordering/pricing APIs with HTTP 410; keep legacy records and tables for historical reference.
+- Retire SMS sending from the MVP with HTTP 410, including announcement SMS delivery. School email messaging remains a Tier 2 capability.
+- Treat analytics, custom document templates, custom report layouts, signatures and development assessment settings as Tier 3/Coming soon; preserve existing stored customizations but do not expose them in Tier 1/2.
+- Do not expose online payment submission until private payment-proof storage and tenant-scoped access are configured.
 - Do not accept a public evidence URL as a substitute for private payment-proof upload. Wait for private object storage and tenant-safe download authorization.
