@@ -91,7 +91,7 @@ test('announcement creation rejects email delivery when the email subscription i
   assert.deepEqual(api.checks, ['email_messaging']);
 });
 
-test('announcement channel selection checks both requested entitlements independently', async (t) => {
+test('retired SMS is rejected before checking other requested announcement channels', async (t) => {
   const api = await startApi({ smsActive: true, emailActive: false });
   t.after(() => api.close());
 
@@ -104,9 +104,9 @@ test('announcement channel selection checks both requested entitlements independ
     deferSend: true,
   });
 
-  assert.equal(response.status, 403);
-  assert.match(response.body.error, /Email messaging is not active/i);
-  assert.deepEqual(api.checks, ['email_messaging']);
+  assert.equal(response.status, 410);
+  assert.match(response.body.error, /SMS messaging is not available/i);
+  assert.deepEqual(api.checks, []);
 });
 
 
