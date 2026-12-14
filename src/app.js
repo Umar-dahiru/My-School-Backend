@@ -7,6 +7,7 @@ import { queryOne } from './db.js';
 import { createDatabaseReadinessHandler } from './utils/databaseReadiness.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from './utils/schoolDomain.js';
 import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
+import { requireSubscriptionAccess, requireTier } from './middleware/tierAccess.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
@@ -96,7 +97,7 @@ app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 
 
 // ---------- Everything below needs a valid login token ----------
-app.use('/api', authenticate, requireSchoolMembership);
+app.use('/api', authenticate, requireSchoolMembership, requireSubscriptionAccess, requireTier(1));
 app.use('/api/parent-links', parentLinkRoutes);
 app.use('/api/billing', createBillingRouter());
 
