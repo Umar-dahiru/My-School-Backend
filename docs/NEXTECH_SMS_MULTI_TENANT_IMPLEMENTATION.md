@@ -705,3 +705,13 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 - Student linking, school approval, parent dashboard data, and parent messaging remain mock-only. Parent authenticated endpoints for those capabilities are not implemented yet.
 - The parent schema migration remains staged and has not been applied. No database connection or migration execution was performed. Cloudflare, Render, and Vercel deployments were not performed.
 - Backend CI is running for the backend changes. Frontend CI status must be checked after the latest route/page commits. Email acceptance, OTP verification, parent login, and session revalidation still require integration testing against a database with the staged migration applied.
+
+## Parent-to-student linking and school approval — 14 December 2026
+
+- Added a tenant-scoped parent_student_links table with a composite school/student foreign key, unique parent/student/school relationship, pending/approved/rejected states, reviewer identity, review timestamps, and optional school note.
+- Parent link requests now require an authenticated, active, email-verified parent session, a school code, and a student admission number. The submitted parent email or phone must match the guardian email or phone already recorded on the active student record. The request is stored as pending and cannot expose student data before the match succeeds.
+- Parent link listing returns only the authenticated parent's own requests. School administrators can list requests only in their authenticated school and approve/reject pending requests. Parent account details are visible to a school only when a link request exists in that same tenant.
+- Replaced the mock parent school picker with a real school-code/admission-number form and request-status list. Added a school-admin review screen at /parent-link-requests.
+- Parent dashboard notifications, child profile data, and messaging are still mock-only; approved link rows are the authoritative relationship foundation but those read features are not yet integrated.
+- The parent identity and link migrations remain staged and unapplied. No production database operation, Cloudflare deployment, Render deployment, or Vercel deployment was performed.
+- Backend CI and frontend production build are pending for this milestone; live database integration tests for the new parent link RLS policies and approval flow remain required.
