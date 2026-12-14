@@ -101,3 +101,16 @@ create policy parent_student_links_tenant_or_platform on parent_student_links
     school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
     or current_setting('app.platform_auth', true) = 'true'
   );
+
+
+-- A school administrator may inspect the parent identity details only when
+-- that parent has a link request for a student in the administrator's tenant.
+create policy parent_accounts_school_link_review_read on parent_accounts
+  for select
+  using (
+    exists (
+      select 1 from parent_student_links l
+       where l.parent_id = parent_accounts.id
+         and l.school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    )
+  );
