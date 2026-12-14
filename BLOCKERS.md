@@ -49,14 +49,16 @@
 - **Production changes:** None.
 
 
-### BL-006 — Parent portal read access during grace may be denied
+### BL-006 — RESOLVED: Parent portal read access during grace
+**Status:** Fixed in commit `eac1e282`; regression tests passed in backend CI run `49393063328`.
 - **Impact:** Parents may lose access to already-linked school/student information during the configured read-only grace period.
 - **Evidence:** The parent school-link listing query permits rows when the stored status is `grace` and `grace_ends_at` is in the future, or when status is `active` and `ends_at` is null/future. The shared subscription resolver also interprets an `active` record whose `ends_at` has passed but whose `grace_ends_at` remains in the future as `grace`. The listing query does not mirror that transition rule, so it can exclude valid grace-period reads before a separate status update occurs.
 - **Safe path:** Align the parent listing predicate with the shared subscription resolver and add regression tests for active-but-expired-with-future-grace, explicit grace, ended, and Tier 1 states. Keep parent link creation/updates blocked during grace.
 - **Production changes:** None.
 
 
-### BL-007 — Legacy announcement SMS send returns the wrong retirement status
+### BL-007 — RESOLVED: Legacy announcement SMS send returns HTTP 410
+**Status:** Fixed in commits `c57e814e` and `27fbda1a`; regression tests passed in backend CI run `49393063328`.
 - **Impact:** Existing announcements with `sms_requested = true` do not receive the promised HTTP 410 retirement response when an admin calls the shared `POST /api/announcements/:id/send` endpoint.
 - **Evidence:** The announcement creation route rejects new SMS requests with HTTP 410, and the dedicated SMS routes use the SMS feature gate. However, the shared send route in `src/routes/messaging.js` checks `hasActiveFeature(SMS_MESSAGING)` first and returns HTTP 403 when false. The tier map intentionally marks SMS unavailable, so this branch is reached for legacy SMS announcements.
 - **Safe path:** Change the shared send route to return HTTP 410 whenever the stored announcement requests SMS, before any queue/provider call. Add a regression test proving no SMS job is queued and no provider is called. Preserve historical announcement and delivery records.
@@ -67,3 +69,5 @@
 - BL-006: parent school-link visibility now uses the shared subscription-state resolver, so an expired active term with a future grace deadline remains visible read-only; the response strips internal subscription fields. Added regression tests for grace, ended and Tier 1 trial cases.
 - BL-007: legacy `POST /api/announcements/:id/send` now returns HTTP 410 for stored SMS requests before checking email entitlement or invoking any queue/provider path. Mixed new announcement channel requests also prioritize the SMS retirement response. Added regression tests.
 - The fixes are committed on `feat/three-tier-billing-foundation`; they are not considered resolved until the latest PR-head CI passes.
+
+- Backend CI run `49393063328` passed all three jobs after the BL-006/BL-007 fixes. The blockers are closed; the broader release gates listed above remain open.
