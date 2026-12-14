@@ -381,6 +381,18 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    // These test tenants are provisioned after the migration backfill, so
+    // give each the same default Tier 2 trial that the Platform Admin
+    // provisioning/approval workflow creates for newly onboarded schools.
+    for (const schoolId of [schoolAId, schoolBId]) {
+      await client.query(
+        `insert into school_subscriptions
+           (school_id, tier_id, status, student_count_at_billing, trial_started_at, trial_ends_at)
+         select $1, id, 'trial', 0, now(), now() + interval '14 days'
+           from tiers where code = 'tier_2'`,
+        [schoolId],
+      );
+    }
     await client.query(
       `insert into school_domains (school_id, hostname, verification_status, verified_at, is_primary)
        values ($1, 'tenant-a.nextech.test', 'verified', now(), true),
