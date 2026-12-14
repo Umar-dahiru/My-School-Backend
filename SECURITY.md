@@ -1,0 +1,52 @@
+# Nextech SMS Security Checklist
+
+**Status: IN PROGRESS — not a security certification.**
+
+The checklist applies to every Tier 1 and Tier 2 feature and every changed endpoint. Mark an item complete only with source review and an automated test or runtime evidence.
+
+## Global controls
+- [ ] Tenant ID comes only from the authenticated school membership/JWT.
+- [ ] Every school-owned query is tenant-scoped and protected by forced RLS where applicable.
+- [ ] Cross-tenant reads return 403/404; cross-tenant writes are rejected.
+- [ ] Authentication is required on private endpoints.
+- [ ] Role authorization is checked server-side; users cannot grant themselves roles.
+- [ ] Tier authorization is checked server-side.
+- [ ] Trial/active/grace/ended state is enforced consistently; grace is read-only.
+- [ ] Inputs are schema-validated; SQL is parameterized.
+- [ ] User-generated content is safely escaped/sanitized.
+- [ ] Uploads validate MIME type, extension, size and content; use UUID object keys and private storage.
+- [ ] Login, OTP and invitation routes are rate-limited.
+- [ ] Sensitive actions record tenant, actor, action and timestamp.
+- [ ] Responses omit passwords, tokens, secrets and unnecessary internal identifiers.
+- [ ] Production errors do not expose stack traces, schema, SQL, or secrets.
+
+## Phase 1 — three-tier billing
+- [ ] Tier prices and minimum invoices are read from the database, not hardcoded in route logic.
+- [ ] Quote student count is calculated server-side for the authenticated school.
+- [ ] Quote snapshots price, minimum, count, period and total in integer kobo.
+- [ ] Client-supplied school ID, student count and amount are rejected/ignored.
+- [ ] Tier 3 cannot be selected or activated.
+- [ ] Payment proof is stored privately and authorized by school/Platform Admin context.
+- [ ] Platform Admin price changes are audited.
+- [ ] Existing feature-order/subscription history remains intact.
+- [ ] Tier/state middleware has happy-path, cross-tenant and denial tests.
+
+## Feature-level checklist
+A feature's checklist remains pending until its row is explicitly recorded in the feature audit/test evidence:
+- [ ] Tier 1 dashboard and records
+- [ ] Tier 1 staff, classes, subjects and assignments
+- [ ] Tier 1 attendance, assessment and result approval
+- [ ] Tier 1 fixed report templates and print/download
+- [ ] Tier 1 billing and subscription states
+- [ ] Tier 2 parent account, school links and parent data access
+- [ ] Tier 2 notifications and persistent parent/admin/teacher chat
+- [ ] Tier 2 exam questions and question bank
+- [ ] Tier 2 email broadcast/templates
+- [ ] Tier 2 fee categories and Paid/Owe status
+
+## Known security-policy differences
+- Current JWT expiry defaults to 8 hours; the target is 15-minute access plus 7-day refresh.
+- Current school login limit is 20 attempts per 15 minutes; target is 5/minute/IP.
+- Current parent OTP is 15 minutes / up to 10 attempts; target is 10 minutes / 3 attempts.
+- Current membership schema stores one role per school membership; target supports multiple roles.
+- Payment-proof private storage is not configured.
