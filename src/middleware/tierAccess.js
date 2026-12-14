@@ -19,7 +19,7 @@ export function resolveSubscriptionAccess(subscription, now = new Date()) {
     if (!Number.isFinite(trialEnd) || trialEnd <= timestamp) {
       return { state: 'ended', tierCode: subscription.tierCode, tierLevel, writeAllowed: false };
     }
-    return { state: 'trial', tierCode: subscription.tierCode, tierLevel: 2, writeAllowed: true, trialEndsAt: subscription.trialEndsAt };
+    return { state: 'trial', tierCode: subscription.tierCode, tierLevel, writeAllowed: true, trialEndsAt: subscription.trialEndsAt };
   }
 
   if (subscription.status === 'active') {
