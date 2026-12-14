@@ -4,6 +4,7 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { createSmsRouter } from '../src/routes/sms.js';
 import { createAnnouncementsRouter } from '../src/routes/announcements.js';
+import { assertAnnouncementChannelsAvailable } from '../src/routes/messaging.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
 const ADMIN = { id: '22222222-2222-4222-8222-222222222222', name: 'Test Admin', role: 'admin' };
@@ -106,4 +107,13 @@ test('announcement channel selection checks both requested entitlements independ
   assert.equal(response.status, 403);
   assert.match(response.body.error, /Email messaging is not active/i);
   assert.deepEqual(api.checks, ['email_messaging']);
+});
+
+
+test('legacy announcement send rejects stored SMS requests before channel work', () => {
+  assert.throws(
+    () => assertAnnouncementChannelsAvailable({ smsRequested: true }),
+    (error) => error.status === 410 && /SMS messaging is not available/i.test(error.message),
+  );
+  assert.doesNotThrow(() => assertAnnouncementChannelsAvailable({ smsRequested: false, emailRequested: true }));
 });
