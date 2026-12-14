@@ -13,3 +13,9 @@
 - Gated school analytics and custom result/document configuration as Tier 3/Coming soon.
 - Added current subscription and subscription-history endpoints plus React school subscription and Platform Admin pricing screens.
 - No production database migration, source deployment, or Vercel deployment performed.
+
+## 2026-12-14 — Subscription and retired-SMS corrections
+- Aligned Parent Portal school-link visibility with the shared subscription resolver, preserving read-only access during valid grace periods.
+- Corrected Tier 1 trial entitlement resolution so trial status does not implicitly elevate the tier.
+- Changed legacy announcement resend and mixed-channel announcement SMS requests to return HTTP 410 before any SMS queue/provider work.
+- Added regression tests; verification is pending the latest backend CI run.
