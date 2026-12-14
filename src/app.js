@@ -43,6 +43,7 @@ import platformRoutes from './routes/platform.js';
 import schoolFeatureRoutes from './routes/schoolFeatures.js';
 import documentTemplateRoutes from './routes/documentTemplates.js';
 import { createAiRouter } from './routes/ai.js';
+import { createBillingRouter } from './routes/billing.js';
 
 
 const app = express();
@@ -97,6 +98,7 @@ app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 // ---------- Everything below needs a valid login token ----------
 app.use('/api', authenticate, requireSchoolMembership);
 app.use('/api/parent-links', parentLinkRoutes);
+app.use('/api/billing', createBillingRouter());
 
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/students', studentRoutes);
