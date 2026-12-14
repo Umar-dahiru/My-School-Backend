@@ -12,6 +12,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Seeded Tier 1/2 prices and minimum invoices in integer kobo; Tier 3 is unavailable.
 - [x] Added server-side quote calculation and school tier catalogue / quote APIs.
 - [x] Added Platform Admin tier catalogue read and audited price/availability update endpoints.
+- [x] Added school-admin endpoints for current subscription status and recent subscription history.
 - [x] Added a 14-day Tier 2 trial backfill for existing active schools without any prior school subscription.
 - [x] Added transactional 14-day Tier 2 trial creation for newly provisioned and newly approved schools.
 - [x] Added disposable PostgreSQL migration harness coverage and initial billing / subscription middleware tests.
