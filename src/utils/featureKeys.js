@@ -50,19 +50,19 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     key: FEATURE_KEYS.SCHOOL_ANALYTICS,
     name: 'School Analytics',
     description: 'Access whole-school summary reports and analytics.',
-    routes: Object.freeze(['/api/school-report']),
+    routes: Object.freeze(['/api/school-report', '/api/overview']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.SMS_MESSAGING,
     name: 'SMS Messaging',
-    description: 'Send and manage school SMS messages and SMS announcement delivery.',
+    description: 'Retired from the MVP; SMS send and announcement delivery endpoints return HTTP 410.',
     routes: Object.freeze(['/api/sms', '/api/announcements (when channels.sms=true)', '/api/announcements/:id/send (when smsRequested=true)', '/api/announcements/:id/sms', '/api/announcements/:id/sms-fallback', '/api/announcements/:id/sms-status']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.DOCUMENT_DESIGNER,
     name: 'Document Designer',
     description: 'Create, validate, version, and publish school academic document templates.',
-    routes: Object.freeze(['/api/document-templates']),
+    routes: Object.freeze(['/api/document-templates', '/api/report-settings/signature', '/api/report-settings/layout', '/api/report-settings/development']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.AI_ASSISTANT,
