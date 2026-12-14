@@ -15,7 +15,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added school-admin endpoints for current subscription status and recent subscription history.
 - [x] Added React school subscription, quote/history, Platform Admin tier pricing, public landing-page tier pricing and Tier 3 Coming soon screens in frontend PR #28; frontend CI run 49376925961 passed.
 - [x] Removed school-facing SMS centre/navigation and announcement SMS controls; Tier 3 analytics and custom grading screens now show Coming soon.
-- [x] Verified current subscription and history endpoints in the latest passing backend CI run (49382561972).
+- [x] Verified current subscription and history endpoints in the latest passing backend CI run (49393063328).
 - [x] Added a public three-tier pricing catalogue for the landing page and retired the public per-feature pricing endpoint with HTTP 410.
 - [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
 - [x] Disabled SMS in the MVP: dedicated SMS API and announcement SMS requests return HTTP 410.
@@ -69,3 +69,5 @@ Re-run and pass CI on the latest PR #28 head; then address the remaining schema,
 - Parent school-link visibility now delegates to `resolveSubscriptionAccess`, including active-term expiry into a still-valid grace period; internal subscription fields are removed from the response.
 - Corrected the subscription resolver so a Tier 1 trial retains Tier 1 entitlements rather than being promoted to Tier 2 by the trial state.
 - Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. Latest CI is pending.
+
+- BL-006 (Parent Portal grace visibility) and BL-007 (legacy SMS resend retirement status) are closed following successful backend CI run `49393063328`.
