@@ -7,4 +7,8 @@
 - Added integer-kobo quote calculator, school tier catalogue endpoint and server-calculated quote endpoint.
 - Added Platform Admin tier read/update endpoints with audit logging and Tier 3 activation protection.
 - Added disposable PostgreSQL migration harness assertions and tier billing API/unit tests.
+- Added public three-tier pricing catalogue and retired public legacy feature pricing.
+- Disabled SMS APIs and announcement SMS delivery with HTTP 410; removed SMS centre and controls from the React school UI.
+- Gated school analytics and custom result/document configuration as Tier 3/Coming soon.
+- Added current subscription and subscription-history endpoints plus React school subscription and Platform Admin pricing screens.
 - No production database migration, source deployment, or Vercel deployment performed.
