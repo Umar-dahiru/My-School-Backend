@@ -25,6 +25,12 @@ function currentSchoolId() {
 
 const PARENT_AUDIENCES = ['parents_all', 'parents_level', 'parents_class'];
 
+export function assertAnnouncementChannelsAvailable(announcement) {
+  if (announcement.smsRequested) {
+    throw httpError(410, 'SMS messaging is not available in the Nextech MVP.');
+  }
+}
+
 
 // What the "New announcement" window needs to know about each way of sending.
 // (The SMS wallet and account details are on the SMS page.)
@@ -98,11 +104,8 @@ async function loadAnnouncement(id) {
 // ---------------------------------------------------------------
 router.post('/:id/send', adminOnly, async (req, res) => {
   const announcement = await loadAnnouncement(req.params.id);
+  assertAnnouncementChannelsAvailable(announcement);
   const result = {};
-
-  if (announcement.smsRequested && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
-    throw httpError(403, 'SMS messaging is not active for your school in the current term.');
-  }
 
   if (announcement.emailRequested && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
     throw httpError(403, 'Email messaging is not active for your school in the current term.');
