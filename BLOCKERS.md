@@ -47,3 +47,10 @@
 - **Evidence:** Audit PR #27 was opened at 18:13 UTC and backend implementation PR #28 at 18:18 UTC on 14 December 2026. Audit PR #27 remains draft/unmerged; its addendum records the deviation.
 - **Safe path:** Keep audit and implementation PRs draft. Complete review and disposition of the audit findings, then explicitly accept the baseline before merging implementation. Reconcile the audit's current-main inventory with the feature-branch changes and do not represent Phase 0 as accepted.
 - **Production changes:** None.
+
+
+### BL-006 — Parent portal read access during grace may be denied
+- **Impact:** Parents may lose access to already-linked school/student information during the configured read-only grace period.
+- **Evidence:** The parent school-link listing query permits rows when the stored status is `grace` and `grace_ends_at` is in the future, or when status is `active` and `ends_at` is null/future. The shared subscription resolver also interprets an `active` record whose `ends_at` has passed but whose `grace_ends_at` remains in the future as `grace`. The listing query does not mirror that transition rule, so it can exclude valid grace-period reads before a separate status update occurs.
+- **Safe path:** Align the parent listing predicate with the shared subscription resolver and add regression tests for active-but-expired-with-future-grace, explicit grace, ended, and Tier 1 states. Keep parent link creation/updates blocked during grace.
+- **Production changes:** None.
