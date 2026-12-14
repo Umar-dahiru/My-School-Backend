@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, transaction, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
+import { authenticate } from '../middleware/auth.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 
 const router = Router();
@@ -151,7 +152,7 @@ router.post('/parent-login', loginLimiter, async (req, res) => {
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
-router.post('/parent-school-link', async (req, res) => {
+router.post('/parent-school-link', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = parentLinkSchema.parse(req.body);
   const parent = await runWithPlatformContext(() => queryOne(
@@ -199,7 +200,7 @@ router.post('/parent-school-link', async (req, res) => {
   res.status(201).json({ ...result, school: { id: school.id, name: school.name, schoolCode: school.school_code } });
 });
 
-router.get('/parent-school-links', async (req, res) => {
+router.get('/parent-school-links', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const links = await runWithPlatformContext(() => query(
     `select l.id, l.school_id as "schoolId", s.name as "schoolName",
