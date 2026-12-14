@@ -20,6 +20,21 @@ export async function authenticate(req, _res, next) {
     throw httpError(401, 'Session expired. Sign in again.');
   }
 
+  if (payload.kind === 'parent') {
+    const parent = await runWithPlatformContext(() => queryOne(
+      `select id, full_name, email, phone, status, email_verified_at
+         from parent_accounts where id = $1`,
+      [payload.sub]
+    ));
+    if (!parent || parent.status !== 'active' || !parent.email_verified_at) {
+      throw httpError(401, 'This parent account is unavailable.');
+    }
+    return runWithPlatformContext(() => {
+      req.user = { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone || '', role: 'parent', isParent: true };
+      return next();
+    });
+  }
+
   if (payload.kind === 'platform_admin') {
     const platformAdmin = await runWithPlatformContext(() => queryOne(
       `select u.id, u.name, u.email, u.phone, u.status,
