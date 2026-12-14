@@ -228,3 +228,18 @@ No irreversible migration or production write is justified by the audit alone. T
 This is a source inventory and targeted static review, not a certification that every file, SQL statement, endpoint, background job, storage path, or deployed runtime has been exhaustively tested. Some feature classifications are based on page/route/schema presence and the existing requirements/tenant audit documents. Items marked complete still require the final acceptance tests and production smoke tests specified above.
 
 **Audit conclusion:** The current application is a strong multi-tenant foundation, but it is not the requested three-tier MVP. The first major workstream is an additive billing/state conversion and entitlement remapping. Parent portal, staff roles/invites, fixed report templates, fee status, persistent chat, question bank, cancellations and security policy alignment are substantial MVP gaps.
+
+
+## 14. Audit sequencing deviation and follow-up review — 14 December 2026
+
+The required phase order was not fully observed. The baseline audit pull request (#27) was opened as a draft at 18:13 UTC, and the three-tier backend implementation pull request (#28) was opened at 18:18 UTC, before the audit had been reviewed, accepted or merged. The frontend implementation pull request (#28 in the frontend repository) followed later. This is a process deviation from step 1 above and must remain visible in release tracking; it is not evidence that the audit was accepted.
+
+The implementation branches have since been reviewed selectively. They are still draft and unmerged. The review identified the following release-blocking checks:
+- The production billing quote's student-count rule must be validated against the intended historical term-start population. Current active-status plus admission-date logic cannot reliably reconstruct students who were active at term start but later became inactive, and legacy rows with no admission date are treated as pre-term enrolments.
+- The global school middleware and its ordering must be tested through the real Express application, including public, auth, Platform Admin, parent, and billing routes. Unit tests of the isolated subscription middleware do not prove the mounted application behaves correctly.
+- Tier/state enforcement must be verified for every school-owned API, including route-level feature-gate use and parent endpoints mounted before the global school middleware.
+- The new additive migration requires exact production-schema/role/RLS rehearsal and populated legacy-data testing. Its filename is dated 2026-12-19, later than the audit date; correct the migration naming convention before release without changing migration contents blindly.
+- The parent portal still has source-audited mock-data and persistent-chat gaps recorded above; subscription gates do not make those workflows complete.
+- Frontend build/syntax CI is green, but there is no browser E2E proof for quote calculation, tier gating, parent access, or Platform Admin price changes.
+
+No production migration, production database write, Cloudflare deployment, or Vercel production deployment has been performed. Both implementation PRs remain draft. Do not merge either implementation PR until the audit is accepted, the findings above are resolved or explicitly dispositioned, and the full release gates are satisfied.
