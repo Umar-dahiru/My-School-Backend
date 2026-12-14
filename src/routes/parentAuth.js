@@ -22,7 +22,7 @@ const signupSchema = z.object({
 });
 const verifySchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
-  code: z.string().regex(/^\\d{6}$/),
+  code: z.string().regex(/^\d{6}$/),
 });
 const parentLinkSchema = z.object({
   schoolCode: z.string().trim().min(2).max(40),
@@ -178,7 +178,7 @@ router.post('/parent-school-link', authenticate, async (req, res) => {
     if (!student) throw httpError(404, 'The admission number was not found at this school.');
     const emailMatches = Boolean(student.guardian_email) &&
       student.guardian_email.trim().toLowerCase() === parent.email.trim().toLowerCase();
-    const phoneDigits = (value) => String(value || '').replace(/\\D/g, '');
+    const phoneDigits = (value) => String(value || '').replace(/\D/g, '');
     const parentPhone = phoneDigits(parent.phone);
     const guardianPhone = phoneDigits(student.guardian_phone);
     const phoneMatches = parentPhone.length >= 10 && guardianPhone.length >= 10 &&
