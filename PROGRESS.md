@@ -21,6 +21,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Gated school analytics routes as Tier 3 (HTTP 402 Coming soon).
 - [x] Added least-privilege SQL grants for the application roles on the tier/subscription/quote/payment tables without granting BYPASSRLS.
 - [x] Updated the disposable tenant fixtures to create their default Tier 2 trials and assert Tier 1 core access plus cross-tenant student isolation.
+- [x] Corrected Platform Admin onboarding transactions to set both platform authorization and the new tenant RLS context before inserting school-owned records.
 
 ## In progress
 - [ ] Obtain a fresh CI run on the latest PR #28 head and pass syntax, unit/API, disposable PostgreSQL migration/RLS and Worker dry-run jobs.
