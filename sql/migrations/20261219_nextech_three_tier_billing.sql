@@ -139,7 +139,7 @@ join tiers t on t.code = 'tier_2'
 where s.status = 'active'
   and not exists (
     select 1 from school_subscriptions ss
-    where ss.school_id = s.id and ss.status in ('trial', 'active', 'grace')
+    where ss.school_id = s.id
   );
 
 do $$
