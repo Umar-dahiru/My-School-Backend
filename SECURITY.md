@@ -31,7 +31,7 @@ The checklist applies to every Tier 1 and Tier 2 feature and every changed endpo
 - [x] Existing feature-order/subscription history remains intact.
 - [x] Tier/state middleware has happy-path, cross-tenant and denial tests.
 
-Evidence for the checked Phase 1 controls: backend CI run 49375976172 passed the JavaScript/API, disposable PostgreSQL migration/RLS and Cloudflare Worker dry-run jobs. The disposable PostgreSQL test verifies that a restricted non-BYPASSRLS application role can read public tier prices without tenant/platform context while tier writes remain platform-only.
+Evidence for the checked Phase 1 controls: backend CI run 49377376351 passed the JavaScript/API, disposable PostgreSQL migration/RLS and Cloudflare Worker dry-run jobs. The disposable PostgreSQL test verifies that a restricted non-BYPASSRLS application role can read public tier prices without tenant/platform context while tier writes remain platform-only; legacy billing routes are denied without database access.
 
 ## Feature-level checklist
 A feature's checklist remains pending until its row is explicitly recorded in the feature audit/test evidence:
