@@ -18,6 +18,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
 - [x] Disabled SMS in the MVP: dedicated SMS API and announcement SMS requests return HTTP 410.
 - [x] Gated custom report layouts, signatures and development assessment settings as Tier 3; school analytics now displays Coming soon.
+- [x] Disabled new custom grading configuration as Tier 3 while retaining previously saved school grading settings for compatibility.
 - [x] Added a 14-day Tier 2 trial backfill for existing active schools without any prior school subscription.
 - [x] Added transactional 14-day Tier 2 trial creation for newly provisioned and newly approved schools.
 - [x] Added disposable PostgreSQL migration harness coverage and initial billing / subscription middleware tests.
