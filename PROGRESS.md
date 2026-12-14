@@ -25,8 +25,9 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
 
 ## In progress
-- [ ] Obtain a fresh CI run on the latest PR #28 head and pass syntax, unit/API, disposable PostgreSQL migration/RLS and Worker dry-run jobs.
-- [ ] Review the global subscription middleware and every route-level Tier 1/Tier 2 gate for correct authorization and public-route bypass.
+- [x] Latest CI run 49373046480 passed all three jobs: JavaScript syntax and automated tests, disposable PostgreSQL migration/RLS integration, and Cloudflare Worker dry-run.
+- [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
+- [ ] Complete a second-pass route inventory and role-by-role authorization review.
 - [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
