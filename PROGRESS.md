@@ -15,7 +15,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added school-admin endpoints for current subscription status and recent subscription history.
 - [x] Added React school subscription, quote/history, Platform Admin tier pricing, public landing-page tier pricing and Tier 3 Coming soon screens in frontend PR #28; frontend CI run 49376925961 passed.
 - [x] Removed school-facing SMS centre/navigation and announcement SMS controls; Tier 3 analytics and custom grading screens now show Coming soon.
-- [x] Verified current subscription and history endpoints in the latest passing backend CI run (49373554443).
+- [x] Verified current subscription and history endpoints in the latest passing backend CI run (49382561972).
 - [x] Added a public three-tier pricing catalogue for the landing page and retired the public per-feature pricing endpoint with HTTP 410.
 - [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
 - [x] Disabled SMS in the MVP: dedicated SMS API and announcement SMS requests return HTTP 410.
@@ -35,7 +35,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
 
 ## In progress
-- [x] Latest backend-head CI run 49377857406 passed (all workflow jobs completed successfully).
+- [x] Latest backend PR-head CI run 49382561972 passed all three jobs: JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
 - [ ] Complete a second-pass route inventory and role-by-role authorization review; the latest review identified the need for mounted-app tests covering middleware ordering and all pre-gate route groups.
 - [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
@@ -48,7 +48,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
 - No production Cloudflare or Vercel deployment has been made for this branch.
-- The earlier duplicated-import CI failure was corrected. Latest backend-head CI run 49377857406 is green; latest frontend-head CI runs 49377156173, 49377156168 and 49377156272 are green.
+- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49382561972 is green; latest frontend PR-head CI runs 49377156173, 49377156168 and 49377156272 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
