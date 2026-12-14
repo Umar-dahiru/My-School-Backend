@@ -22,6 +22,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added least-privilege SQL grants for the application roles on the tier/subscription/quote/payment tables without granting BYPASSRLS.
 - [x] Updated the disposable tenant fixtures to create their default Tier 2 trials and assert Tier 1 core access plus cross-tenant student isolation.
 - [x] Corrected Platform Admin onboarding transactions to set both platform authorization and the new tenant RLS context before inserting school-owned records.
+- [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
 
 ## In progress
 - [ ] Obtain a fresh CI run on the latest PR #28 head and pass syntax, unit/API, disposable PostgreSQL migration/RLS and Worker dry-run jobs.
