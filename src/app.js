@@ -9,6 +9,7 @@ import { hostnameFromOrigin, resolveSchoolByHostname } from './utils/schoolDomai
 import { authenticate, requireSchoolMembership, platformAdminOnly } from './middleware/auth.js';
 import { requireSubscriptionAccess, requireTier } from './middleware/tierAccess.js';
 import { errorHandler, notFound } from './middleware/errors.js';
+import { httpError } from './middleware/errors.js';
 
 import authRoutes from './routes/auth.js';
 import parentAuthRoutes from './routes/parentAuth.js';
@@ -125,7 +126,11 @@ app.use('/api/exam-papers', examRoutes);
 app.use('/api/school-report', schoolReportRoutes);
 app.use('/api/results', resultsRoutes);
 app.use('/api/overview', overviewRoutes);
-app.use('/api/school-features', schoolFeatureRoutes);
+// Legacy per-feature ordering is retained in the database for history, but the
+// MVP exposes only the three subscription tiers to schools.
+app.use('/api/school-features', (_req, _res, next) => {
+  next(httpError(410, 'Per-feature billing has been retired. Choose a Nextech subscription tier instead.'));
+});
 app.use('/api/document-templates', documentTemplateRoutes);
 app.use('/api/ai', createAiRouter({ aiConfig: config.ai }));
 
