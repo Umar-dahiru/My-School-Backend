@@ -157,4 +157,21 @@ begin
   end loop;
 end $$;
 
+
+-- Application roles need SQL privileges in addition to the RLS policies above.
+-- Neither role receives BYPASSRLS; row visibility remains tenant/platform-context
+-- controlled. Support the established Worker role and the named API role.
+do $grants$
+begin
+  if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
+    grant select, update on tiers to nextech_worker;
+    grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_worker;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'nextech_api') then
+    grant select, update on tiers to nextech_api;
+    grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_api;
+  end if;
+end
+$grants$;
+
 commit;
