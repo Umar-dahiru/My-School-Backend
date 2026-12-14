@@ -56,11 +56,23 @@ export function createBillingRouter(dependencies = {}) {
       throw httpError(409, 'School academic year and current term must be configured before requesting a quote.');
     }
 
+    const period = await queryOne(
+      `select term_begins::text as "termStartDate"
+         from report_periods
+        where school_id = $1 and academic_year = $2 and term = $3`,
+      [tenantId, settings.academicYear, settings.term]
+    );
+    if (!period?.termStartDate) {
+      throw httpError(409, 'Set the current term start date in Report Settings before requesting a subscription quote.');
+    }
+
     const enrollment = await queryOne(
       `select count(*)::int as "studentCount"
          from students
-        where school_id = $1 and status = 'Active'`,
-      [tenantId]
+        where school_id = $1
+          and status = 'Active'
+          and coalesce(admission_date, created_at::date) <= $2::date`,
+      [tenantId, period.termStartDate]
     );
     const quote = calculateTierQuote({
       studentCount: Number(enrollment?.studentCount || 0),
@@ -70,12 +82,12 @@ export function createBillingRouter(dependencies = {}) {
 
     const created = await queryOne(
       `insert into billing_quotes
-         (school_id, tier_id, academic_year, term, student_count,
+         (school_id, tier_id, academic_year, term, term_start_date, student_count,
           price_per_student_kobo, minimum_invoice_kobo, total_kobo,
           status, expires_at, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, 'quoted', now() + interval '30 minutes', $9)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'quoted', now() + interval '30 minutes', $10)
        returning id, expires_at as "expiresAt", created_at as "createdAt"`,
-      [tenantId, tier.id, settings.academicYear, settings.term,
+      [tenantId, tier.id, settings.academicYear, settings.term, period.termStartDate,
         quote.studentCount, quote.pricePerStudentKobo, quote.minimumInvoiceKobo,
         quote.totalKobo, req.user.id]
     );
@@ -85,6 +97,7 @@ export function createBillingRouter(dependencies = {}) {
       tier: { id: tier.id, code: tier.code, name: tier.name },
       academicYear: settings.academicYear,
       term: settings.term,
+      termStartDate: period.termStartDate,
       ...quote,
       expiresAt: created.expiresAt,
     });
