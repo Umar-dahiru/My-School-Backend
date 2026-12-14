@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { query, queryOne, transaction, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { authenticate } from '../middleware/auth.js';
+import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 
 const router = Router();
@@ -168,6 +169,23 @@ router.post('/parent-school-link', authenticate, async (req, res) => {
   if (!school) throw httpError(404, 'We could not find an active school with that code.');
 
   const result = await runWithTenantContext(school.id, async () => {
+    const subscription = await queryOne(
+      `select ss.status, ss.trial_ends_at as "trialEndsAt",
+              ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
+              t.code as "tierCode"
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1
+          and ss.status in ('trial', 'active', 'grace')
+        order by ss.created_at desc
+        limit 1`,
+      [school.id]
+    );
+    const access = resolveSubscriptionAccess(subscription);
+    if (!['trial', 'active'].includes(access.state) || access.tierLevel < 2 || !access.writeAllowed) {
+      throw httpError(402, 'This school needs an active Tier 2 subscription to use the Parent Portal.');
+    }
+
     const student = await queryOne(
       `select id, guardian_email, guardian_phone
          from students
@@ -213,7 +231,23 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
        join classes c on c.id = st.class_id and c.school_id = l.school_id
+      join lateral (
+        select ss.status, ss.trial_ends_at, ss.grace_ends_at, ss.ends_at,
+               t.code as tier_code
+          from school_subscriptions ss
+          join tiers t on t.id = ss.tier_id
+         where ss.school_id = l.school_id
+           and ss.status in ('trial', 'active', 'grace')
+         order by ss.created_at desc
+         limit 1
+      ) subscription on true
       where l.parent_id = $1
+        and subscription.tier_code in ('tier_2', 'tier_3')
+        and (
+          (subscription.status = 'trial' and subscription.trial_ends_at > now())
+          or (subscription.status = 'active' and (subscription.ends_at is null or subscription.ends_at > now()))
+          or (subscription.status = 'grace' and subscription.grace_ends_at > now())
+        )
       order by l.requested_at desc`,
     [req.user.id]
   ));
