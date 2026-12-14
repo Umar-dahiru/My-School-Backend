@@ -243,3 +243,14 @@ The implementation branches have since been reviewed selectively. They are still
 - Frontend build/syntax CI is green, but there is no browser E2E proof for quote calculation, tier gating, parent access, or Platform Admin price changes.
 
 No production migration, production database write, Cloudflare deployment, or Vercel production deployment has been performed. Both implementation PRs remain draft. Do not merge either implementation PR until the audit is accepted, the findings above are resolved or explicitly dispositioned, and the full release gates are satisfied.
+
+
+## 15. Follow-up verification — 14 December 2026
+
+The backend implementation branch subsequently corrected two defects identified during the targeted review:
+- Parent school-link visibility now delegates to the shared subscription-state resolver. An active subscription whose term has expired but whose grace deadline remains in the future continues to expose existing parent links read-only; ended grace and Tier 1 remain excluded. The resolver also now preserves the actual tier level during trial state.
+- The legacy announcement resend endpoint now returns HTTP 410 for stored SMS requests before checking email entitlements or invoking queue/provider operations. New mixed-channel announcements also reject retired SMS before evaluating email access.
+
+Regression tests for these changes passed in backend CI run `49393063328`; all three jobs passed: database-independent JavaScript/API tests (187 tests), disposable PostgreSQL migration/RLS integration, and Cloudflare Worker bundle validation. No deployment or production database change occurred.
+
+These corrections close the targeted parent-grace and retired-SMS defects only. They do not close the broader audit findings: historical term-start student counts, mounted-app authorization coverage, production-schema/role/RLS rehearsal, parent chat and mock-data gaps, payment-proof storage/workflow, browser E2E, backup/restore, or audit acceptance. The migration filename remains future-dated (`2026-12-19`) relative to this audit and must be corrected through a reviewed branch change before release.
