@@ -58,7 +58,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
     },
     async queryOne(sql, params = []) {
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
-      if (/from tiers\\s+where id = \\$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
+      if (/from tiers\s+where id = \$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
       if (sql.includes('from students')) return { studentCount };
       if (sql.includes('insert into billing_quotes')) return {
@@ -139,7 +139,7 @@ test('quote rejects unavailable Tier 3', async (t) => {
   const db = billingDatabase();
   const original = db.queryOne;
   db.queryOne = async (sql, params = []) => {
-    if (/from tiers\\s+where id = \\$1/i.test(sql)) return {
+    if (/from tiers\s+where id = \$1/i.test(sql)) return {
       id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
       pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', isAvailable: false,
     };
