@@ -60,6 +60,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
       if (/from tiers\s+where id = \$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
+      if (sql.includes('from report_periods')) return { termStartDate: '2026-09-01' };
       if (sql.includes('from students')) return { studentCount };
       if (sql.includes('insert into billing_quotes')) return {
         id: '55555555-5555-4555-8555-555555555555',
@@ -115,12 +116,14 @@ test('quote derives tenant and enrolled student count from authenticated server 
   });
   assert.equal(response.status, 201);
   assert.equal(response.body.studentCount, 100);
+  assert.equal(response.body.termStartDate, '2026-09-01');
   assert.equal(response.body.totalKobo, 3000000);
   const countQuery = db.calls.find((call) => call.sql.includes('from students'));
-  assert.deepEqual(countQuery.params, [SCHOOL_ID]);
+  assert.deepEqual(countQuery.params, [SCHOOL_ID, '2026-09-01']);
   const insert = db.calls.find((call) => call.sql.includes('insert into billing_quotes'));
   assert.equal(insert.params[0], SCHOOL_ID);
-  assert.equal(insert.params[4], 100);
+  assert.equal(insert.params[4], '2026-09-01');
+  assert.equal(insert.params[5], 100);
 });
 
 test('quote rejects client-supplied tenant, student count or amount', async (t) => {
