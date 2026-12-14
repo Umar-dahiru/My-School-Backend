@@ -21,10 +21,10 @@
 - **Safe path:** Validate null-admission records and school data quality before invoicing. For future terms, persist a term-start enrollment snapshot or add an auditable enrollment history model. Do not infer historical student status from today's status without documenting the limitation.
 - **Production changes:** None.
 
-### BL-004 — Fresh CI verification is pending after test-role cleanup correction
-- **Impact:** PR #28 cannot be considered merge-ready while the latest head has no verified green CI.
-- **Evidence:** Run 49372784558 passed syntax/tests and Worker dry-run. PostgreSQL migration/RLS, Tier 1 access, cross-tenant isolation and new school approval all passed. It failed only during test teardown because the temporary `nextech_tenant_probe` role still held grants on tier billing tables. The test harness now runs `DROP OWNED BY` before dropping the role; this cleanup correction is not yet verified by a fresh CI run.
-- **Safe path:** Obtain a fresh run for the latest PR head, inspect full job logs, and fix every failure. Do not merge or deploy based only on the source correction.
+### BL-004 — Initial CI passed; full authorization review remains
+- **Impact:** CI is green, but PR #28 is not merge-ready until route-by-route role and tenant authorization review is complete.
+- **Evidence:** Run 49373046480 passed syntax/tests, disposable PostgreSQL migration/RLS integration, and Worker dry-run. New school approval and default Tier 2 trial creation passed in the disposable database. No production database or deployment was touched.
+- **Safe path:** Complete the remaining route inventory, add tests for tier-specific access and subscription transitions, and keep payment-proof upload blocked until private R2 is configured.
 - **Production changes:** None.
 
 ## Resolved
