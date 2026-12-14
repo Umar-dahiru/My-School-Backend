@@ -61,3 +61,11 @@ Re-run and pass CI on the latest PR #28 head; then address the remaining schema,
 - The current quote query cannot reconstruct historical active enrolment for students who later became inactive; nullable admission dates are treated as pre-term enrolment. A verified term-start snapshot or defensible history model is required before production billing.
 - The current unit tests exercise the subscription middleware in isolation. Mounted Express application tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement.
 - Subscription status and history endpoints are implemented, but payment submission/review, renewals, and complete subscription lifecycle automation remain outstanding.
+
+
+## Latest backend corrections — 14 December 2026
+- Reordered announcement channel validation so retired SMS requests return HTTP 410 before any email entitlement checks.
+- Retired the legacy announcement resend path for records with `sms_requested = true`; it now rejects before queue/provider calls.
+- Parent school-link visibility now delegates to `resolveSubscriptionAccess`, including active-term expiry into a still-valid grace period; internal subscription fields are removed from the response.
+- Corrected the subscription resolver so a Tier 1 trial retains Tier 1 entitlements rather than being promoted to Tier 2 by the trial state.
+- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. Latest CI is pending.
