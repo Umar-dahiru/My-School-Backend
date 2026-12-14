@@ -18,6 +18,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Removed duplicated source content from `src/routes/platform.js` that caused a JavaScript parse failure.
 - [x] Corrected the quote student-count query to use the actual student schema (which has no `created_at` column).
 - [x] Disabled the legacy school-side optional-feature ordering API with HTTP 410 while retaining historical billing tables and records.
+- [x] Gated school analytics routes as Tier 3 (HTTP 402 Coming soon).
 
 ## In progress
 - [ ] Obtain a fresh CI run on the latest PR #28 head and pass syntax, unit/API, disposable PostgreSQL migration/RLS and Worker dry-run jobs.
