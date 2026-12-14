@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { queryOne } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { loadAttention, loadCoverage } from '../utils/insights.js';
 
 const router = Router();
 
 router.use(adminOnly);
+router.use(requireFeature('school_analytics'));
 
 
 // The numbers for the "Needs attention" strip.
