@@ -21,15 +21,17 @@ The checklist applies to every Tier 1 and Tier 2 feature and every changed endpo
 - [ ] Production errors do not expose stack traces, schema, SQL, or secrets.
 
 ## Phase 1 — three-tier billing
-- [ ] Tier prices and minimum invoices are read from the database, not hardcoded in route logic.
-- [ ] Quote student count is calculated server-side for the authenticated school.
-- [ ] Quote snapshots price, minimum, count, period and total in integer kobo.
-- [ ] Client-supplied school ID, student count and amount are rejected/ignored.
-- [ ] Tier 3 cannot be selected or activated.
+- [x] Tier prices and minimum invoices are read from the database, not hardcoded in route logic.
+- [x] Quote student count is calculated server-side for the authenticated school.
+- [x] Quote snapshots price, minimum, count, period and total in integer kobo.
+- [x] Client-supplied school ID, student count and amount are rejected/ignored.
+- [x] Tier 3 cannot be selected or activated.
 - [ ] Payment proof is stored privately and authorized by school/Platform Admin context.
-- [ ] Platform Admin price changes are audited.
-- [ ] Existing feature-order/subscription history remains intact.
-- [ ] Tier/state middleware has happy-path, cross-tenant and denial tests.
+- [x] Platform Admin price changes are audited.
+- [x] Existing feature-order/subscription history remains intact.
+- [x] Tier/state middleware has happy-path, cross-tenant and denial tests.
+
+Evidence for the checked Phase 1 controls: backend CI run 49375164065 passed the JavaScript/API, disposable PostgreSQL migration/RLS and Cloudflare Worker dry-run jobs. A further public-tier RLS test is pending after the policy was opened for anonymous read-only catalogue access.
 
 ## Feature-level checklist
 A feature's checklist remains pending until its row is explicitly recorded in the feature audit/test evidence:
