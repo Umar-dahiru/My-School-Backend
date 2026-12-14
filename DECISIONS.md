@@ -33,6 +33,7 @@ This file records decisions adopted from the Master Autonomous Agent Prompt. Pro
 - Publish the tier names and prices publicly through `/api/public/tiers`; tier catalogue rows are non-sensitive and readable without tenant context, while tier writes remain platform-admin-only.
 - Retire school and public legacy per-feature ordering/pricing APIs with HTTP 410; keep legacy records and tables for historical reference.
 - Retire SMS sending from the MVP with HTTP 410, including announcement SMS delivery. School email messaging remains a Tier 2 capability.
+- Disable new custom grading configuration as a Tier 3 capability; retain previously saved grading settings for existing schools so historical score interpretation is not silently changed.
 - Treat analytics, custom document templates, custom report layouts, signatures and development assessment settings as Tier 3/Coming soon; preserve existing stored customizations but do not expose them in Tier 1/2.
 - Do not expose online payment submission until private payment-proof storage and tenant-scoped access are configured.
 - Do not accept a public evidence URL as a substitute for private payment-proof upload. Wait for private object storage and tenant-safe download authorization.
