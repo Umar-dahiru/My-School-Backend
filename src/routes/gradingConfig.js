@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { LEVELS, defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
 
 const router = Router();
@@ -15,7 +16,7 @@ router.get('/', async (req, res) => {
   res.json({ levels: configs, defaults: defaultLevelConfigs() });
 });
 
-router.put('/', adminOnly, async (req, res) => {
+router.put('/', adminOnly, requireFeature('document_designer'), async (req, res) => {
   const input = payloadSchema.parse(req.body);
   let config;
   try { config = validateLevelConfig(input.config); }
