@@ -71,7 +71,10 @@ export function createBillingRouter(dependencies = {}) {
          from students
         where school_id = $1
           and status = 'Active'
-          and coalesce(admission_date, created_at::date) <= $2::date`,
+          -- Legacy student rows have no created_at column. A missing admission
+          -- date is treated as pre-term enrollment; dated admissions after the
+          -- term began are excluded from this term's billing snapshot.
+          and (admission_date is null or admission_date <= $2::date)`,
       [tenantId, period.termStartDate]
     );
     const quote = calculateTierQuote({
