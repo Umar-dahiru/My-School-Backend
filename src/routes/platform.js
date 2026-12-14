@@ -438,7 +438,7 @@ router.patch('/tiers/:id', async (req, res) => {
     )).rows[0];
     if (!previous) throw httpError(404, 'Subscription tier not found.');
     if (previous.code === 'tier_3' && input.isAvailable === true) {
-      throw httpError(409, 'Tier 3 is Coming soon and cannot be enabled for the MVP.');
+      throw httpError(402, 'Coming soon.');
     }
 
     const next = {
