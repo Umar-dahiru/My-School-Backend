@@ -88,6 +88,7 @@ export function createSubscriptionAccess(dependencies = {}) {
     if (![1, 2, 3].includes(requiredLevel)) throw new TypeError('A valid tier level is required.');
     return async (req, _res, next) => {
       try {
+        if (req.path === '/billing' || req.path.startsWith('/billing/')) return next();
         if (requiredLevel === 3) return next(httpError(402, 'Coming soon.'));
         const access = req.subscription || await load(req);
         req.subscription = access;
