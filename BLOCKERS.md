@@ -2,6 +2,12 @@
 
 ## Open blockers
 
+### BL-000 — Payment-proof storage and submission workflow
+- **Impact:** Payment proof upload, payment submission, Platform Admin review and subscription activation are not complete.
+- **Evidence:** The current Cloudflare Worker has no private R2 bucket binding. No payment upload or review endpoint is exposed, and the frontend intentionally does not offer a payment submission button.
+- **Safe path:** Approve/configure a private R2 bucket and Worker binding with strict MIME/content/size validation, tenant-scoped reads, object-key isolation, retention and audit policy; then implement submission/review/activation and E2E tests.
+- **Production changes:** None.
+
 ### BL-001 — Private payment-proof object storage
 - **Impact:** The required payment-proof upload and submission/review workflow cannot be implemented safely yet.
 - **Evidence:** The last inspected Cloudflare Worker architecture exposes Hyperdrive but no R2 bucket binding. Existing attachment helpers do not establish a reusable private object-storage service for payment evidence.
