@@ -54,3 +54,10 @@
 - **Evidence:** The parent school-link listing query permits rows when the stored status is `grace` and `grace_ends_at` is in the future, or when status is `active` and `ends_at` is null/future. The shared subscription resolver also interprets an `active` record whose `ends_at` has passed but whose `grace_ends_at` remains in the future as `grace`. The listing query does not mirror that transition rule, so it can exclude valid grace-period reads before a separate status update occurs.
 - **Safe path:** Align the parent listing predicate with the shared subscription resolver and add regression tests for active-but-expired-with-future-grace, explicit grace, ended, and Tier 1 states. Keep parent link creation/updates blocked during grace.
 - **Production changes:** None.
+
+
+### BL-007 — Legacy announcement SMS send returns the wrong retirement status
+- **Impact:** Existing announcements with `sms_requested = true` do not receive the promised HTTP 410 retirement response when an admin calls the shared `POST /api/announcements/:id/send` endpoint.
+- **Evidence:** The announcement creation route rejects new SMS requests with HTTP 410, and the dedicated SMS routes use the SMS feature gate. However, the shared send route in `src/routes/messaging.js` checks `hasActiveFeature(SMS_MESSAGING)` first and returns HTTP 403 when false. The tier map intentionally marks SMS unavailable, so this branch is reached for legacy SMS announcements.
+- **Safe path:** Change the shared send route to return HTTP 410 whenever the stored announcement requests SMS, before any queue/provider call. Add a regression test proving no SMS job is queued and no provider is called. Preserve historical announcement and delivery records.
+- **Production changes:** None.
