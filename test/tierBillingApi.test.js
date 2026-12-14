@@ -180,8 +180,8 @@ test('quote rejects unavailable Tier 3', async (t) => {
   const response = await api.request('/quote', {
     method: 'POST', body: JSON.stringify({ tierId: TIER_3_ID }),
   });
-  assert.equal(response.status, 409);
-  assert.match(response.body.error, /not available/i);
+  assert.equal(response.status, 402);
+  assert.match(response.body.error, /Coming soon/i);
 });
 
 test('quote refuses to operate without authenticated tenant context', async (t) => {
@@ -213,7 +213,7 @@ test('Platform Admin cannot enable Tier 3', async (t) => {
   const response = await api.request(`/tiers/${TIER_3_ID}`, {
     method: 'PATCH', body: JSON.stringify({ isAvailable: true }),
   });
-  assert.equal(response.status, 409);
+  assert.equal(response.status, 402);
   assert.match(response.body.error, /Coming soon/i);
   assert.equal(calls.length, 1);
 });
