@@ -17,6 +17,30 @@ export function createPlatformRouter(dependencies = {}) {
   } = dependencies;
   const router = Router();
 
+  async function startTierTwoTrial(client, schoolId, actorUserId) {
+    const result = await client.query(
+      `insert into school_subscriptions
+         (school_id, tier_id, status, student_count_at_billing,
+          price_per_student_kobo_snapshot, minimum_invoice_kobo_snapshot,
+          amount_due_kobo, trial_started_at, trial_ends_at, created_by)
+       select $1, id, 'trial', 0, price_per_student_kobo,
+              minimum_invoice_kobo, 0, now(), now() + interval '14 days', $2
+         from tiers
+        where code = 'tier_2' and is_available = true
+       returning id, trial_ends_at as "trialEndsAt"`,
+      [schoolId, actorUserId]
+    );
+    if (!result.rowCount) {
+      throw httpError(503, 'Tier 2 is not configured; the school trial could not be started.');
+    }
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.subscription_trial_started', 'school_subscription', $2, $3::jsonb)`,
+      [actorUserId, result.rows[0].id, JSON.stringify({ schoolId, tierCode: 'tier_2', trialEndsAt: result.rows[0].trialEndsAt })]
+    );
+    return result.rows[0];
+  }
+
 // Platform school registry, provisioning, lifecycle, feature catalog, and
 // payment review APIs. All write operations record platform audit events.
 const provisionSchema = z.object({
@@ -105,6 +129,7 @@ router.post('/schools', async (req, res) => {
        values ($1, $2, $3, $4, $5)`,
       [school.id, input.name, input.address, input.academicYear, input.principal]
     );
+    await startTierTwoTrial(client, school.id, req.user.id);
 
     await client.query(
       `insert into school_code_history (school_id, previous_code, new_code, changed_by, reason)
@@ -861,6 +886,7 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
       const user = (await client.query("insert into users (role, name, email, password_hash, status) values ('admin', $1, $2, $3, 'active') returning id, name, email", [application.applicant_name, application.applicant_email, application.admin_password_hash])).rows[0];
       const membership = (await client.query("insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active') returning id", [school.id, user.id])).rows[0];
       await client.query('insert into settings (school_id, school_name, address, academic_year, principal) values ($1, $2, $3, $4, $5)', [school.id, application.school_name, application.address, application.academic_year, application.principal]);
+      await startTierTwoTrial(client, school.id, req.user.id);
       await client.query("insert into school_code_history (school_id, previous_code, new_code, changed_by, reason) values ($1, null, $2, $3, 'Approved public school registration')", [school.id, school.schoolCode, req.user.id]);
       const updated = (await client.query("update school_registration_applications set status = 'approved', review_note = $1, reviewed_by = $2, reviewed_at = now(), school_id = $3, updated_at = now(), admin_password_hash = '' where id = $4 returning id, status, review_note as \"reviewNote\", school_id as \"schoolId\"", [input.note, req.user.id, school.id, applicationId])).rows[0];
       await client.query("insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details) values ($1, 'school.application_approved', 'school_registration_application', $2, $3::jsonb)", [req.user.id, applicationId, JSON.stringify({ schoolId: school.id, schoolCode: school.schoolCode, administratorEmail: user.email })]);
