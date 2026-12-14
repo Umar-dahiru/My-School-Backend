@@ -1,32 +1,38 @@
 # Nextech SMS MVP Progress
 
-**STATUS: IN_PROGRESS**
+**STATUS: IN_PROGRESS — Phase 1 foundation is under verification; not production-ready.**
 
 ## Current phase
-Phase 1 — Foundation (three-tier billing).
+Phase 1 — three-tier billing foundation and entitlement transition.
 
-## Completed
-- [x] Created the cross-repository Phase 0 baseline audit in `AUDIT.md`.
-- [x] Committed the audit on `feat/mvp-audit` (commit `df37a84`) and opened draft PR #27.
-- [x] Confirmed the current main branch uses ten optional per-term feature entitlements; the requested three-tier per-student billing model is not implemented.
-- [x] Added an additive staged migration for tiers, school subscriptions, billing quotes, and payments.
-- [x] Added the server-side integer-kobo quote calculator and school tier-list / quote API.
+## Completed on the feature branch
+- [x] Cross-repository Phase 0 baseline audit added in `AUDIT.md` and submitted as draft PR #27.
+- [x] Confirmed the current main branch uses ten optional per-term feature entitlements; the three-tier per-student model was not previously implemented.
+- [x] Added an additive staged schema for tiers, school subscriptions, quote snapshots and payment records; legacy feature billing tables remain intact.
+- [x] Seeded Tier 1/2 prices and minimum invoices in integer kobo; Tier 3 is unavailable.
+- [x] Added server-side quote calculation and school tier catalogue / quote APIs.
 - [x] Added Platform Admin tier catalogue read and audited price/availability update endpoints.
-- [x] Added disposable PostgreSQL migration harness coverage for tier seeds, RLS tables, and the default trial backfill.
-- [x] Added API/unit tests for quote calculation, tenant-derived student counts, strict request validation, Tier 3 unavailability, and Platform Admin Tier 3 protection.
+- [x] Added a 14-day Tier 2 trial backfill for existing active schools without any prior school subscription.
+- [x] Added transactional 14-day Tier 2 trial creation for newly provisioned and newly approved schools.
+- [x] Added disposable PostgreSQL migration harness coverage and initial billing / subscription middleware tests.
+- [x] Removed duplicated source content from `src/routes/platform.js` that caused a JavaScript parse failure.
+- [x] Corrected the quote student-count query to use the actual student schema (which has no `created_at` column).
 
 ## In progress
-- [ ] Run backend CI on the Phase 1 pull request and fix any failures.
-- [ ] Complete tier subscription/state middleware and route-level tier mapping.
-- [ ] Implement payment proof storage and payment submission/review workflow.
-- [ ] Replace optional-module entitlement gates with Tier 1/Tier 2 entitlement mapping without revoking existing access.
-- [ ] Add subscription history, grace/read-only and ended/restricted handling.
+- [ ] Obtain a fresh CI run on the latest PR #28 head and pass syntax, unit/API, disposable PostgreSQL migration/RLS and Worker dry-run jobs.
+- [ ] Review the global subscription middleware and every route-level Tier 1/Tier 2 gate for correct authorization and public-route bypass.
+- [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
+- [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
+- [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
+- [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
+- [ ] Complete frontend billing, school subscription and Platform Admin workflows.
 
-## Verified limitations
-- Payment proof upload is blocked pending private object storage (Cloudflare R2 binding and access policy are not currently configured on the Worker).
-- The current production database has not been migrated. All new SQL remains staged.
-- No code has been deployed to production.
-- Full browser E2E and exhaustive endpoint security review remain outstanding.
+## Verified limitations and release gates
+- Payment proof upload is intentionally not exposed until private object storage is configured.
+- The production database has not been migrated; all new SQL remains staged.
+- No production Cloudflare or Vercel deployment has been made for this branch.
+- The last observed CI run (49359969598) failed in all three jobs because of duplicated imports/module content in `src/routes/platform.js`. The source correction is committed, but a fresh run for the latest head has not yet been observed.
+- Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
-Open/update the Phase 1 PR, run CI including disposable PostgreSQL migration/RLS tests, and address failures before merging.
+Re-run and pass CI on the latest PR #28 head; then address the remaining schema, authorization and workflow gaps before considering merge.
