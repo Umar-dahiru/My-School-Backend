@@ -682,3 +682,15 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 - Added the school-login “Forgot your password?” action, API methods, `/reset-password` route, and school password reset page in the React frontend. Platform Admin recovery remains on its separate endpoints and route.
 - Frontend CI passed and Vercel production deployment `dpl_3fSP3k3RqWa8ntHH455EZNCyBAPq` reached READY for commit `2f931402042968f1f2816ce9b477ba40c91f56cf`; the live `/reset-password` route returned HTTP 200.
 - Backend CI passed for commit `e4f7f10235af286f629e613cf37e81cde95118bc`. The new migration is committed but has **not** been applied to production, and the Cloudflare Worker has **not** been deployed with the new routes. Email delivery and end-to-end school reset/login remain unverified until migration and backend deployment are completed.
+
+
+## Implementation progress — Parent Portal password recovery foundation — 14 December 2026
+
+- Confirmed school-staff password recovery already exists at `POST /api/auth/forgot-school-password` and `POST /api/auth/reset-school-password`. It is scoped to an active school membership, requires the school code and registered email, uses generic account-enumeration-resistant responses, rate limits, SHA-256 token digests, 30-minute expiry, one-time use, and bcrypt cost 12. The request route only reports delivery acceptance when the email service returns `accepted: true`.
+- Added parent recovery endpoints in `src/routes/parentAuth.js`: `POST /api/auth/forgot-parent-password` and `POST /api/auth/reset-parent-password`. The flow only sends to active, email-verified parent accounts, uses the same generic-response/rate-limit/token-expiry/single-use/password-hashing controls, and requires Brevo/provider acceptance before returning delivery confirmation.
+- Mounted the parent recovery router under `/api/auth`.
+- Staged `migrations/20261214_parent_accounts_and_password_resets.sql` to introduce a global parent identity and parent reset-token store, both protected by forced RLS and explicit platform transaction context. The migration has **not** been applied to any database.
+- Added Parent Portal forgot-password and reset-password pages, API calls, route registration, and a forgot-password entry point on the parent signup screen.
+- Important dependency: the existing Parent Portal signup, six-digit verification, parent login, student linking, dashboard, and messaging flows remain demo-only. No parent account can currently be created/verified through production API, and there is no production parent login/session implementation yet. The recovery UI therefore becomes operational only after the parent account onboarding/authentication foundation is completed and the staged migration is reviewed/applied.
+- No database connection, migration execution, seed/reset, Cloudflare deployment, Render deployment, or Vercel deployment was performed as part of this work.
+- Automated CI and live email delivery have not yet been verified for these new commits. Brevo acceptance, inbox delivery, link opening, and successful password reset remain separate verification steps.
