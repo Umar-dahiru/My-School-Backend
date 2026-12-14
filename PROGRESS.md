@@ -35,7 +35,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
 
 ## In progress
-- [x] Latest backend PR-head CI run 49382561972 passed all three jobs: JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
+- [x] Latest backend PR-head CI run 49393063328 passed all three jobs: 187 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
 - [ ] Complete a second-pass route inventory and role-by-role authorization review; the latest review identified the need for mounted-app tests covering middleware ordering and all pre-gate route groups.
 - [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
@@ -48,7 +48,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
 - No production Cloudflare or Vercel deployment has been made for this branch.
-- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49382561972 is green; latest frontend PR-head CI runs 49377156173, 49377156168 and 49377156272 are green.
+- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49393063328 is green; latest frontend PR-head CI runs 49377156173, 49377156168 and 49377156272 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
