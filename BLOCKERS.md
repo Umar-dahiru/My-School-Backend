@@ -29,6 +29,7 @@
 - **Production changes:** None.
 
 ## Resolved
+- **BL-008 — Parent token isolation on generic account settings:** Static route review found that `/api/auth/profile`, `/api/auth/language`, and `/api/auth/change-password` each authenticated a token but did not reject Parent Portal identities. These handlers operate on the school/platform `users` table, while parents use `parent_accounts`. Added an explicit non-parent guard to all three handlers and regression tests for parent denial plus school/platform account allowance. Verification is pending CI; no production data changed.
 - Duplicated imports/module source in `src/routes/platform.js` was removed from the Phase 1 branch.
 - Quote student-count SQL no longer references the nonexistent `students.created_at` column.
 - The application role now has explicit table privileges for tier/subscription/quote/payment tables; RLS remains enabled and forced.
