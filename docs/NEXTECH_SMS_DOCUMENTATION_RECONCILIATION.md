@@ -37,7 +37,9 @@ The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES
 - No production Neon migration was run. The tier and enrollment-history migrations remain staged in source.
 - No production data was reset, truncated, overwritten or otherwise changed by this documentation task.
 - Frontend PR #28 and documentation PR #29 are merged; the frontend `main` commit is `1b325e20bf36b6477013664be2d866f887da983a`.
-- Vercel status checks on that frontend `main` commit report deployment rate limiting for all five configured projects, with the message `Deployment rate limited — retry in 24 hours`. Treat production frontend deployment as failed/not confirmed until a successful deployment is verified.
+- Render static site `Nextech Testing React` (`srv-dcfh28avcj2c73d6965g`, `https://nextech-testing-react.onrender.com`) is connected to frontend repository `main`, publishes `react-app/dist`, and has a `live` deploy for frontend commit `1b325e20bf36b6477013664be2d866f887da983a`. This verifies the Render deploy completed. It remains a testing service; role-based/two-school browser E2E and production cutover are still release gates.
+- Separate Render static site `Nextech Testing` (`srv-dccah7jrjlhs73eh0v8g`) still tracks `nextech/platform-admin-portal` and serves the repository root. It is not aligned to current `main`; do not treat it as the current deployment of the merged subscription UI.
+- Vercel checks reported deployment rate limiting for all five configured projects. Render is the active frontend hosting target while that limit is unresolved.
 
 ## Open release gates
 
@@ -49,8 +51,9 @@ The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES
 6. Validate representative historical enrollment counts and term start dates against approved school registers using a protected production-data copy.
 7. Rehearse additive migrations on a populated copy; verify backups and restore before production application.
 8. Verify the merged frontend PR #28 against backend API compatibility and complete role-based/two-school browser E2E.
-9. Retry or otherwise resolve Vercel deployment rate limiting, then verify the actual production deployment SHA and health checks.
-10. Verify Cloudflare and Vercel deployed commit SHAs, health endpoints, monitoring and rollback separately. Do not treat source merge or CI success as deployment proof.
+9. Continue frontend testing on Render `Nextech Testing React`; complete role-based/two-school browser E2E before any production cutover.
+10. Resolve whether the vanilla root app or React workspace is the intended production entry point, then align the chosen Render static site to the approved branch and publish directory.
+11. Verify Cloudflare and Render deployed commit SHAs, health endpoints, monitoring and rollback separately. Do not treat source merge or CI success as deployment proof.
 
 ## Documentation interpretation rules
 
