@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { handleAsNodeRequest } from 'cloudflare:node';
 import process from 'node:process';
+import { classifyWorkerHealthRequest, databaseUnavailableResponse } from './utils/workerHealth.js';
 
 let runtimePromise;
 
@@ -66,11 +67,7 @@ function getRuntime() {
 export default {
   async fetch(request, _workerEnv, _ctx) {
     let client;
-    const pathname = new URL(request.url).pathname;
-    const isLivenessProbe = request.method === 'GET' &&
-      (pathname === '/' || pathname === '/api/health');
-    const isDatabaseReadinessProbe = request.method === 'GET' &&
-      pathname === '/api/health/db';
+    const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
     try {
       const { pg, runWithDatabaseClient } = await getRuntime();
@@ -93,17 +90,7 @@ export default {
     } catch (error) {
       console.error('Nextech API request failed:', error?.message || 'Unknown error');
       if (isDatabaseReadinessProbe) {
-        return Response.json(
-          {
-            ok: false,
-            databaseConnected: false,
-            schoolSchemaReady: false,
-            domainRoutingReady: false,
-            reportCardFeesReady: false,
-            domainTableAccessible: false,
-          },
-          { status: 503 },
-        );
+        return databaseUnavailableResponse();
       }
       return Response.json(
         { ok: false, error: 'The API could not process this request.' },
