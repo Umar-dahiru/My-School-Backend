@@ -87,6 +87,7 @@ router.post('/', adminOnly, async (req, res) => {
 });
 
 router.put('/:id', adminOnly, async (req, res) => {
+  const sectionId = z.string().uuid().parse(req.params.id);
   const input = z.object({
     name: sectionName.optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
@@ -104,7 +105,7 @@ router.put('/:id', adminOnly, async (req, res) => {
   await transaction(async (client) => {
     const current = await client.query(
       'select id, name, status from school_sections where school_id = $1 and id = $2 for update',
-      [req.user.schoolId, req.params.id]
+      [req.user.schoolId, sectionId]
     );
     if (!current.rowCount) throw httpError(404, 'Section not found.');
     const previousName = current.rows[0].name;
@@ -113,7 +114,7 @@ router.put('/:id', adminOnly, async (req, res) => {
     if (nextName !== previousName) {
       const duplicate = await client.query(
         'select 1 from school_sections where school_id = $1 and id <> $2 and lower(name) = lower($3)',
-        [req.user.schoolId, req.params.id, nextName]
+        [req.user.schoolId, sectionId, nextName]
       );
       if (duplicate.rowCount) throw httpError(409, 'A section with that name already exists.');
     }
@@ -145,7 +146,7 @@ router.put('/:id', adminOnly, async (req, res) => {
     if (nextName !== previousName) {
       await client.query(
         'update school_sections set name = $1, updated_at = now() where school_id = $2 and id = $3',
-        [nextName, req.user.schoolId, req.params.id]
+        [nextName, req.user.schoolId, sectionId]
       );
       // The tenant-scoped foreign keys cascade the class and section-setting keys.
       await client.query(
@@ -172,7 +173,7 @@ router.put('/:id', adminOnly, async (req, res) => {
               status = coalesce($2, status),
               updated_at = now()
         where school_id = $3 and id = $4`,
-      [input.sortOrder ?? null, input.status ?? null, req.user.schoolId, req.params.id]
+      [input.sortOrder ?? null, input.status ?? null, req.user.schoolId, sectionId]
     );
 
     if (input.electivesEnabled !== undefined) {
@@ -197,7 +198,7 @@ router.put('/:id', adminOnly, async (req, res) => {
     await logActivity(req.user, 'School section updated', nextName, client);
   });
 
-  res.json((await listSections(req.user.schoolId)).find((item) => item.id === req.params.id));
+  res.json((await listSections(req.user.schoolId)).find((item) => item.id === sectionId));
 });
 
 export default router;
