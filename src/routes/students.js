@@ -15,10 +15,8 @@ const router = Router();
 // ---------------------------------------------------------------
 // Validation
 //
-// Admission numbers have two parts: the prefix the admin sets in Settings
-// (for example "2026/2027/") and the number typed when adding a student
-// (for example "0001"). Together: 2026/2027/0001. Each admission number can
-// only be used once.
+// Admission numbers are stored exactly as entered by the school.
+// Historical values with prefixes remain unchanged and unique within each school.
 // ---------------------------------------------------------------
 const optionalDate = z.preprocess(
   (value) => (value === '' ? null : value),
@@ -37,7 +35,7 @@ const studentFields = {
   electiveSubjectId: z.preprocess((value) => value === '' ? null : value, z.string().uuid().nullable().optional()),
 };
 
-// Adding a student: only the number part is typed.
+// Adding a student: store the full admission number supplied by the administrator.
 const createSchema = z.object({
   ...studentFields,
   admissionNumber: z
@@ -55,7 +53,7 @@ const updateSchema = z.object({
   classId: z.string().uuid(),
 });
 
-// Excel import: the number alone (0001) or the full number (2026/2027/0001).
+// Excel import: preserve the admission number supplied in the workbook.
 const importRowSchema = z.object({
   ...studentFields,
   admissionNo: z.string().trim().min(1, 'Required'),
