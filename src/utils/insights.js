@@ -7,7 +7,7 @@ function requireSchoolId() {
   return schoolId;
 }
 
-const LEVEL_ORDER = `array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`;
+const LEVEL_ORDER = `coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999)`;
 
 
 /**
