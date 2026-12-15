@@ -2,7 +2,7 @@
 
 **Snapshot date:** 15 December 2026  
 **Scope:** Backend and frontend GitHub repositories, documentation, merge state and recorded CI/deployment workflow evidence.  
-**Purpose:** Establish one consistent engineering reference after the backend audit and billing PRs were merged.
+**Purpose:** Establish one consistent engineering reference after the backend audit, billing, frontend subscription UI, and documentation PRs were merged.
 
 ## Verified merge state
 
@@ -10,7 +10,9 @@
 |---|---|---|---|
 | `Umar-dahiru/My-School-Backend` | PR #27 — MVP baseline audit | Merged 15 Dec 2026 | `bc91da9387dd1e13c8dac666e38314024872d509` |
 | `Umar-dahiru/My-School-Backend` | PR #28 — three-tier billing foundation | Merged 15 Dec 2026 | `3047e67022f6db7a046a53b1d93b6ec2f82fda91` |
-| `Umar-dahiru/My-school-frontend` | PR #28 — three-tier subscriptions UI | Open; not merged | Feature branch remains separate from frontend `main` |
+| `Umar-dahiru/My-school-frontend` | PR #28 — three-tier subscriptions UI | Merged 15 Dec 2026, 05:38 UTC | `a407cd43205b541e9c4d66fa9228bf4e6e3f0692` |
+| `Umar-dahiru/My-School-Backend` | PR #29 — documentation reconciliation | Merged 15 Dec 2026, 05:31 UTC | `27b45afb16c603e0e864c13fad196b77b5723252` |
+| `Umar-dahiru/My-school-frontend` | PR #29 — frontend documentation correction | Merged 15 Dec 2026, 05:40 UTC | `1b325e20bf36b6477013664be2d866f887da983a` |
 
 ## Authoritative MVP billing model
 
@@ -26,7 +28,7 @@ The merged backend foundation includes tier catalogue/pricing, school tier quote
 
 ## Current frontend architecture
 
-The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES-module application. The React 18/Vite/Tailwind project is staged under `react-app/`; it is not yet the root production entry point. The three-tier subscription UI PR #28 is open and unmerged. Consequently, backend `main` and frontend `main` are not yet aligned on the new subscription experience.
+The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES-module application. The React 18/Vite/Tailwind project is staged under `react-app/`; it is not yet the root production entry point. The three-tier subscription UI PR #28 is merged into frontend `main`. The backend and frontend source branches now both contain the three-tier billing foundation and UI, although payment-proof submission/review and full subscription lifecycle remain incomplete.
 
 ## Verification and deployment state
 
@@ -34,8 +36,8 @@ The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES
 - The Cloudflare deploy workflow was skipped for the ordinary merge push; no Cloudflare deployment is confirmed by this reconciliation.
 - No production Neon migration was run. The tier and enrollment-history migrations remain staged in source.
 - No production data was reset, truncated, overwritten or otherwise changed by this documentation task.
-- Frontend PR #28 remains unmerged; its earlier feature-branch CI success does not establish that frontend `main` includes the new UI.
-- Earlier checks recorded Vercel deployment quota limitations. Recheck the actual deployment state separately before release.
+- Frontend PR #28 and documentation PR #29 are merged; the frontend `main` commit is `1b325e20bf36b6477013664be2d866f887da983a`.
+- Vercel status checks on that frontend `main` commit report deployment rate limiting for all five configured projects, with the message `Deployment rate limited — retry in 24 hours`. Treat production frontend deployment as failed/not confirmed until a successful deployment is verified.
 
 ## Open release gates
 
@@ -46,8 +48,9 @@ The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES
 5. Run browser E2E for quote calculation, Tier 3 denial, subscription history, Platform Admin price updates and core school workflows.
 6. Validate representative historical enrollment counts and term start dates against approved school registers using a protected production-data copy.
 7. Rehearse additive migrations on a populated copy; verify backups and restore before production application.
-8. Reconcile and merge frontend PR #28 only after reviewing its current diff, backend API compatibility and required checks.
-9. Verify Cloudflare and Vercel deployed commit SHAs, health endpoints, monitoring and rollback separately. Do not treat source merge or CI success as deployment proof.
+8. Verify the merged frontend PR #28 against backend API compatibility and complete role-based/two-school browser E2E.
+9. Retry or otherwise resolve Vercel deployment rate limiting, then verify the actual production deployment SHA and health checks.
+10. Verify Cloudflare and Vercel deployed commit SHAs, health endpoints, monitoring and rollback separately. Do not treat source merge or CI success as deployment proof.
 
 ## Documentation interpretation rules
 
@@ -60,4 +63,4 @@ The frontend repository root remains the existing vanilla HTML/CSS/JavaScript ES
 
 ## Safety boundary
 
-This reconciliation changes documentation only. It does not run migrations, connect to Neon, change production records, alter secrets/environment variables, deploy Cloudflare/Vercel/Render, or merge the frontend PR.
+This reconciliation changes documentation only. It does not run migrations, connect to Neon, change production records, alter secrets/environment variables, or deploy Cloudflare/Vercel/Render.
