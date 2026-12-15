@@ -24,7 +24,7 @@
 
 ### BL-004 — Mounted-app authorization review and browser E2E
 - **Impact:** Green CI does not prove the full Express mount order, role matrix, tier gates, or browser billing flows are correct; PR #28 is not merge-ready.
-- **Evidence:** Latest backend PR-head CI run 49393063328 passed all three jobs, including 187 database-independent tests and disposable PostgreSQL migration/RLS integration. Frontend-head CI runs 49377156173 (React build), 49377156168 (static checks), and 49377156272 (grading syntax) passed. Existing tier tests exercise middleware in isolation, not every route mounted in the real app. No production database or deployment was touched.
+- **Evidence:** Latest backend PR-head CI run 49459769094 passed all three jobs, including 194 database-independent tests, disposable PostgreSQL migration/RLS integration and Cloudflare Worker bundle validation. Frontend enrollment-snapshot UI passed CI runs 49459756553, 49459756610 and 49459756601, including the React production build. Existing tier tests exercise middleware in isolation, not every route mounted in the real app. No production database or deployment was touched.
 - **Safe path:** Add mounted-app tests for public/auth/platform/parent/billing/school routes, test every changed endpoint by school role and tier, and run browser E2E for quote, tier denial, subscription history and Platform Admin price changes.
 - **Production changes:** None.
 
