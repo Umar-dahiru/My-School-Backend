@@ -9,14 +9,28 @@ export function createPublicFeaturesRouter(dependencies = {}) {
   const router = Router();
 
   router.get('/tiers', async (_req, res) => {
-    const { rows } = await query(
-      `select code, name,
-              price_per_student_kobo as "pricePerStudentKobo",
-              minimum_invoice_kobo as "minimumInvoiceKobo",
-              currency, is_available as "isAvailable", sort_order as "sortOrder"
-         from tiers
-        order by sort_order`
-    );
+    let rows;
+    try {
+      ({ rows } = await query(
+        `select code, name,
+                price_per_student_kobo as "pricePerStudentKobo",
+                minimum_invoice_kobo as "minimumInvoiceKobo",
+                currency, is_available as "isAvailable", sort_order as "sortOrder"
+           from tiers
+          order by sort_order`
+      ));
+    } catch (error) {
+      if (error.code === '42P01') {
+        console.error(JSON.stringify({
+          event: 'public_tier_catalogue_schema_unavailable',
+          code: error.code,
+          table: error.table || null,
+          schema: error.schema || null,
+        }));
+        throw httpError(503, 'Subscription plans are temporarily unavailable. Please retry shortly.');
+      }
+      throw error;
+    }
     res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({ data: rows });
   });
