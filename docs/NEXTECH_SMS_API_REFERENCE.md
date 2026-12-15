@@ -104,6 +104,9 @@ The announcements list is a different response contract: `GET /api/announcements
 | PUT | `/api/classes/:id/subjects` | Replace/update class subjects |
 | GET | `/api/classes/:id/subjects` | Read class subjects |
 | DELETE | `/api/classes/:id` | Delete class |
+| GET | `/api/sections/` | List this school's configured education sections and section settings |
+| POST | `/api/sections/` | Create a school section |
+| PUT | `/api/sections/:id` | Rename, reorder, activate/deactivate, or update section policies and grading configuration |
 | GET | `/api/subjects/` | List subjects |
 | GET | `/api/subjects/:id/classes` | Read classes using a subject |
 | POST | `/api/subjects/` | Create subject |
