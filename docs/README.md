@@ -1,3 +1,7 @@
+> **Documentation status — 15 December 2026:** The active MVP billing model is three-tier per-student subscriptions. `NEXTECH_SMS_FEATURE_BILLING_DESIGN.md` is a superseded historical design; `NEXTECH_SMS_DATABASE_DICTIONARY.md` is a historical schema inventory and does not certify production migration state. Backend PR #27 and #28 are merged; frontend subscription UI PR #28 remains open/unmerged. Start with the [cross-repository documentation reconciliation](NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md) for current merge state, authoritative billing rules, and release gates.
+
+---
+
 # Nextech SMS — Documentation Index
 
 This directory contains the product, engineering, API, data, and operational references for Nextech SMS.
