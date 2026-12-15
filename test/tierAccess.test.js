@@ -10,13 +10,14 @@ const SCHOOL_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_SCHOOL_ID = '99999999-9999-4999-8999-999999999999';
 const NOW = new Date('2026-12-14T12:00:00.000Z');
 
-async function start(subscription, method = 'GET', path = '/tier1') {
+async function start(subscription, method = 'GET', path = '/tier1', queryOneOverride = null) {
   const calls = [];
   const access = createSubscriptionAccess({
     currentTenantId: () => null,
     now: () => NOW,
-    queryOne: async (_sql, params) => {
+    queryOne: async (sql, params) => {
       calls.push(params);
+      if (queryOneOverride) return queryOneOverride(sql, params);
       return subscription;
     },
   });
@@ -48,6 +49,19 @@ async function start(subscription, method = 'GET', path = '/tier1') {
     },
   };
 }
+
+test('missing subscription tables fail closed with a retryable 503', async (t) => {
+  const api = await start(null, 'GET', '/tier1', async () => {
+    const error = new Error('relation "school_subscriptions" does not exist');
+    error.code = '42P01';
+    error.table = 'school_subscriptions';
+    throw error;
+  });
+  t.after(() => api.close());
+  const response = await api.request('/tier1', 'GET');
+  assert.equal(response.status, 503);
+  assert.match(response.body.error, /subscription service is temporarily unavailable/i);
+});
 
 test('trial subscription grants Tier 2 access for reads and writes before expiry', async (t) => {
   const api = await start({
