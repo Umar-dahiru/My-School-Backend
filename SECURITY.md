@@ -60,10 +60,10 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - Backend CI run `49393063328` passed all three jobs, including the JavaScript/API test suite and disposable PostgreSQL migration/RLS integration.
 
 
-## 15 December 2026 — Enrollment billing controls (CI pending)
+## 15 December 2026 — Enrollment billing controls (verified in CI)
 - Added forced tenant RLS to enrollment baselines, append-only enrollment events and approved billing snapshots.
 - Application roles receive SELECT/INSERT only on the history/snapshot tables; no application UPDATE/DELETE grants are issued.
 - Student insert, status/admission-date update and deletion events are recorded by database triggers. The history table deliberately does not cascade-delete when a student record is removed.
 - Platform Admin snapshot approval is guarded by the platform-admin route mount, requires a rationale, records the actor/time and writes a platform audit event. It is restricted to terms on or before the school's history baseline.
 - Quote logic derives the school from authenticated tenant context, uses Africa/Lagos midnight as the term boundary, stores the enrollment source and snapshot ID, and fails closed if pre-baseline evidence is missing.
-- Automated test and disposable PostgreSQL RLS verification are pending on the latest feature-branch commit; do not treat these controls as release-certified until CI passes.
+- Backend CI run `49459769094` passed 194 JavaScript/API tests, the disposable PostgreSQL migration/RLS integration and the Cloudflare Worker bundle validation. Frontend CI runs `49459756553`, `49459756610` and `49459756601` passed, including the React production build. This verifies the feature-branch implementation, not a production migration or deployment.
