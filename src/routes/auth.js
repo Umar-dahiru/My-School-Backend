@@ -15,12 +15,16 @@ import { sendBlock, isEmailConfigured } from '../services/email.js';
 
 const router = Router();
 
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
+export const LOGIN_RATE_LIMIT = Object.freeze({
+  windowMs: 60 * 1000,
+  limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many login attempts. Try again in 15 minutes.' },
+});
+
+const loginLimiter = rateLimit({
+  ...LOGIN_RATE_LIMIT,
+  message: { error: 'Too many login attempts. Try again in one minute.' },
 });
 
 const loginSchema = z.object({
