@@ -75,7 +75,7 @@ Re-run CI after documentation updates; then complete mounted-app authorization t
 - Retired the legacy announcement resend path for records with `sms_requested = true`; it now rejects before queue/provider calls.
 - Parent school-link visibility now delegates to `resolveSubscriptionAccess`, including active-term expiry into a still-valid grace period; internal subscription fields are removed from the response.
 - Corrected the subscription resolver so a Tier 1 trial retains Tier 1 entitlements rather than being promoted to Tier 2 by the trial state.
-- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. Latest CI is pending.
+- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. The latest follow-up verification is included in backend CI run `49459769094`.
 
 - BL-006 (Parent Portal grace visibility) and BL-007 (legacy SMS resend retirement status) are closed following successful backend CI run `49393063328`.
 
