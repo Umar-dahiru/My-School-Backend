@@ -88,7 +88,15 @@ export default {
         () => handleAsNodeRequest(3000, request),
       );
     } catch (error) {
-      console.error('Nextech API request failed:', error?.message || 'Unknown error');
+      // Correlate Worker-level failures without exposing request secrets or SQL details.
+      console.error(JSON.stringify({
+        event: 'worker_request_failed',
+        requestId: request.headers.get('cf-ray') || null,
+        method: request.method,
+        path: new URL(request.url).pathname,
+        errorCode: error?.code || null,
+        message: String(error?.message || 'Unknown error').slice(0, 500),
+      }));
       if (isDatabaseReadinessProbe) {
         return databaseUnavailableResponse();
       }
