@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
+import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, transaction, runWithTenantContext, runWithPlatformContext } from '../db.js';
@@ -24,6 +25,7 @@ export const LOGIN_RATE_LIMIT = Object.freeze({
 
 const loginLimiter = rateLimit({
   ...LOGIN_RATE_LIMIT,
+  keyGenerator: clientIpKeyGenerator,
   message: { error: 'Too many login attempts. Try again in one minute.' },
 });
 
@@ -47,12 +49,12 @@ const passwordSchema = z.object({
   currentPassword: z.string(),
   newPassword: z.string().min(8, 'Use at least 8 characters'),
 });
-const forgotPlatformPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const resetPlatformPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const forgotPlatformPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const resetPlatformPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const forgotPlatformPasswordSchema = z.object({ email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetPlatformPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
-const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
