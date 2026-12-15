@@ -25,7 +25,7 @@
 - Added append-only student enrollment history and school baseline dates, including database-triggered insert, status/admission-date update and deletion events.
 - Added tenant RLS and least-privilege application grants for enrollment history and billing snapshots.
 - Added Platform Admin APIs for approving/listing immutable exact-term enrollment snapshots for periods before the history baseline; approvals are audited.
-- Billing quotes now reconstruct active enrollment at Africa/Lagos term-start midnight, require approved snapshots for pre-baseline terms, and fail closed when evidence is missing.
+- Billing quotes now reconstruct active enrollment at Africa/Lagos term-start midnight, require approved snapshots for pre-baseline terms, and fail closed when evidence is missing. Snapshot approval also requires a server-validated official-register attestation and a term date matching Report Settings.
 - Quote records now retain the enrollment source and approved snapshot reference.
-- Added unit/API tests and disposable PostgreSQL historical-status/RLS coverage. CI verification is pending.
+- Added unit/API tests and disposable PostgreSQL historical-status/RLS coverage. Backend CI run `49459769094` passed all three jobs with 194 JavaScript/API tests; frontend CI runs `49459756553`, `49459756610` and `49459756601` passed, including the React production build.
 - No production database migration, deployment or PR merge performed.
