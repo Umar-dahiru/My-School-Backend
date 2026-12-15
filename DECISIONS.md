@@ -25,8 +25,10 @@ This file records decisions adopted from the Master Autonomous Agent Prompt. Pro
 
 ## Implementation decisions
 - Keep the existing optional-feature tables and records intact as historical data; the three-tier model is additive.
-- Use `students.status = 'Active'` and the authenticated tenant's `school_id` for the server-side billing count. Never accept student count, tenant ID, or amount from the browser.
-- A quote snapshots tier price, minimum invoice, student count, school, academic year and term, and expires after 30 minutes.
+- Use append-only `student_enrollment_events` to reconstruct the latest student status/admission state immediately before the term-start boundary in `Africa/Lagos`. The authenticated tenant's `school_id` is always server-derived.
+- Each school receives a date-only enrollment-history baseline. Term starts strictly after that baseline use event history; a term start on or before it requires an exact-term, Platform Admin-approved enrollment snapshot. Never infer pre-baseline status from current student records.
+- Enrollment events and approved snapshots are append-only for application roles. Platform Admin snapshot approval records actor, timestamp, count and rationale; duplicate snapshots cannot be overwritten.
+- A quote snapshots tier price, minimum, student count, school, academic year, term, enrollment source and (when used) the approved snapshot ID, and expires after 30 minutes.
 - Seed tier prices with `ON CONFLICT DO NOTHING` so rerunning the staged migration cannot overwrite Platform Admin price changes.
 - Backfill active schools without a current subscription into the prompt's 14-day Tier 2 trial; this is a staged migration only and has not been run on production.
 - Preserve existing global user IDs and historical school memberships. For the new staff rule (one school per staff member), do not split or delete existing multi-school identities without a dedicated migration and preservation plan.
