@@ -55,7 +55,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
 - No production Cloudflare or Vercel deployment has been made for this branch.
-- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49393063328 is green; latest frontend PR-head CI runs 49377156173, 49377156168 and 49377156272 are green.
+- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49459769094 is green; latest frontend PR-head CI runs 49459756553, 49459756610 and 49459756601 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
@@ -65,7 +65,7 @@ Re-run CI after documentation updates; then complete mounted-app authorization t
 ## Audit governance checkpoint — 14 December 2026
 - Audit PR #27 remains draft and unmerged. Its audit addendum now records that backend/frontend implementation PRs were opened before Phase 0 was reviewed or accepted; this is a documented sequencing deviation, not a completed phase gate.
 - Backend PR #28 and frontend PR #28 remain draft and unmerged. No production database migration, Cloudflare deployment, or Vercel production deployment has occurred.
-- The current quote query cannot reconstruct historical active enrolment for students who later became inactive; nullable admission dates are treated as pre-term enrolment. A verified term-start snapshot or defensible history model is required before production billing.
+- Historical enrolment is now reconstructed from append-only events for terms after each school baseline; older terms require a Platform Admin-approved snapshot tied to the exact Report Settings term date. Production-data validation of representative counts remains a release gate.
 - The current unit tests exercise the subscription middleware in isolation. Mounted Express application tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement.
 - Subscription status and history endpoints are implemented, but payment submission/review, renewals, and complete subscription lifecycle automation remain outstanding.
 
