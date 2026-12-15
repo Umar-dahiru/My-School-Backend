@@ -990,6 +990,23 @@ async function main() {
           body: { name: 'Early Learning 1', level: 'Early Learning' },
         });
         assert.equal(dynamicClass.status, 201);
+        const renamedSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { name: 'Foundational', sortOrder: 5 },
+        });
+        assert.equal(renamedSection.status, 200);
+        assert.equal(renamedSection.body.name, 'Foundational');
+        const renamedClass = await request('/api/classes/' + dynamicClass.body.id, { token: loginA.body.token });
+        assert.equal(renamedClass.body.level, 'Foundational',
+          'Renaming a section must cascade to classes in the same tenant.');
+        const deactivateInUseSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { status: 'inactive' },
+        });
+        assert.equal(deactivateInUseSection.status, 409,
+          'An active section cannot be deactivated while it still contains active classes.');
         const foreignSectionClass = await request('/api/classes', {
           method: 'POST',
           token: loginB.body.token,
