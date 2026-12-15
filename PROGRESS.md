@@ -39,16 +39,17 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Changed billing quotes to reconstruct enrollment at Africa/Lagos term-start midnight, use approved snapshots for pre-baseline terms, and fail closed with HTTP 409 when neither source is available.
 - [x] Persisted the enrollment source and approved snapshot reference on each billing quote.
 - [x] Added focused tests for history-backed quotes, missing/approved legacy snapshots, Platform Admin approval controls and historical status transitions.
+- [x] Added the Platform Admin enrollment snapshot screen, school selector, approval rationale, mandatory official-register attestation and immutable approval history in the frontend branch.
 
 ## In progress
-- [x] Latest backend PR-head CI run 49393063328 passed all three jobs: 187 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
+- [x] Latest backend PR-head CI run 49459769094 passed all three jobs: 194 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
 - [ ] Complete a second-pass route inventory and role-by-role authorization review; mounted-app tests are still required for middleware ordering and the new snapshot endpoints.
-- [ ] Add the Platform Admin enrollment snapshot workflow to the frontend and validate the count against signed school registers before production billing.
+- [ ] Validate representative historical counts and term dates against signed school registers on a protected production-data copy before production billing.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
 - [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
-- [x] Frontend subscription, quote/history, Platform Admin tier pricing and landing-page tier catalogue workflows are implemented on the frontend branch; frontend-head CI runs 49377156173, 49377156168 and 49377156272 all passed.
+- [x] Frontend subscription, quote/history, Platform Admin tier pricing, landing-page tier catalogue and historical enrollment snapshot approval workflows are implemented on the frontend branch; frontend CI runs 49459756553, 49459756610 and 49459756601 all passed, including the React production build.
 
 ## Verified limitations and release gates
 - Payment proof upload is intentionally not exposed until private object storage is configured.
@@ -58,7 +59,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
-Run CI on the latest PR #28 head; then add the Platform Admin snapshot UI, complete mounted-app authorization tests and address the remaining payment/renewal workflow gaps before considering merge.
+Re-run CI after documentation updates; then complete mounted-app authorization tests and address the remaining payment/renewal workflow gaps before considering merge.
 
 
 ## Audit governance checkpoint — 14 December 2026
@@ -85,4 +86,4 @@ Run CI on the latest PR #28 head; then add the Platform Admin snapshot UI, compl
 - Billing history is reconstructed as of midnight at the start of the term in Africa/Lagos. Events later than that boundary do not change the count for that term.
 - For terms on or before the baseline, a Platform Admin must approve a manual snapshot for the exact school/academic-year/term/start-date tuple. Approval is immutable through application roles and audited.
 - The quote response and stored quote identify `event_history` or `approved_snapshot`; an unverified legacy term returns HTTP 409.
-- CI is pending for commit verification. No production migration, deployment or PR merge has occurred.
+- Backend CI run 49459769094 passed all three jobs, including 194 JavaScript/API tests and disposable PostgreSQL migration/RLS integration. Frontend CI runs 49459756553, 49459756610 and 49459756601 passed, including the React production build. No production migration, deployment or PR merge has occurred.
