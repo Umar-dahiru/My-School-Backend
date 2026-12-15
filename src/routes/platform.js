@@ -485,6 +485,10 @@ router.get('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
   const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
   const school = await queryOne('select id from schools where id = $1', [schoolId]);
   if (!school) throw httpError(404, 'School not found.');
+  const baseline = await queryOne(
+    'select baseline_date::text as "baselineDate" from student_enrollment_baselines where school_id = $1',
+    [schoolId]
+  );
   const { rows } = await query(
     `select e.id, e.academic_year as "academicYear", e.term,
             e.term_start_date as "termStartDate", e.student_count as "studentCount",
@@ -496,7 +500,7 @@ router.get('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
       order by e.approved_at desc`,
     [schoolId]
   );
-  res.json({ data: rows });
+  res.json({ data: rows, baselineDate: baseline?.baselineDate || null });
 });
 
 router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
