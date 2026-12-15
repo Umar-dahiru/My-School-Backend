@@ -130,6 +130,9 @@ alter table grading_level_settings
   on update cascade
   on delete cascade;
 
+create unique index if not exists school_sections_school_name_ci_unique
+  on school_sections (school_id, lower(name));
+
 create index if not exists school_sections_school_sort_idx
   on school_sections (school_id, status, sort_order, name);
 
