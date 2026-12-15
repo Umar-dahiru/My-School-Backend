@@ -42,20 +42,20 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Added the Platform Admin enrollment snapshot screen, school selector, approval rationale, mandatory official-register attestation and immutable approval history in the frontend branch.
 
 ## In progress
-- [x] Latest backend PR-head CI run 49459769094 passed all three jobs: 194 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
+- [x] Latest backend PR-head CI run 49460241139 passed all three jobs: 195 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
 - [ ] Complete a second-pass route inventory and role-by-role authorization review; mounted-app tests are still required for middleware ordering and the new snapshot endpoints.
 - [ ] Validate representative historical counts and term dates against signed school registers on a protected production-data copy before production billing.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
 - [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
-- [x] Frontend subscription, quote/history, Platform Admin tier pricing, landing-page tier catalogue and historical enrollment snapshot approval workflows are implemented on the frontend branch; frontend CI runs 49459756553, 49459756610 and 49459756601 all passed, including the React production build.
+- [x] Frontend subscription, quote/history, Platform Admin tier pricing, landing-page tier catalogue and historical enrollment snapshot approval workflows are implemented on the frontend branch; frontend CI runs 49460115851, 49460115894 and 49460115767 all passed, including the React production build.
 
 ## Verified limitations and release gates
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
 - No production Cloudflare or Vercel deployment has been made for this branch.
-- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49459769094 is green; latest frontend PR-head CI runs 49459756553, 49459756610 and 49459756601 are green.
+- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49460241139 is green; latest frontend PR-head CI runs 49460115851, 49460115894 and 49460115767 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
@@ -75,7 +75,7 @@ Re-run CI after documentation updates; then complete mounted-app authorization t
 - Retired the legacy announcement resend path for records with `sms_requested = true`; it now rejects before queue/provider calls.
 - Parent school-link visibility now delegates to `resolveSubscriptionAccess`, including active-term expiry into a still-valid grace period; internal subscription fields are removed from the response.
 - Corrected the subscription resolver so a Tier 1 trial retains Tier 1 entitlements rather than being promoted to Tier 2 by the trial state.
-- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. The latest follow-up verification is included in backend CI run `49459769094`.
+- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. The latest follow-up verification is included in backend CI run `49460241139`.
 
 - BL-006 (Parent Portal grace visibility) and BL-007 (legacy SMS resend retirement status) are closed following successful backend CI run `49393063328`.
 
@@ -86,4 +86,4 @@ Re-run CI after documentation updates; then complete mounted-app authorization t
 - Billing history is reconstructed as of midnight at the start of the term in Africa/Lagos. Events later than that boundary do not change the count for that term.
 - For terms on or before the baseline, a Platform Admin must approve a manual snapshot for the exact school/academic-year/term/start-date tuple. Approval is immutable through application roles and audited.
 - The quote response and stored quote identify `event_history` or `approved_snapshot`; an unverified legacy term returns HTTP 409.
-- Backend CI run 49459769094 passed all three jobs, including 194 JavaScript/API tests and disposable PostgreSQL migration/RLS integration. Frontend CI runs 49459756553, 49459756610 and 49459756601 passed, including the React production build. No production migration, deployment or PR merge has occurred.
+- Backend CI run 49460241139 passed all three jobs, including 194 JavaScript/API tests and disposable PostgreSQL migration/RLS integration. Frontend CI runs 49460115851, 49460115894 and 49460115767 passed, including the React production build. No production migration, deployment or PR merge has occurred.
