@@ -211,10 +211,8 @@ All transaction statements must use the provided transaction client. Direct `poo
 The current product is intended to support the following school workflow areas. Individual route coverage and tenant safety are tracked separately in the implementation status document.
 
 ### School structure
-- Nursery
-- Primary
-- Junior Secondary (JSS)
-- Senior Secondary (SSS)
+- School-configured education sections, created and ordered by each school in Class management.
+- Existing schools retain their current section names during migration; new schools create the sections they use.
 - Classes and class sections
 - Subjects and class-subject assignments
 - Teacher-to-class/subject assignments
