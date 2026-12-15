@@ -1,3 +1,13 @@
+> **Main-branch reconciliation — 15 December 2026**
+>
+> The Phase 0 audit (backend PR #27) and Phase 1 three-tier billing foundation (backend PR #28) are merged into backend `main`. Merge commits: `bc91da9387dd1e13c8dac666e38314024872d509` and `3047e67022f6db7a046a53b1d93b6ec2f82fda91`. The implementation notes below remain useful historical detail; branch/PR state statements in older entries must be interpreted at their recorded dates.
+>
+> Current three-tier prices and constraints are documented in the latest billing-transition section: Tier 1 ₦200/student/term, minimum ₦30,000; Tier 2 ₦400/student/term, minimum ₦50,000; Tier 3 ₦600/student/term, minimum ₦75,000 and Coming soon/HTTP 402. Term quotes use server-calculated enrollment counts and immutable quote snapshots. Historical terms on or before a school's enrollment baseline require an approved exact-term snapshot; unverified counts fail closed with HTTP 409.
+>
+> **Remaining gates:** no production migration has been applied; private R2 payment-proof storage and payment submission/review are not available; mounted-app role/tier tests and browser E2E remain required; historical enrollment counts need validation against protected school registers; renewal/grace/ended lifecycle handling and production deployment verification remain incomplete. Backend CI passed for the billing merge; the Cloudflare deploy workflow was skipped. Frontend PR #28 is still open/unmerged.
+
+---
+
 # Nextech SMS Multi-Tenant Upgrade
 
 Status: Multi-tenant foundation, identity RLS, platform administration foundation, and representative disposable PostgreSQL/Express integration validation committed; full route coverage, production rollout, and browser E2E remain incomplete.
