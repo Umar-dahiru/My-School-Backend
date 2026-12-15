@@ -957,7 +957,7 @@ async function main() {
           'Dashboard response must include class enrolment chart data.');
         const settingsA = await request('/api/settings', { token: loginA.body.token });
         assert.equal(settingsA.status, 200);
-        assert.equal(settingsA.body.schoolName, 'Tenant A Integration School',
+        assert.equal(settingsA.body.schoolName, 'Tenant Probe A',
           'School settings should default to the registered school name.');
         assert.equal(meA.status, 200);
         assert.equal(meA.body.user.schoolId, schoolAId);
