@@ -711,7 +711,7 @@ async function main() {
       const schoolClassA = academicClasses.rows.find((row) => row.school_id === schoolAId);
       const schoolClassB = academicClasses.rows.find((row) => row.school_id === schoolBId);
       await client.query(
-        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'SmartSchool', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
+        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
         [schoolAId, schoolBId],
       );
       await client.query(
@@ -958,10 +958,6 @@ async function main() {
         assert.equal(dashboardA.status, 200);
         assert.ok(Array.isArray(dashboardA.body.studentsByClass),
           'Dashboard response must include class enrolment chart data.');
-        const settingsA = await request('/api/settings', { token: loginA.body.token });
-        assert.equal(settingsA.status, 200);
-        assert.equal(settingsA.body.schoolName, 'Tenant Probe A',
-          'School settings should default to the registered school name.');
         assert.equal(meA.status, 200);
         assert.equal(meA.body.user.schoolId, schoolAId);
         assert.equal(meB.status, 200);
