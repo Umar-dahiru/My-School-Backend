@@ -1023,7 +1023,7 @@ async function main() {
           'Renaming a section must cascade to classes in the same tenant.');
         const gradingSettings = await request('/api/grading-config', { token: loginA.body.token });
         assert.ok(gradingSettings.body.levels.Foundational,
-          'Grading settings must be keyed by the school's configured section names.');
+          "Grading settings must be keyed by the school's configured section names.");
         const reportSettings = await request('/api/report-settings', { token: loginA.body.token });
         assert.ok(reportSettings.body.sections.includes('Foundational'),
           'Report settings must expose the active configured sections.');
