@@ -5,7 +5,7 @@ export const AI_COMMENT_PROMPT_VERSION = 'report-comment-v1';
 const shortText = (max) => z.string().trim().min(1).max(max);
 
 const reportCommentContextSchema = z.object({
-  educationLevel: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']),
+  educationLevel: shortText(60),
   classLabel: shortText(60),
   academicYear: shortText(20),
   term: z.enum(['First Term', 'Second Term', 'Third Term']),
