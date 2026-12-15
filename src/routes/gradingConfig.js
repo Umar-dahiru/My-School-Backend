@@ -5,7 +5,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
 import { httpError } from '../middleware/errors.js';
 import { requireFeature } from '../utils/featureAccess.js';
-import { DEFAULT_GRADING_CONFIG, defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
+import { defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
 
 const router = Router();
 const payloadSchema = z.object({ level: z.string().trim().min(1).max(60), config: z.record(z.any()) });
