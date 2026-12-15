@@ -48,12 +48,9 @@ const settingsSchema = z.object({
   promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
 
-  educationSections: z.object({
-    Nursery: z.object({ electivesEnabled: z.boolean() }).strict(),
-    Primary: z.object({ electivesEnabled: z.boolean() }).strict(),
-    JSS: z.object({ electivesEnabled: z.boolean() }).strict(),
-    SSS: z.object({ electivesEnabled: z.boolean() }).strict(),
-  }).strict().optional(),
+  educationSections: z.record(
+    z.object({ electivesEnabled: z.boolean() }).strict()
+  ).optional(),
   // undefined = keep, "" or null = clear the date
   nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
 });
