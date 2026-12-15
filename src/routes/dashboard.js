@@ -137,10 +137,26 @@ router.get('/', async (req, res) => {
     [schoolId]
   );
 
+  const { rows: studentsByClass } = await query(
+    `select c.id,
+            c.name as "className",
+            count(s.id)::int as count
+       from classes c
+       left join students s
+              on s.class_id = c.id
+             and s.school_id = c.school_id
+      where c.school_id = $1
+        and c.status = 'active'
+      group by c.id, c.name
+      order by c.name`,
+    [schoolId]
+  );
+
   return res.json({
     stats,
     studentsByLevel,
     studentsByGender,
+    studentsByClass,
     gradeDistribution: await loadGradeDistribution(schoolId),
     recentActivities,
     recentAssessments,

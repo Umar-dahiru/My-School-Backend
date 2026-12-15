@@ -47,9 +47,20 @@ School login request fields: `schoolCode`, `email`, `password`. Platform login u
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/dashboard/` | Dashboard data |
-| GET | `/api/overview/attention` | Attention/summary indicators |
-| GET | `/api/overview/coverage` | Coverage summary |
+| GET | `/api/dashboard/` | Authenticated school dashboard data |
+| GET | `/api/overview/attention` | Attention/summary indicators (Tier 3 analytics feature) |
+| GET | `/api/overview/coverage` | Coverage summary (Tier 3 analytics feature) |
+
+The dashboard endpoint returns its JSON object directly (not inside a `data` wrapper). Its common fields are:
+
+- `stats`: role-scoped counts for students, classes, subjects, and assessments; administrators also receive teacher count.
+- `gradeDistribution`: array of `{ grade, count }` values for the current academic session and term.
+- `recentActivities`: recent activity rows with `userName`, `action`, `details`, and `createdAt`.
+- `recentAssessments`: recent score rows with `studentName`, `className`, `subjectName`, `total`, and `updatedAt`.
+- Administrator-only chart and attention fields: `studentsByLevel` (`level`, `count`), `studentsByGender` (`gender`, `count`), `studentsByClass` (`id`, `className`, `count`), and `attention`.
+- Teacher-only field: `assignments` with `className` and `subjectName`.
+
+The announcements list is a different response contract: `GET /api/announcements/` returns `{ data, total, page, limit }`. Do not apply that wrapper assumption to the dashboard endpoint.
 
 ## 5. Students
 
