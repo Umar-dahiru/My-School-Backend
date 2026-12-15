@@ -462,6 +462,12 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    const newSchoolBaselines = await client.query(
+      'select school_id from student_enrollment_baselines where school_id = any($1::uuid[])',
+      [[schoolAId, schoolBId]],
+    );
+    assert.deepEqual(newSchoolBaselines.rows.map((row) => row.school_id).sort(), [schoolAId, schoolBId].sort(),
+      'Schools created after the migration receive an enrollment baseline automatically.');
     // These test tenants are provisioned after the migration backfill, so
     // give each the same default Tier 2 trial that the Platform Admin
     // provisioning/approval workflow creates for newly onboarded schools.
@@ -512,6 +518,13 @@ async function main() {
       "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
       [schoolBId, orderBId, featureAId],
     );
+    await client.query(
+      `insert into enrollment_billing_snapshots
+         (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+       values ($1, '2026/2027', 'First Term', '2026-09-01', 12, 'Tenant A test snapshot', $3),
+              ($2, '2026/2027', 'First Term', '2026-09-01', 34, 'Tenant B test snapshot', $3)`,
+      [schoolAId, schoolBId, legacyIds.admin],
+    );
 
     await client.query(
       `insert into school_feature_subscriptions
@@ -534,6 +547,21 @@ async function main() {
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
+      assert.deepEqual(visibleEnrollmentSnapshots.rows.map((row) => row.school_id), [schoolAId],
+        'Enrollment billing snapshots must be isolated by school RLS.');
+
+      await client.query('savepoint cross_tenant_snapshot_insert');
+      await assert.rejects(
+        client.query(
+          `insert into enrollment_billing_snapshots
+             (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+           values ($1, '2026/2027', 'Second Term', '2027-01-01', 1, 'Cross-tenant RLS probe', $2)`,
+          [schoolBId, legacyIds.admin],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_snapshot_insert');
 
       await client.query('savepoint cross_tenant_ai_insert');
       await assert.rejects(
