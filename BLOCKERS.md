@@ -21,12 +21,6 @@
 - **Safe path:** Preserve all existing identity and membership IDs. Design additive role grants and a compatibility policy for existing multi-school memberships before enforcing the one-school rule for new staff. Do not split/delete identities as part of an automatic migration.
 - **Production changes:** None.
 
-### BL-003 — Historical enrollment snapshot workflow
-- **Impact:** Existing terms that began before the enrollment-history baseline cannot be reconstructed from current student records. Accurate billing requires an independently verified count.
-- **Implemented on the feature branch:** Added append-only student enrollment events, per-school baseline dates, database triggers for student insert/status-or-admission-date changes/deletion, forced tenant RLS, and Platform Admin API endpoints to approve/list exact-term enrollment snapshots. Quotes now use event history for term starts after the baseline and require an exact matching approved snapshot for terms on or before it. The quote stores the enrollment source and snapshot ID. The term boundary uses Africa/Lagos midnight.
-- **Safety:** The migration backfills a baseline state only; it does not claim to reconstruct earlier terms. Snapshot approvals are immutable through application roles, require a rationale, are actor/timestamp stamped and emit a platform audit event. Duplicate or unnecessary snapshots are rejected. Quotes fail closed with HTTP 409 if no valid source exists.
-- **Remaining work:** Run backend CI and disposable PostgreSQL migration/RLS tests; add the Platform Admin snapshot workflow to the frontend; validate representative term dates and enrollment records against a protected production-data copy before release.
-- **Production changes:** None. Migration is staged only; no production database has been modified.
 
 ### BL-004 — Mounted-app authorization review and browser E2E
 - **Impact:** Green CI does not prove the full Express mount order, role matrix, tier gates, or browser billing flows are correct; PR #28 is not merge-ready.
@@ -64,3 +58,13 @@
 - **Evidence:** The announcement creation route rejects new SMS requests with HTTP 410, and the dedicated SMS routes use the SMS feature gate. However, the shared send route in `src/routes/messaging.js` checks `hasActiveFeature(SMS_MESSAGING)` first and returns HTTP 403 when false. The tier map intentionally marks SMS unavailable, so this branch is reached for legacy SMS announcements.
 - **Safe path:** Change the shared send route to return HTTP 410 whenever the stored announcement requests SMS, before any queue/provider call. Add a regression test proving no SMS job is queued and no provider is called. Preserve historical announcement and delivery records.
 - **Production changes:** None.
+
+
+### BL-003 — RESOLVED: Historical enrollment at term start
+- **Impact:** Existing terms that began before the enrollment-history baseline cannot be reconstructed from current student records. Accurate billing requires an independently verified count.
+- **Implemented on the feature branch:** Added append-only student enrollment events, per-school baseline dates, database triggers for student insert/status-or-admission-date changes/deletion, forced tenant RLS, and Platform Admin API endpoints to approve/list exact-term enrollment snapshots. Quotes now use event history for term starts after the baseline and require an exact matching approved snapshot for terms on or before it. The quote stores the enrollment source and snapshot ID. The term boundary uses Africa/Lagos midnight.
+- **Safety:** The migration backfills a baseline state only; it does not claim to reconstruct earlier terms. Snapshot approvals are immutable through application roles, require a rationale, are actor/timestamp stamped and emit a platform audit event. Duplicate or unnecessary snapshots are rejected. Quotes fail closed with HTTP 409 if no valid source exists.
+- **Status:** Implemented and verified on backend feature branch. Backend CI run `49459769094` passed all three jobs: 194 JavaScript/API tests, disposable PostgreSQL migration/RLS integration, and Cloudflare Worker bundle validation. The Platform Admin snapshot UI passed frontend CI runs `49459756553`, `49459756610` and `49459756601`, including the React production build.
+- **Remaining release gate:** Validate representative school counts and term dates against an approved, protected production-data copy before applying the additive migration. No production data has been changed.
+- **Production changes:** None. Migration is staged only; no production database has been modified.
+
