@@ -503,6 +503,15 @@ router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
   const input = enrollmentSnapshotSchema.parse(req.body || {});
   const school = await queryOne('select id from schools where id = $1', [schoolId]);
   if (!school) throw httpError(404, 'School not found.');
+  const configuredPeriod = await runWithTenantContext(schoolId, () => queryOne(
+    `select term_begins::text as "termStartDate"
+       from report_periods
+      where school_id = $1 and academic_year = $2 and term = $3`,
+    [schoolId, input.academicYear, input.term]
+  ));
+  if (!configuredPeriod?.termStartDate || configuredPeriod.termStartDate !== input.termStartDate) {
+    throw httpError(409, 'The approved snapshot must match the term start date configured in the school Report Settings.');
+  }
 
   const created = await transaction(async (client) => {
     const baseline = (await client.query(
