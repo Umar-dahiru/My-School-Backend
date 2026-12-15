@@ -50,7 +50,7 @@ alter table billing_quotes
     check (enrollment_source in ('event_history', 'approved_snapshot', 'legacy_unknown')),
   add column if not exists enrollment_snapshot_id uuid;
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -62,7 +62,7 @@ begin
       foreign key (enrollment_snapshot_id, school_id)
       references enrollment_billing_snapshots(id, school_id) on delete restrict;
   end if;
-end $;
+end $$;
 
 -- Establish a baseline for every existing school. The migration-time snapshot
 -- records the current state only; it does not claim to reconstruct prior terms.
