@@ -364,3 +364,8 @@ This is a partial static audit, not a complete proof. It does not inspect every 
 ## Latest selected academic E2E confirmation — run 681
 
 GitHub Actions run 681 passed 139 automated tests and the disposable PostgreSQL 16 integration suite. In addition to the identity, RLS, expiry and pooled-context checks, the actual Express app created a class and student for School A, applied the configured admission prefix, and verified School B could not read those records. Full route coverage remains incomplete.
+
+
+### Configurable school sections
+
+`school_sections` is a tenant-owned table protected by forced row-level security and the request-scoped `app.tenant_id` policy. The composite foreign key from `(classes.school_id, classes.level)` to `(school_sections.school_id, school_sections.name)` prevents a class from referencing a section belonging to another school. Section APIs and tests always use the authenticated membership's school ID; client-supplied school IDs are not accepted.
