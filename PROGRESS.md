@@ -33,12 +33,18 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - [x] Updated the disposable tenant fixtures to create their default Tier 2 trials and assert Tier 1 core access plus cross-tenant student isolation.
 - [x] Corrected Platform Admin onboarding transactions to set both platform authorization and the new tenant RLS context before inserting school-owned records.
 - [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
+- [x] Added append-only student enrollment event history, per-school baselines, and database triggers for student admission/status changes and deletion.
+- [x] Added forced tenant RLS and least-privilege application grants for enrollment baselines, events and approved billing snapshots.
+- [x] Added Platform Admin APIs to approve and list immutable, exact-term enrollment snapshots with actor, timestamp, rationale and platform audit event.
+- [x] Changed billing quotes to reconstruct enrollment at Africa/Lagos term-start midnight, use approved snapshots for pre-baseline terms, and fail closed with HTTP 409 when neither source is available.
+- [x] Persisted the enrollment source and approved snapshot reference on each billing quote.
+- [x] Added focused tests for history-backed quotes, missing/approved legacy snapshots, Platform Admin approval controls and historical status transitions.
 
 ## In progress
 - [x] Latest backend PR-head CI run 49393063328 passed all three jobs: 187 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
-- [ ] Complete a second-pass route inventory and role-by-role authorization review; the latest review identified the need for mounted-app tests covering middleware ordering and all pre-gate route groups.
-- [ ] Verify term-start student-count semantics against production data quality; null admission dates are currently treated as pre-term enrollment.
+- [ ] Complete a second-pass route inventory and role-by-role authorization review; mounted-app tests are still required for middleware ordering and the new snapshot endpoints.
+- [ ] Add the Platform Admin enrollment snapshot workflow to the frontend and validate the count against signed school registers before production billing.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
 - [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
@@ -52,7 +58,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
 ## Next action
-Re-run and pass CI on the latest PR #28 head; then address the remaining schema, authorization and workflow gaps before considering merge.
+Run CI on the latest PR #28 head; then add the Platform Admin snapshot UI, complete mounted-app authorization tests and address the remaining payment/renewal workflow gaps before considering merge.
 
 
 ## Audit governance checkpoint — 14 December 2026
@@ -71,3 +77,12 @@ Re-run and pass CI on the latest PR #28 head; then address the remaining schema,
 - Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. Latest CI is pending.
 
 - BL-006 (Parent Portal grace visibility) and BL-007 (legacy SMS resend retirement status) are closed following successful backend CI run `49393063328`.
+
+
+## Historical enrollment billing implementation — 15 December 2026
+- Added `20261215_nextech_enrollment_history.sql` as a staged additive migration. It does not delete or rewrite student records, existing billing records, or historical feature orders.
+- Existing schools receive a baseline date and a baseline event for each currently known student. New schools receive a baseline through a database trigger; subsequent student changes are recorded by triggers.
+- Billing history is reconstructed as of midnight at the start of the term in Africa/Lagos. Events later than that boundary do not change the count for that term.
+- For terms on or before the baseline, a Platform Admin must approve a manual snapshot for the exact school/academic-year/term/start-date tuple. Approval is immutable through application roles and audited.
+- The quote response and stored quote identify `event_history` or `approved_snapshot`; an unverified legacy term returns HTTP 409.
+- CI is pending for commit verification. No production migration, deployment or PR merge has occurred.
