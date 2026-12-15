@@ -23,12 +23,13 @@ create policy school_sections_tenant_isolation on school_sections
   using (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
   with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
-do $
+do $section_grants$
 begin
   if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
     grant select, insert, update, delete on school_sections to nextech_worker;
   end if;
-end $;
+end
+$section_grants$;
 
 -- Keep the familiar starter sections for existing schools, then add any other
 -- section labels already referenced by legacy tenant data.
