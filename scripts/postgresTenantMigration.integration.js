@@ -56,10 +56,11 @@ const migrationPaths = [
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
   '20261215_nextech_enrollment_history.sql',
+  '20261220_nextech_school_sections.sql',
 ];
 
 const tenantTables = [
-  'classes', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
+  'classes', 'school_sections', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
   'assessments', 'activity_logs', 'settings', 'student_class_history',
   'announcements', 'announcement_reads', 'announcement_deliveries',
   'attendance', 'exam_papers', 'exam_questions', 'announcement_attachments',
@@ -429,6 +430,7 @@ async function main() {
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
     await client.query('grant select on subjects, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert, update on settings to nextech_tenant_probe');
@@ -462,6 +464,11 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      `insert into school_sections (school_id, name, sort_order)
+       values ($1, 'Primary', 10), ($2, 'Primary', 10)`,
+      [schoolAId, schoolBId],
+    );
     const newSchoolBaselines = await client.query(
       'select school_id from student_enrollment_baselines where school_id = any($1::uuid[])',
       [[schoolAId, schoolBId]],
@@ -918,6 +925,24 @@ async function main() {
         assert.equal(meB.status, 200);
         assert.equal(meB.body.user.schoolId, schoolBId);
 
+        const sectionsA = await request('/api/sections', { token: loginA.body.token });
+        const sectionsB = await request('/api/sections', { token: loginB.body.token });
+        assert.equal(sectionsA.status, 200);
+        assert.equal(sectionsB.status, 200);
+        assert.ok(sectionsA.body.data.some((section) => section.name === 'Primary'));
+        assert.ok(sectionsB.body.data.some((section) => section.name === 'Primary'));
+
+        const customSection = await request('/api/sections', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning', sortOrder: 5, electivesEnabled: false },
+        });
+        assert.equal(customSection.status, 201);
+        assert.equal(customSection.body.name, 'Early Learning');
+        const sectionsBAfterCreate = await request('/api/sections', { token: loginB.body.token });
+        assert.ok(!sectionsBAfterCreate.body.data.some((section) => section.name === 'Early Learning'),
+          'A school must never see another tenant’s configured sections.');
+
         const classesA = await request('/api/classes', { token: loginA.body.token });
         const classesB = await request('/api/classes', { token: loginB.body.token });
         assert.equal(classesA.status, 200);
@@ -934,8 +959,22 @@ async function main() {
         });
         assert.equal(createdClass.status, 201);
         assert.equal(createdClass.body.name, 'Tenant A Integration Class');
+        const dynamicClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning 1', level: 'Early Learning' },
+        });
+        assert.equal(dynamicClass.status, 201);
+        const foreignSectionClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginB.body.token,
+          body: { name: 'Foreign Section Class', level: 'Early Learning' },
+        });
+        assert.equal(foreignSectionClass.status, 400,
+          'A tenant cannot create a class in another school’s section.');
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Early Learning 1'));
 
         // Tier 1 includes student, teacher and staff management by default;
         // old per-feature catalogue activation must not gate these core routes.
@@ -952,7 +991,7 @@ async function main() {
           },
         });
         assert.equal(createdStudent.status, 201);
-        assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
+        assert.equal(createdStudent.body.admissionNo, '0001');
 
         const teacherRoute = await request('/api/teachers', {
           method: 'POST', token: loginA.body.token, body: {},
