@@ -443,6 +443,7 @@ async function main() {
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant select, insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on class_subjects to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
     await client.query('grant select on subjects, school_teacher_profiles to nextech_tenant_probe');
@@ -709,7 +710,7 @@ async function main() {
       const schoolClassA = academicClasses.rows.find((row) => row.school_id === schoolAId);
       const schoolClassB = academicClasses.rows.find((row) => row.school_id === schoolBId);
       await client.query(
-        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
+        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'SmartSchool', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
         [schoolAId, schoolBId],
       );
       await client.query(
