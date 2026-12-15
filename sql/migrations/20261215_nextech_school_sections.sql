@@ -142,11 +142,6 @@ begin
     grant select, insert, update on education_level_settings, admission_level_settings, grading_level_settings to nextech_worker;
     grant select, insert on activity_logs to nextech_worker;
   end if;
-  if exists (select 1 from pg_roles where rolname = 'nextech_api') then
-    grant select, insert, update, delete on school_sections to nextech_api;
-    grant select, insert, update on education_level_settings, admission_level_settings, grading_level_settings to nextech_api;
-    grant select, insert on activity_logs to nextech_api;
-  end if;
 end
 $section_grants$;
 
