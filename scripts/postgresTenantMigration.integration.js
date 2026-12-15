@@ -208,6 +208,19 @@ async function main() {
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
 
+    const backfilledSections = await client.query(
+      'select name from school_sections where school_id = $1 order by sort_order, name',
+      [legacySchoolId],
+    );
+    assert.deepEqual(backfilledSections.rows.map((row) => row.name), ['Nursery', 'Primary', 'JSS', 'SSS'],
+      'Existing schools retain the familiar section names as editable school-owned records.');
+    const legacyClassSection = await client.query(
+      'select c.level from classes c join school_sections ss on ss.school_id = c.school_id and ss.name = c.level where c.school_id = $1 and c.id = $2',
+      [legacySchoolId, legacyIds.class],
+    );
+    assert.equal(legacyClassSection.rows.length, 1,
+      'Legacy class section values must be linked to the newly provisioned section catalog.');
+
     // Enrollment-history backfill establishes a baseline, not a claim about
     // earlier terms. Move only this disposable fixture's baseline back two
     // days so we can verify an as-of count before and after a later status
