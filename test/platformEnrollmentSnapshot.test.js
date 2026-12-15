@@ -33,19 +33,18 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false } =
         if (sql.includes('from student_enrollment_baselines')) {
           return { rows: [{ baseline_date: baselineDate }] };
         }
-        if (sql.includes('from enrollment_billing_snapshots')) {
-          return { rowCount: existingSnapshot ? 1 : 0, rows: existingSnapshot ? [{ id: SNAPSHOT_ID }] : [] };
-        }
         if (sql.includes('insert into enrollment_billing_snapshots')) {
-          return {
-            rowCount: 1,
-            rows: [{
-              id: SNAPSHOT_ID, schoolId: SCHOOL_ID, academicYear: '2026/2027',
-              term: 'First Term', termStartDate: '2026-09-01', studentCount: 83,
-              approvalNote: 'Verified against signed school register.',
-              approvedBy: ADMIN_ID, approvedAt: '2026-12-15T10:00:00.000Z',
-            }],
-          };
+          return existingSnapshot
+            ? { rowCount: 0, rows: [] }
+            : {
+              rowCount: 1,
+              rows: [{
+                id: SNAPSHOT_ID, schoolId: SCHOOL_ID, academicYear: '2026/2027',
+                term: 'First Term', termStartDate: '2026-09-01', studentCount: 83,
+                approvalNote: 'Verified against signed school register.',
+                approvedBy: ADMIN_ID, approvedAt: '2026-12-15T10:00:00.000Z',
+              }],
+            };
         }
         return { rowCount: 1, rows: [] };
       },
