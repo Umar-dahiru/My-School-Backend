@@ -1,3 +1,7 @@
+> **Historical document — superseded for the current MVP (15 December 2026).** This proposal describes optional per-feature billing and is retained for historical context only. Backend PR #28 merged the three-tier per-student subscription foundation into `main`; the active model and remaining implementation gates are documented in `NEXTECH_SMS_MULTI_TENANT_IMPLEMENTATION.md` and `NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md`. Do not implement this proposal as the current billing workflow or remove legacy records/tables as part of the transition.
+
+---
+
 # Nextech SMS — Optional Feature Billing and Activation Design
 
 > **Superseded for the Nextech MVP (14 December 2026):** This document describes the historical optional per-feature billing model. The MVP now uses three fixed per-student subscription tiers. Legacy feature-order tables and records are retained for history, but the old school/platform feature ordering and payment-review APIs return HTTP 410. Use the current billing transition section in NEXTECH_SMS_MULTI_TENANT_IMPLEMENTATION.md for the active model. This file remains as historical design context only.
