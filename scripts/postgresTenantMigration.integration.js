@@ -854,13 +854,14 @@ async function main() {
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
-      const request = async (route, { method = 'GET', body, token, origin } = {}) => {
+      const request = async (route, { method = 'GET', body, token, origin, clientIp } = {}) => {
         const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
           method,
           headers: {
             ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             ...(token ? { authorization: 'Bearer ' + token } : {}),
             ...(origin ? { origin } : {}),
+            ...(clientIp ? { 'x-forwarded-for': clientIp } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
@@ -872,11 +873,13 @@ async function main() {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
           origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.11',
         });
         const loginB = await request('/api/auth/login', {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
           origin: 'https://tenant-b.nextech.test',
+          clientIp: '198.51.100.12',
         });
         assert.equal(loginA.status, 200);
         assert.equal(loginB.status, 200);
@@ -886,6 +889,7 @@ async function main() {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
           origin: 'https://unregistered.nextech.test',
+          clientIp: '198.51.100.13',
         });
         assert.equal(unknownDomainLogin.status, 401, 'Unregistered domains must not resolve to a tenant.');
         const brandingA = await request('/api/public/branding', {
@@ -899,6 +903,7 @@ async function main() {
         const codeLoginA = await request('/api/auth/login', {
           method: 'POST',
           body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+          clientIp: '198.51.100.14',
         });
         assert.equal(codeLoginA.status, 200, 'School-code login must resolve an active tenant without a verified custom domain.');
         assert.equal(codeLoginA.body.user.schoolId, schoolAId);
@@ -979,6 +984,7 @@ async function main() {
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
+          clientIp: '198.51.100.15',
         });
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
@@ -996,6 +1002,7 @@ async function main() {
             applicantPhone: '08011112222',
             password: 'NextechNewSchoolPassword!234',
           },
+          clientIp: '198.51.100.16',
         });
         assert.equal(publicApplication.status, 201);
         const schoolCountAfterApplication = await client.query('select count(*)::int as total from schools');
@@ -1071,6 +1078,7 @@ async function main() {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
           origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.17',
         });
         assert.equal(platformAsSchool.status, 401, 'Active platform identities must not authenticate as school members.');
 
@@ -1080,7 +1088,26 @@ async function main() {
         );
         const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
         assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
-        console.log('Verified verified-domain tenant resolution, school-scoped class/student reads and writes, platform/school identity separation, and immediate membership revocation through the Express API.');
+
+        // Independent test clients use distinct IPs above. Confirm that one IP
+        // is still limited to five login attempts in the configured one-minute window.
+        const rateLimitedIp = '203.0.113.250';
+        for (let attempt = 1; attempt <= 5; attempt += 1) {
+          const deniedLogin = await request('/api/auth/login', {
+            method: 'POST',
+            body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+            clientIp: rateLimitedIp,
+          });
+          assert.equal(deniedLogin.status, 401, `Login attempt ${attempt} should reach credential validation.`);
+        }
+        const blockedLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+          clientIp: rateLimitedIp,
+        });
+        assert.equal(blockedLogin.status, 429, 'The sixth login attempt from one IP must be rate limited.');
+        assert.equal(blockedLogin.headers.get('ratelimit-limit'), '5');
+        console.log('Verified tenant-scoped authentication, platform/school identity separation, membership revocation, and five-per-minute login throttling through the Express API.');
       } finally {
         await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
       }
