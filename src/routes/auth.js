@@ -52,6 +52,13 @@ const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 
 const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
+
+export function requireNonParentAccount(req, _res, next) {
+  if (req.user?.isParent) {
+    return next(httpError(403, 'Parent accounts must use Parent Portal account settings.'));
+  }
+  return next();
+}
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
 router.post('/login', loginLimiter, async (req, res) => {
@@ -367,7 +374,7 @@ router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, re
 
 router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
 
-router.patch('/profile', authenticate, async (req, res) => {
+router.patch('/profile', authenticate, requireNonParentAccount, async (req, res) => {
   const { name, phone } = profileSchema.parse(req.body);
   const profile = await queryOne(
     `update users
@@ -383,7 +390,7 @@ router.patch('/profile', authenticate, async (req, res) => {
   res.json({ user: profile });
 });
 
-router.patch('/language', authenticate, async (req, res) => {
+router.patch('/language', authenticate, requireNonParentAccount, async (req, res) => {
   if (req.user.isPlatformAdmin) throw httpError(403, 'Platform accounts do not have school language settings.');
   const { preferredLanguage } = languageSchema.parse(req.body);
   await query('update users set preferred_language = $1 where id = $2', [preferredLanguage, req.user.id]);
@@ -395,7 +402,7 @@ router.post('/logout', authenticate, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/change-password', authenticate, async (req, res) => {
+router.post('/change-password', authenticate, requireNonParentAccount, async (req, res) => {
   const { currentPassword, newPassword } = passwordSchema.parse(req.body);
   const account = await queryOne('select password_hash from users where id = $1', [req.user.id]);
   if (!account || !(await bcrypt.compare(currentPassword, account.password_hash))) {

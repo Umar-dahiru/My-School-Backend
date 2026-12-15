@@ -241,12 +241,14 @@ router.post('/', adminOnly, async (req, res) => {
   const wantsEmail = input.channels.email || input.sendEmail;
   const wantsSms = forParents && input.channels.sms;
 
-  if (wantsEmail && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
-    throw httpError(403, 'Email messaging is not active for your school in the current term.');
+  // SMS is retired for the MVP. Reject it before checking other requested
+  // channels so a mixed request cannot mask the retirement with an email 403.
+  if (wantsSms) {
+    throw httpError(410, 'SMS messaging is not available in the Nextech MVP.');
   }
 
-  if (wantsSms && !(await hasActiveFeature(FEATURE_KEYS.SMS_MESSAGING))) {
-    throw httpError(403, 'SMS messaging is not active for your school in the current term.');
+  if (wantsEmail && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
+    throw httpError(403, 'Email messaging is not active for your school in the current term.');
   }
 
   if (input.audience === 'parents_class') {

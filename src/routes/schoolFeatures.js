@@ -14,6 +14,9 @@ export function createSchoolFeaturesRouter(dependencies = {}) {
   } = dependencies;
   const router = Router();
   router.use(adminOnly);
+  router.use((_req, _res, next) => {
+    next(httpError(410, 'Per-feature billing has been retired. Choose a Nextech subscription tier instead.'));
+  });
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 const periodSchema = z.object({

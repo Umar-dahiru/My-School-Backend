@@ -17,6 +17,37 @@ export function createPlatformRouter(dependencies = {}) {
   } = dependencies;
   const router = Router();
 
+  async function establishSchoolRlsContext(client, schoolId) {
+    // Platform provisioning starts in platform_auth context. Tenant-owned
+    // inserts (settings, memberships, subscriptions) also need the new
+    // school_id in the same transaction's RLS context.
+    await client.query("select set_config('app.tenant_id', $1, true)", [schoolId]);
+  }
+
+  async function startTierTwoTrial(client, schoolId, actorUserId) {
+    const result = await client.query(
+      `insert into school_subscriptions
+         (school_id, tier_id, status, student_count_at_billing,
+          price_per_student_kobo_snapshot, minimum_invoice_kobo_snapshot,
+          amount_due_kobo, trial_started_at, trial_ends_at, created_by)
+       select $1, id, 'trial', 0, price_per_student_kobo,
+              minimum_invoice_kobo, 0, now(), now() + interval '14 days', $2
+         from tiers
+        where code = 'tier_2' and is_available = true
+       returning id, trial_ends_at as "trialEndsAt"`,
+      [schoolId, actorUserId]
+    );
+    if (!result.rowCount) {
+      throw httpError(503, 'Tier 2 is not configured; the school trial could not be started.');
+    }
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'school.subscription_trial_started', 'school_subscription', $2, $3::jsonb)`,
+      [actorUserId, result.rows[0].id, JSON.stringify({ schoolId, tierCode: 'tier_2', trialEndsAt: result.rows[0].trialEndsAt })]
+    );
+    return result.rows[0];
+  }
+
 // Platform school registry, provisioning, lifecycle, feature catalog, and
 // payment review APIs. All write operations record platform audit events.
 const provisionSchema = z.object({
@@ -55,8 +86,8 @@ router.post('/schools', async (req, res) => {
       [input.name, schoolCode]
     )).rows[0];
 
-    // Establish the new tenant inside this transaction before touching RLS tables.
-    await client.query("select set_config('app.tenant_id', $1, true)", [school.id]);
+    // Establish tenant RLS context before inserting tenant-owned records.
+    await establishSchoolRlsContext(client, school.id);
 
     let user = (await client.query(
       `select id, name, email, status
@@ -105,6 +136,7 @@ router.post('/schools', async (req, res) => {
        values ($1, $2, $3, $4, $5)`,
       [school.id, input.name, input.address, input.academicYear, input.principal]
     );
+    await startTierTwoTrial(client, school.id, req.user.id);
 
     await client.query(
       `insert into school_code_history (school_id, previous_code, new_code, changed_by, reason)
@@ -298,6 +330,10 @@ const featureSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+router.use('/features', (_req, _res, next) => {
+  next(httpError(410, 'Per-feature billing has been retired. Use the three-tier subscription catalogue instead.'));
+});
+
 router.get('/features', async (_req, res) => {
   const { rows } = await query(
     `select id, feature_key as "featureKey", name, description,
@@ -366,6 +402,158 @@ router.put('/features/:featureId', async (req, res) => {
     return result.rows[0];
   });
   res.json(feature);
+});
+
+const tierUpdateSchema = z.object({
+  pricePerStudentKobo: z.number().int().safe().min(0).max(1000000000000).optional(),
+  minimumInvoiceKobo: z.number().int().safe().min(0).max(1000000000000).optional(),
+  isAvailable: z.boolean().optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, 'At least one tier setting must be supplied.');
+
+router.get('/tiers', async (_req, res) => {
+  const { rows } = await query(
+    `select id, code, name,
+            price_per_student_kobo as "pricePerStudentKobo",
+            minimum_invoice_kobo as "minimumInvoiceKobo",
+            currency, is_available as "isAvailable", sort_order as "sortOrder"
+       from tiers
+      order by sort_order`
+  );
+  res.json({ data: rows });
+});
+
+router.patch('/tiers/:id', async (req, res) => {
+  const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+  const input = tierUpdateSchema.parse(req.body || {});
+
+  const updated = await transaction(async (client) => {
+    const previous = (await client.query(
+      `select id, code, name, price_per_student_kobo as "pricePerStudentKobo",
+              minimum_invoice_kobo as "minimumInvoiceKobo",
+              is_available as "isAvailable"
+         from tiers
+        where id = $1
+        for update`,
+      [id]
+    )).rows[0];
+    if (!previous) throw httpError(404, 'Subscription tier not found.');
+    if (previous.code === 'tier_3' && input.isAvailable === true) {
+      throw httpError(402, 'Coming soon.');
+    }
+
+    const next = {
+      pricePerStudentKobo: input.pricePerStudentKobo ?? Number(previous.pricePerStudentKobo),
+      minimumInvoiceKobo: input.minimumInvoiceKobo ?? Number(previous.minimumInvoiceKobo),
+      isAvailable: previous.code === 'tier_3' ? false : (input.isAvailable ?? previous.isAvailable),
+    };
+    const result = await client.query(
+      `update tiers
+          set price_per_student_kobo = $1,
+              minimum_invoice_kobo = $2,
+              is_available = $3,
+              updated_at = now()
+        where id = $4
+        returning id, code, name,
+                  price_per_student_kobo as "pricePerStudentKobo",
+                  minimum_invoice_kobo as "minimumInvoiceKobo",
+                  currency, is_available as "isAvailable", sort_order as "sortOrder"`,
+      [next.pricePerStudentKobo, next.minimumInvoiceKobo, next.isAvailable, id]
+    );
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'tier.updated', 'tier', $2, $3::jsonb)`,
+      [req.user.id, id, JSON.stringify({ previous, updated: next })]
+    );
+    return result.rows[0];
+  });
+
+  res.json(updated);
+});
+
+const enrollmentSnapshotSchema = z.object({
+  academicYear: z.string().trim().min(4).max(20),
+  term: z.enum(['First Term', 'Second Term', 'Third Term']),
+  termStartDate: z.string().date(),
+  studentCount: z.number().int().safe().min(0).max(1000000),
+  approvalNote: z.string().trim().min(5).max(500),
+  verifiedAgainstOfficialRegister: z.literal(true),
+}).strict();
+
+// Approved snapshots are reserved for terms whose start predates the
+// school's enrollment-history baseline. Future terms must use event history.
+router.get('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+  const baseline = await queryOne(
+    'select baseline_date::text as "baselineDate" from student_enrollment_baselines where school_id = $1',
+    [schoolId]
+  );
+  const { rows } = await query(
+    `select e.id, e.academic_year as "academicYear", e.term,
+            e.term_start_date as "termStartDate", e.student_count as "studentCount",
+            e.approval_note as "approvalNote", e.approved_at as "approvedAt",
+            e.approved_by as "approvedBy", u.name as "approverName"
+       from enrollment_billing_snapshots e
+       join users u on u.id = e.approved_by
+      where e.school_id = $1
+      order by e.approved_at desc`,
+    [schoolId]
+  );
+  res.json({ data: rows, baselineDate: baseline?.baselineDate || null });
+});
+
+router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const input = enrollmentSnapshotSchema.parse(req.body || {});
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+  const configuredPeriod = await runWithTenantContext(schoolId, () => queryOne(
+    `select term_begins::text as "termStartDate"
+       from report_periods
+      where school_id = $1 and academic_year = $2 and term = $3`,
+    [schoolId, input.academicYear, input.term]
+  ));
+  if (!configuredPeriod?.termStartDate || configuredPeriod.termStartDate !== input.termStartDate) {
+    throw httpError(409, 'The approved snapshot must match the term start date configured in the school Report Settings.');
+  }
+
+  const created = await transaction(async (client) => {
+    const baseline = (await client.query(
+      'select baseline_date from student_enrollment_baselines where school_id = $1',
+      [schoolId]
+    )).rows[0];
+    if (!baseline) throw httpError(409, 'Enrollment history has no baseline for this school.');
+    if (input.termStartDate > baseline.baseline_date) {
+      throw httpError(409, 'This term is covered by enrollment history; a manual billing snapshot is not permitted.');
+    }
+    const result = await client.query(
+      `insert into enrollment_billing_snapshots
+         (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (school_id, academic_year, term, term_start_date) do nothing
+       returning id, school_id as "schoolId", academic_year as "academicYear",
+                 term, term_start_date as "termStartDate",
+                 student_count as "studentCount", approval_note as "approvalNote",
+                 approved_by as "approvedBy", approved_at as "approvedAt"`,
+      [schoolId, input.academicYear, input.term, input.termStartDate,
+        input.studentCount, input.approvalNote, req.user.id]
+    );
+    if (!result.rowCount) throw httpError(409, 'An approved enrollment snapshot already exists for this term.');
+    const snapshot = result.rows[0];
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'billing.enrollment_snapshot_approved', 'enrollment_billing_snapshot', $2, $3::jsonb)`,
+      [req.user.id, snapshot.id, JSON.stringify({
+        schoolId, academicYear: input.academicYear, term: input.term,
+        termStartDate: input.termStartDate, studentCount: input.studentCount,
+        approvalNote: input.approvalNote,
+        verifiedAgainstOfficialRegister: input.verifiedAgainstOfficialRegister,
+      })]
+    );
+    return snapshot;
+  });
+  res.status(201).json(created);
 });
 
 router.patch('/schools/:schoolId/status', async (req, res) => {
@@ -558,6 +746,10 @@ router.patch('/schools/:schoolId/memberships/:membershipId/status', async (req, 
     return result.rows[0];
   });
   res.json({ ...updated, reason: input.reason });
+});
+
+router.use('/schools/:schoolId/feature-orders', (_req, _res, next) => {
+  next(httpError(410, 'Legacy feature payments are retired. Subscription billing is managed through Nextech tiers.'));
 });
 
 router.get('/schools/:schoolId/feature-orders', async (req, res) => {
@@ -791,10 +983,12 @@ router.get('/schools/:schoolId/code-history', async (req, res) => {
         school = inserted.rows[0] || null;
       }
       if (!school) throw httpError(503, 'A unique school code could not be generated. Please retry approval.');
-      await client.query("select set_config('app.tenant_id', $1, true)", [school.id]);
+      await establishSchoolRlsContext(client, school.id);
+
       const user = (await client.query("insert into users (role, name, email, password_hash, status) values ('admin', $1, $2, $3, 'active') returning id, name, email", [application.applicant_name, application.applicant_email, application.admin_password_hash])).rows[0];
       const membership = (await client.query("insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active') returning id", [school.id, user.id])).rows[0];
       await client.query('insert into settings (school_id, school_name, address, academic_year, principal) values ($1, $2, $3, $4, $5)', [school.id, application.school_name, application.address, application.academic_year, application.principal]);
+      await startTierTwoTrial(client, school.id, req.user.id);
       await client.query("insert into school_code_history (school_id, previous_code, new_code, changed_by, reason) values ($1, null, $2, $3, 'Approved public school registration')", [school.id, school.schoolCode, req.user.id]);
       const updated = (await client.query("update school_registration_applications set status = 'approved', review_note = $1, reviewed_by = $2, reviewed_at = now(), school_id = $3, updated_at = now(), admin_password_hash = '' where id = $4 returning id, status, review_note as \"reviewNote\", school_id as \"schoolId\"", [input.note, req.user.id, school.id, applicationId])).rows[0];
       await client.query("insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details) values ($1, 'school.application_approved', 'school_registration_application', $2, $3::jsonb)", [req.user.id, applicationId, JSON.stringify({ schoolId: school.id, schoolCode: school.schoolCode, administratorEmail: user.email })]);

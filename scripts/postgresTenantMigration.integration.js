@@ -54,6 +54,8 @@ const migrationPaths = [
   '20261216_nextech_school_domains.sql',
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
+  '20261219_nextech_three_tier_billing.sql',
+  '20261215_nextech_enrollment_history.sql',
 ];
 
 const tenantTables = [
@@ -71,9 +73,10 @@ const tenantTables = [
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
   'document_templates', 'document_template_versions',
   'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
-  'school_feature_order_events',
+  'school_feature_order_events', 'school_subscriptions', 'billing_quotes', 'payments',
   'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
   'school_domains', 'school_code_history',
+  'student_enrollment_baselines', 'student_enrollment_events', 'enrollment_billing_snapshots',
 ];
 
 async function main() {
@@ -93,6 +96,14 @@ async function main() {
       await client.query(sql);
       console.log(`Fresh-install validation applied ${migration}`);
     }
+    const tierSeed = await client.query(
+      'select code, price_per_student_kobo, minimum_invoice_kobo, is_available from tiers order by sort_order',
+    );
+    assert.deepEqual(tierSeed.rows, [
+      { code: 'tier_1', price_per_student_kobo: '20000', minimum_invoice_kobo: '3000000', is_available: true },
+      { code: 'tier_2', price_per_student_kobo: '40000', minimum_invoice_kobo: '5000000', is_available: true },
+      { code: 'tier_3', price_per_student_kobo: '60000', minimum_invoice_kobo: '7500000', is_available: false },
+    ], 'The three tier prices and Tier 3 availability must match the approved product defaults.');
     const freshSchools = await client.query('select count(*)::int as total from schools');
     assert.equal(freshSchools.rows[0].total, 0,
       'A genuinely empty Nextech install must not create a placeholder school.');
@@ -195,6 +206,89 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+
+    // Enrollment-history backfill establishes a baseline, not a claim about
+    // earlier terms. Move only this disposable fixture's baseline back two
+    // days so we can verify an as-of count before and after a later status
+    // transition without relying on wall-clock timing.
+    const enrollmentBaseline = await client.query(
+      'select baseline_date from student_enrollment_baselines where school_id = $1',
+      [legacySchoolId],
+    );
+    assert.equal(enrollmentBaseline.rows.length, 1, 'Every existing school receives one enrollment baseline.');
+    const baselineEvent = await client.query(
+      `select status, event_type from student_enrollment_events
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    assert.equal(baselineEvent.rows.length, 1);
+    assert.equal(baselineEvent.rows[0].status, 'Active');
+    await client.query(
+      'update student_enrollment_baselines set baseline_date = current_date - 2 where school_id = $1',
+      [legacySchoolId],
+    );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '2 days')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    await client.query(
+      "update students set status = 'Inactive' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '1 day' + interval '12 hours')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'updated'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    const beforeWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < (current_date - 1)::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date - 1)`,
+      [legacySchoolId],
+    );
+    assert.equal(beforeWithdrawal.rows[0].total, 1,
+      'A student active at the term start remains billable even after a later withdrawal.');
+    const afterWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < current_date::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date)`,
+      [legacySchoolId],
+    );
+    assert.equal(afterWithdrawal.rows[0].total, 0,
+      'A student withdrawn before a later term start is not billable.');
+    await client.query(
+      "update students set status = 'Active' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+
+    const trialSubscription = await client.query(
+      `select ss.status, t.code as tier_code, ss.student_count_at_billing,
+              ss.trial_started_at, ss.trial_ends_at
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1 and ss.status = 'trial'`,
+      [legacySchoolId],
+    );
+    assert.equal(trialSubscription.rows.length, 1, 'An existing active school receives exactly one default trial subscription.');
+    assert.equal(trialSubscription.rows[0].tier_code, 'tier_2');
+    assert.equal(trialSubscription.rows[0].student_count_at_billing, 1);
+    assert.ok(new Date(trialSubscription.rows[0].trial_ends_at) > new Date(trialSubscription.rows[0].trial_started_at));
+
     assert.match(legacySchool.rows[0].school_code, /^NXT-[A-Z0-9]{6}$/);
 
     const memberships = await client.query(
@@ -348,6 +442,17 @@ async function main() {
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
+    await client.query('grant select, update on tiers to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_tenant_probe');
+    await client.query('grant select, insert on student_enrollment_baselines, student_enrollment_events, enrollment_billing_snapshots to nextech_tenant_probe');
+    await client.query('grant usage, select on sequence student_enrollment_events_id_seq to nextech_tenant_probe');
+    // Public marketing pricing must remain readable without tenant or
+    // platform identity; tier rows contain only public names and prices.
+    await client.query('set role nextech_tenant_probe');
+    await client.query("select set_config('app.tenant_id', '', false), set_config('app.platform_auth', 'false', false)");
+    const publicTierCount = await client.query('select count(*)::int as count from tiers');
+    assert.equal(publicTierCount.rows[0].count, 3);
+    await client.query('reset role');
 
     const schoolA = await client.query(
       "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
@@ -357,6 +462,24 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    const newSchoolBaselines = await client.query(
+      'select school_id from student_enrollment_baselines where school_id = any($1::uuid[])',
+      [[schoolAId, schoolBId]],
+    );
+    assert.deepEqual(newSchoolBaselines.rows.map((row) => row.school_id).sort(), [schoolAId, schoolBId].sort(),
+      'Schools created after the migration receive an enrollment baseline automatically.');
+    // These test tenants are provisioned after the migration backfill, so
+    // give each the same default Tier 2 trial that the Platform Admin
+    // provisioning/approval workflow creates for newly onboarded schools.
+    for (const schoolId of [schoolAId, schoolBId]) {
+      await client.query(
+        `insert into school_subscriptions
+           (school_id, tier_id, status, student_count_at_billing, trial_started_at, trial_ends_at)
+         select $1, id, 'trial', 0, now(), now() + interval '14 days'
+           from tiers where code = 'tier_2'`,
+        [schoolId],
+      );
+    }
     await client.query(
       `insert into school_domains (school_id, hostname, verification_status, verified_at, is_primary)
        values ($1, 'tenant-a.nextech.test', 'verified', now(), true),
@@ -395,6 +518,13 @@ async function main() {
       "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
       [schoolBId, orderBId, featureAId],
     );
+    await client.query(
+      `insert into enrollment_billing_snapshots
+         (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+       values ($1, '2026/2027', 'First Term', '2026-09-01', 12, 'Tenant A test snapshot', $3),
+              ($2, '2026/2027', 'First Term', '2026-09-01', 34, 'Tenant B test snapshot', $3)`,
+      [schoolAId, schoolBId, legacyIds.admin],
+    );
 
     await client.query(
       `insert into school_feature_subscriptions
@@ -417,6 +547,21 @@ async function main() {
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
+      assert.deepEqual(visibleEnrollmentSnapshots.rows.map((row) => row.school_id), [schoolAId],
+        'Enrollment billing snapshots must be isolated by school RLS.');
+
+      await client.query('savepoint cross_tenant_snapshot_insert');
+      await assert.rejects(
+        client.query(
+          `insert into enrollment_billing_snapshots
+             (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+           values ($1, '2026/2027', 'Second Term', '2027-01-01', 1, 'Cross-tenant RLS probe', $2)`,
+          [schoolBId, legacyIds.admin],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_snapshot_insert');
 
       await client.query('savepoint cross_tenant_ai_insert');
       await assert.rejects(
@@ -671,68 +816,27 @@ async function main() {
             term: 'First Term',
           }),
         });
-        assert.equal(aiDraftResponse.status, 201, 'An opted-in, entitled school admin must be able to create an AI draft.');
-        const aiDraft = await aiDraftResponse.json();
-        assert.equal(aiDraft.status, 'draft');
-        assert.equal(aiProviderCalls, 1);
-        assert.match(aiPrompt, /Mathematics/);
-        assert.doesNotMatch(aiPrompt, /AI Integration Student A|AI-A-001/);
+        const aiDraftBody = await aiDraftResponse.json();
+        assert.equal(aiDraftResponse.status, 402, 'Tier 3 AI endpoints must return Coming soon during MVP.');
+        assert.equal(aiDraftBody.error, 'Coming soon.');
+        assert.equal(aiProviderCalls, 0, 'The provider must not be called for a Tier 3 endpoint during MVP.');
 
-        const finalAiComment = 'Teacher-approved comment from the disposable AI API integration test.';
-        const aiApprovalResponse = await fetch(aiBaseUrl + '/report-comments/' + aiDraft.id + '/approve', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ finalText: finalAiComment }),
-        });
-        assert.equal(aiApprovalResponse.status, 200, 'The teacher-approved draft must publish to the report-card comment field.');
-        const aiApproval = await aiApprovalResponse.json();
-        assert.equal(aiApproval.reportCardUpdated, true);
-        assert.equal(aiApproval.status, 'approved');
-
-        const savedAiComment = await aiDb.runWithTenantContext(
-          schoolAId,
-          () => aiDb.query(
-            `select comment from report_head_teacher_comments
-              where school_id = $1 and student_id = $2 and class_id = $3
-                and academic_year = '2026/2027' and term = 'First Term'`,
-            [schoolAId, aiStudentAId, schoolClassA.id],
-          ),
-        );
-        assert.equal(savedAiComment.rows[0]?.comment, finalAiComment);
-
-        const usageEvents = await aiDb.runWithTenantContext(
+        const aiUsageEvents = await aiDb.runWithTenantContext(
           schoolAId,
           () => aiDb.query(
             `select request_status from ai_usage_events
-              where school_id = $1 and user_id = $2 order by created_at desc limit 1`,
+              where school_id = $1 and user_id = $2`,
             [schoolAId, schoolUserId],
           ),
         );
-        assert.equal(usageEvents.rows[0]?.request_status, 'succeeded');
+        assert.equal(aiUsageEvents.rows.length, 0, 'Unavailable Tier 3 requests must not create AI usage events.');
 
         const globalBuckets = await client.query(
           `select bucket_type, request_count from ai_platform_quota_buckets
             where provider = 'gemini' and model = 'gemini-3.8-flash'`,
         );
-        assert.deepEqual(
-          globalBuckets.rows.map((row) => row.bucket_type).sort(),
-          ['day', 'minute'],
-          'A successful request must reserve both global quota buckets.',
-        );
-        assert.ok(globalBuckets.rows.every((row) => row.request_count === 1));
+        assert.equal(globalBuckets.rows.length, 0, 'Tier 3 AI endpoints must not reserve provider quota during MVP.');
 
-        const crossTenantResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            studentId: aiStudentBId,
-            classId: schoolClassA.id,
-            academicYear: '2026/2027',
-            term: 'First Term',
-          }),
-        });
-        assert.equal(crossTenantResponse.status, 404, 'A school-A request must not resolve a school-B student.');
-        assert.equal(aiProviderCalls, 1, 'Cross-tenant student access must be rejected before the provider call.');
       } finally {
         await new Promise((resolve, reject) => aiHttpServer.close((error) => error ? reject(error) : resolve()));
       }
@@ -828,64 +932,8 @@ async function main() {
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
 
-        const blockedStudent = await request('/api/students', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {
-            name: 'Tenant A Integration Student',
-            gender: 'Female',
-            admissionNumber: '0001',
-            classId: createdClass.body.id,
-            guardianName: 'Test Parent',
-            guardianPhone: '08000000000',
-          },
-        });
-        assert.equal(blockedStudent.status, 403, 'Student creation must be blocked before the student module is activated.');
-        const blockedTeacher = await request('/api/teachers', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {},
-        });
-        assert.equal(blockedTeacher.status, 403, 'Teacher creation must be blocked before the teacher module is activated.');
-        const blockedStaff = await request('/api/admins', {
-          method: 'POST',
-          token: loginA.body.token,
-          body: {},
-        });
-        assert.equal(blockedStaff.status, 403, 'Additional staff creation must be blocked before the staff module is activated.');
-
-        const studentFeature = await client.query(
-          "update saas_features set is_active = true where feature_key = 'student_management' returning id",
-        );
-        assert.equal(studentFeature.rowCount, 1);
-        const studentOrder = await client.query(
-          `insert into school_feature_orders
-             (school_id, academic_year, term, revision, status, currency, total)
-           select $1, '2026/2027', 'First Term',
-                  coalesce(max(revision), 0) + 1, 'approved', 'NGN', 0
-             from school_feature_orders
-            where school_id = $1 and academic_year = '2026/2027' and term = 'First Term'
-           returning id`,
-          [schoolAId],
-        );
-        const studentOrderItem = await client.query(
-          `insert into school_feature_order_items
-             (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
-              price_per_term_snapshot, currency)
-           values ($1, $2, $3, 'student_management', 'Student Management', 0, 'NGN')
-           returning id`,
-          [schoolAId, studentOrder.rows[0].id, studentFeature.rows[0].id],
-        );
-        await client.query(
-          `insert into school_feature_subscriptions
-             (school_id, feature_id, order_id, order_item_id, academic_year, term,
-              feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
-              currency, status, expires_at)
-           values ($1, $2, $3, $4, '2026/2027', 'First Term',
-                   'student_management', 'Student Management', 0, 'NGN', 'active', now() + interval '30 days')`,
-          [schoolAId, studentFeature.rows[0].id, studentOrder.rows[0].id, studentOrderItem.rows[0].id],
-        );
-
+        // Tier 1 includes student, teacher and staff management by default;
+        // old per-feature catalogue activation must not gate these core routes.
         const createdStudent = await request('/api/students', {
           method: 'POST',
           token: loginA.body.token,
@@ -900,11 +948,21 @@ async function main() {
         });
         assert.equal(createdStudent.status, 201);
         assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
-        const deniedStudentB = await request('/api/students', {
+
+        const teacherRoute = await request('/api/teachers', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(teacherRoute.status, 400, 'Tier 1 teacher route must pass subscription access and reach input validation.');
+        const staffRoute = await request('/api/admins', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(staffRoute.status, 400, 'Tier 1 staff route must pass subscription access and reach input validation.');
+
+        const createdStudentB = await request('/api/students', {
           method: 'POST',
           token: loginB.body.token,
           body: {
-            name: 'Tenant B Blocked Student',
+            name: 'Tenant B Integration Student',
             gender: 'Male',
             admissionNumber: '0001',
             classId: schoolClassB.id,
@@ -912,10 +970,11 @@ async function main() {
             guardianPhone: '08000000000',
           },
         });
-        assert.equal(deniedStudentB.status, 403, 'A tenant without an active student-management subscription must not add students.');
+        assert.equal(createdStudentB.status, 201, 'A second school with its own Tier 2 trial receives Tier 1 student management.');
         const studentsB = await request('/api/students', { token: loginB.body.token });
         assert.equal(studentsB.status, 200);
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
+        assert.ok(studentsB.body.data.some((row) => row.id === createdStudentB.body.id));
 
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
@@ -1041,6 +1100,7 @@ async function main() {
     await client.query('revoke all on schools, school_domains, school_registration_applications, platform_audit_logs, school_code_history from nextech_tenant_probe');
     await client.query('revoke all on all sequences in schema public from nextech_tenant_probe');
     await client.query('revoke usage on schema public from nextech_tenant_probe');
+    await client.query('drop owned by nextech_tenant_probe');
     await client.query('drop role nextech_tenant_probe');
     assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
 

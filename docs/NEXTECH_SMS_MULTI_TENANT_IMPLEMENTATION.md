@@ -725,3 +725,26 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 
 
 - CI billing/policy diagnostic priority (14 December 2026): both target repositories are private, and repository metadata confirms the connected account has admin access. The available GitHub integration cannot read the private repositories' Actions permission, runner availability, or billing-usage endpoints, so those settings remain unverified. GitHub's current billing documentation states that private-repository hosted-runner usage draws from the account's included compute usage and then may incur charges; GitHub community guidance for the same pre-run signature (`runner_id=0`, no steps, no logs) identifies exhausted included usage, a zero spending limit, failed payment, or an account billing restriction as high-priority checks. This is a diagnostic lead, not a confirmed cause. Public GitHub Status shows Actions operational and no incident on 14 December 2026. Next operator check: open personal GitHub Settings → Billing and plans → Usage, verify Actions included compute usage/overage and payment status/spending limit; then inspect each repository's Settings → Actions → General and Actions → Runners. If billing and repository policy are clear but the failure persists, open GitHub Support with the failed run/job URLs and `runner_id=0` / empty steps evidence. No workflow or app source changes, billing changes, database operations, or deployments were made.
+
+
+## MVP billing transition — 14 December 2026
+
+The previous optional per-feature billing model is superseded for the MVP by fixed per-student subscription tiers. The legacy schema and records remain preserved for history; the school-side and Platform Admin legacy ordering/catalogue/payment-review APIs return HTTP 410.
+
+| Tier | Price per student / term | Minimum invoice / term | MVP status |
+|---|---:|---:|---|
+| Tier 1 — School Records & Results | ₦200 | ₦30,000 | Available |
+| Tier 2 — Communication & Teacher Tools | ₦400 | ₦50,000 | Available |
+| Tier 3 — Automation & Customization | ₦600 | ₦75,000 | Coming soon; HTTP 402 |
+
+- Tier 1 covers student, teacher, staff, class, subject, attendance, assessment and standard results workflows.
+- Tier 2 includes Tier 1 plus exam-paper workflows, school email communication and parent/teacher tools.
+- Tier 3 covers advanced analytics, AI, document design and custom result configuration; it is not selectable or activatable.
+- Newly provisioned/approved schools receive a 14-day Tier 2 trial. Existing active schools are backfilled by the staged migration.
+- Term quotes use the school's configured report_periods.term_begins, calculate eligible students server-side, and snapshot the count, price, minimum and period in integer kobo. Mid-term additions are billed in the next term; no proration.
+- Public tier prices are available at GET /api/public/tiers. School admins use GET /api/billing/tiers, POST /api/billing/quote, GET /api/billing/subscription and GET /api/billing/history.
+- SMS and legacy per-feature pricing/order/payment APIs are retired with HTTP 410. Existing records are retained.
+- Private payment-proof storage is not configured. Payment submission/review and subscription activation are intentionally not exposed until private R2 storage and tenant-safe access controls are approved and configured.
+- The staged migration has passed disposable PostgreSQL migration/RLS tests. It has NOT been applied to production. No production Cloudflare or Vercel deployment has been made.
+
+**Verification:** backend CI run 49377376351 passed JavaScript/API tests, disposable PostgreSQL migration/RLS integration and Cloudflare Worker bundle dry-run. Frontend PR #28 build/static/grading checks passed run 49376925961. Both implementation PRs remain draft; do not merge until the remaining release gates are complete.

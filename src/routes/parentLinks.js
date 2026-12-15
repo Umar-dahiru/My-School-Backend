@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
+import { requireTier } from '../middleware/tierAccess.js';
 import { httpError } from '../middleware/errors.js';
 
 const router = Router();
-router.use(adminOnly);
+router.use(adminOnly, requireTier(2));
 
 router.get('/requests', async (req, res) => {
   const result = await query(

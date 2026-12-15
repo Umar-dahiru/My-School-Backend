@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { query, queryOne, transaction, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { authenticate } from '../middleware/auth.js';
+import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 
 const router = Router();
@@ -40,6 +41,11 @@ const forgotSchema = z.object({ email: z.string().trim().email().transform((valu
 const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const genericMessage = 'If an active, verified parent account matches that email, a password reset link will be sent shortly.';
+
+export function isParentLinkVisibleForSubscription(subscription, now = new Date()) {
+  const access = resolveSubscriptionAccess(subscription, now);
+  return access.tierLevel >= 2 && ['trial', 'active', 'grace'].includes(access.state);
+}
 
 router.post('/parent-register', signupLimiter, async (req, res) => {
   const input = signupSchema.parse(req.body);
@@ -168,6 +174,23 @@ router.post('/parent-school-link', authenticate, async (req, res) => {
   if (!school) throw httpError(404, 'We could not find an active school with that code.');
 
   const result = await runWithTenantContext(school.id, async () => {
+    const subscription = await queryOne(
+      `select ss.status, ss.trial_ends_at as "trialEndsAt",
+              ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
+              t.code as "tierCode"
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1
+          and ss.status in ('trial', 'active', 'grace')
+        order by ss.created_at desc
+        limit 1`,
+      [school.id]
+    );
+    const access = resolveSubscriptionAccess(subscription);
+    if (!['trial', 'active'].includes(access.state) || access.tierLevel < 2 || !access.writeAllowed) {
+      throw httpError(402, 'This school needs an active Tier 2 subscription to use the Parent Portal.');
+    }
+
     const student = await queryOne(
       `select id, guardian_email, guardian_phone
          from students
@@ -208,16 +231,40 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
             st.full_name as "studentName", st.admission_no as "admissionNumber",
             c.name as "className", l.relationship, l.status,
             l.requested_at as "requestedAt", l.reviewed_at as "reviewedAt",
-            l.review_note as "reviewNote"
+            l.review_note as "reviewNote",
+            subscription.status as "subscriptionStatus",
+            subscription.trial_ends_at as "trialEndsAt",
+            subscription.grace_ends_at as "graceEndsAt",
+            subscription.ends_at as "endsAt",
+            subscription.tier_code as "tierCode"
        from parent_student_links l
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
        join classes c on c.id = st.class_id and c.school_id = l.school_id
+      join lateral (
+        select ss.status, ss.trial_ends_at, ss.grace_ends_at, ss.ends_at,
+               t.code as tier_code
+          from school_subscriptions ss
+          join tiers t on t.id = ss.tier_id
+         where ss.school_id = l.school_id
+           and ss.status in ('trial', 'active', 'grace')
+         order by ss.created_at desc
+         limit 1
+      ) subscription on true
       where l.parent_id = $1
       order by l.requested_at desc`,
     [req.user.id]
   ));
-  res.json({ data: links.rows });
+  const visibleLinks = links.rows
+    .filter((link) => isParentLinkVisibleForSubscription({
+      status: link.subscriptionStatus,
+      trialEndsAt: link.trialEndsAt,
+      graceEndsAt: link.graceEndsAt,
+      endsAt: link.endsAt,
+      tierCode: link.tierCode,
+    }))
+    .map(({ subscriptionStatus, trialEndsAt, graceEndsAt, endsAt, tierCode, ...link }) => link);
+  res.json({ data: visibleLinks });
 });
 
 router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
