@@ -140,6 +140,12 @@ begin
   if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
     grant select, insert, update, delete on school_sections to nextech_worker;
     grant select, insert, update on education_level_settings, admission_level_settings, grading_level_settings to nextech_worker;
+    -- Section renames cascade to legacy section-labelled data. RLS continues
+    -- to restrict these updates to the authenticated tenant.
+    grant update on subjects, announcements, report_fees,
+      report_level_development_settings, report_level_layouts,
+      report_level_signatures, report_student_development_assessments
+      to nextech_worker;
     grant select, insert on activity_logs to nextech_worker;
   end if;
 end
