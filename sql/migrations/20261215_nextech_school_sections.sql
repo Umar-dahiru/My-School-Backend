@@ -148,6 +148,17 @@ begin
       to nextech_worker;
     grant select, insert on activity_logs to nextech_worker;
   end if;
+  -- The disposable tenant integration harness uses a separate least-privilege
+  -- role to exercise the same request-scoped RLS policies.
+  if exists (select 1 from pg_roles where rolname = 'nextech_tenant_probe') then
+    grant select, insert, update, delete on school_sections to nextech_tenant_probe;
+    grant select, insert, update on education_level_settings, admission_level_settings, grading_level_settings to nextech_tenant_probe;
+    grant update on subjects, announcements, report_fees,
+      report_level_development_settings, report_level_layouts,
+      report_level_signatures, report_student_development_assessments
+      to nextech_tenant_probe;
+    grant select, insert on activity_logs to nextech_tenant_probe;
+  end if;
 end
 $section_grants$;
 
