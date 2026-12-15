@@ -124,7 +124,7 @@ router.get('/', async (req, res) => {
        left join students s on s.class_id = c.id and s.school_id = c.school_id
       where c.school_id = $1
       group by c.level
-      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`,
+      order by coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999)`,
     [schoolId]
   );
 
