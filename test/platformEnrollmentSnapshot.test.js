@@ -67,6 +67,7 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false, co
           termStartDate,
           studentCount: 83,
           approvalNote: 'Verified against signed school register.',
+          verifiedAgainstOfficialRegister: true,
         }),
       });
       return { status: response.status, body: await response.json() };
