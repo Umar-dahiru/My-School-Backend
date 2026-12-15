@@ -1,3 +1,9 @@
+> **Schema status note — 15 December 2026**
+>
+> This dictionary is a historical schema reference and is not, by itself, proof of the current production schema. The three-tier billing and enrollment-history migrations were merged into backend `main` as staged migration files, but they have **not** been applied to production Neon. Existing school, identity, feature-order and billing records must be preserved. The active MVP billing model is the additive tier/subscription/quote/enrollment-history design; legacy optional-feature tables remain for historical compatibility. Validate this dictionary against the exact migration set and a protected database copy before any production migration.
+
+---
+
 # Nextech SMS — Legacy Database Schema Inventory
 
 **Source:** `sql/schema.sql` on `main`  
