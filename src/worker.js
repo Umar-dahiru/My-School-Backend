@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { handleAsNodeRequest } from 'cloudflare:node';
 import process from 'node:process';
+import { classifyWorkerHealthRequest, databaseUnavailableResponse } from './utils/workerHealth.js';
 
 let runtimePromise;
 
@@ -66,9 +67,17 @@ function getRuntime() {
 export default {
   async fetch(request, _workerEnv, _ctx) {
     let client;
+    const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
     try {
       const { pg, runWithDatabaseClient } = await getRuntime();
+
+      // Liveness must remain available during a database outage. The dedicated
+      // readiness endpoint below is responsible for reporting database health.
+      if (isLivenessProbe) {
+        return await handleAsNodeRequest(3000, request);
+      }
+
       client = new pg.Client({
         connectionString: env.HYPERDRIVE.connectionString,
       });
@@ -80,6 +89,9 @@ export default {
       );
     } catch (error) {
       console.error('Nextech API request failed:', error?.message || 'Unknown error');
+      if (isDatabaseReadinessProbe) {
+        return databaseUnavailableResponse();
+      }
       return Response.json(
         { ok: false, error: 'The API could not process this request.' },
         { status: 500 },
