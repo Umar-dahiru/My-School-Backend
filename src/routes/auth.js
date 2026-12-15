@@ -53,7 +53,7 @@ const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
 
-function requireNonParentAccount(req, _res, next) {
+export function requireNonParentAccount(req, _res, next) {
   if (req.user?.isParent) {
     return next(httpError(403, 'Parent accounts must use Parent Portal account settings.'));
   }
