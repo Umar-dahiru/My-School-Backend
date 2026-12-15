@@ -57,7 +57,7 @@ The dashboard endpoint returns its JSON object directly (not inside a `data` wra
 - `gradeDistribution`: array of `{ grade, count }` values for the current academic session and term.
 - `recentActivities`: recent activity rows with `userName`, `action`, `details`, and `createdAt`.
 - `recentAssessments`: recent score rows with `studentName`, `className`, `subjectName`, `total`, and `updatedAt`.
-- Administrator-only chart and attention fields: `studentsByLevel` (`level`, `count`), `studentsByGender` (`gender`, `count`), `studentsByClass` (`id`, `className`, `count`), and `attention`.
+- Administrator-only chart and attention fields: `studentsByLevel` (`level`, `count`), `studentsByGender` (`gender`, `count`), `studentsByClass` (`id`, `className`, `count`; enrolment counts grouped by active class), and `attention`.
 - Teacher-only field: `assignments` with `className` and `subjectName`.
 
 The announcements list is a different response contract: `GET /api/announcements/` returns `{ data, total, page, limit }`. Do not apply that wrapper assumption to the dashboard endpoint.
