@@ -32,7 +32,18 @@ const DUPLICATE_MESSAGES = {
 /**
  * One place that turns every error into a clean JSON response.
  */
-export function errorHandler(error, _req, res, _next) {
+function classifyServerError(error) {
+  const message = String(error?.message || '').toLowerCase();
+  if (/invalid input syntax.*uuid/.test(message)) return 'invalid_tenant_identifier';
+  if (/permission denied/.test(message)) return 'database_permission_denied';
+  if (/does not exist|undefined table|undefined column/.test(message)) return 'database_schema_mismatch';
+  if (/connection terminated|connection timeout|econnreset|etimedout|too many clients/.test(message)) return 'database_connection_failure';
+  if (/no request-scoped database client/.test(message)) return 'missing_worker_database_context';
+  if (error?.code) return 'database_error';
+  return 'unclassified_server_error';
+}
+
+export function errorHandler(error, req, res, _next) {
   // Request body failed validation
   if (error instanceof ZodError) {
     return res.status(400).json({
@@ -72,11 +83,28 @@ export function errorHandler(error, _req, res, _next) {
   const status = error.status || 500;
 
   if (status === 500) {
-    console.error(error);
+    // Keep diagnostics in server logs only. Never return SQL details, table names,
+    // constraint names, stack traces, or driver messages to the school client.
+    console.error(JSON.stringify({
+      event: 'api_request_error',
+      requestId: req.get('cf-ray') || req.get('x-request-id') || null,
+      method: req.method,
+      path: req.path,
+      status,
+      code: error.code || null,
+      schema: error.schema || null,
+      table: error.table || null,
+      column: error.column || null,
+      constraint: error.constraint || null,
+      errorClass: error.name || 'Error',
+      messageCategory: classifyServerError(error),
+    }));
   }
 
+  const requestId = req.get('cf-ray') || req.get('x-request-id') || null;
   return res.status(status).json({
     error: status === 500 ? 'Something went wrong on the server.' : error.message,
+    ...(requestId ? { requestId } : {}),
     details: error.details,
   });
 }
