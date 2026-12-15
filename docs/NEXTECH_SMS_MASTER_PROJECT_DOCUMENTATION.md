@@ -4,7 +4,7 @@
 >
 > Legacy optional-feature tables and historical records are preserved; they are not the active MVP billing workflow. Payment proof submission/review and activation are not complete because private R2 storage is not configured. The tier schema/migration is staged and has not been applied to production Neon. No production Cloudflare deployment was made by the backend merge.
 >
-> Backend PR #27 and #28 are merged into backend `main`; frontend subscription UI PR #28 remains open/unmerged. The frontend root entry point is still the vanilla application; `react-app/` is a staged React/Vite migration workspace, not yet the root production entry point. This dated authority note supersedes older conflicting billing/framework status statements in the historical sections below. See `NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md` for the verified release state.
+> Backend PR #27/#28/#29 and frontend PR #28/#29 are merged into their respective `main` branches. Frontend PR #28 introduced the three-tier subscription UI; frontend PR #29 corrected the repository README. The frontend root entry point remains the vanilla application; `react-app/` is a staged React/Vite migration workspace, not yet the root production entry point. Vercel status checks on frontend `main` report deployment rate limiting for all five configured projects; production deployment is not confirmed. This dated authority note supersedes older conflicting billing/framework status statements in the historical sections below. See `NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md` for the verified release state.
 
 ---
 
