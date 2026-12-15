@@ -350,7 +350,7 @@ const layoutSchema = z.object({
 }).strict();
 
 router.put('/layout/:level', requireFeature('document_designer'), async (req, res) => {
-  const level = levelSchema.parse(req.params.level);
+  const level = await requireActiveSection(req.user.schoolId, req.params.level);
   const input = layoutSchema.parse(req.body);
   const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
 
