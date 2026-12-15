@@ -1002,7 +1002,6 @@ async function main() {
             applicantPhone: '08011112222',
             password: 'NextechNewSchoolPassword!234',
           },
-          clientIp: '198.51.100.16',
         });
         assert.equal(publicApplication.status, 201);
         const schoolCountAfterApplication = await client.query('select count(*)::int as total from schools');
@@ -1035,6 +1034,7 @@ async function main() {
             email: 'new-school-admin@nextech.test',
             password: 'NextechNewSchoolPassword!234',
           },
+          clientIp: '198.51.100.16',
         });
         assert.equal(approvedSchoolLogin.status, 200);
         assert.equal(approvedSchoolLogin.body.user.schoolId, approvedApplication.body.school.id);
