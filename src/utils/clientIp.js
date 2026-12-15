@@ -44,10 +44,10 @@ function normalizeAddress(ip) {
  * for the legacy Render runtime. IPv6 clients are grouped by their /64 prefix.
  */
 export function clientIpKeyGenerator(req) {
-  const ip = req.get?.('cf-connecting-ip')
-    || req.ip
-    || req.get?.('x-real-ip')
-    || req.socket?.remoteAddress;
+  const edgeIp = process.env.CLOUDFLARE_WORKER === 'true'
+    ? req.get?.('cf-connecting-ip')
+    : null;
+  const ip = edgeIp || req.ip || req.socket?.remoteAddress;
 
   return normalizeAddress(ip);
 }
