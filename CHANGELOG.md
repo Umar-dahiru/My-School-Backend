@@ -19,3 +19,13 @@
 - Corrected Tier 1 trial entitlement resolution so trial status does not implicitly elevate the tier.
 - Changed legacy announcement resend and mixed-channel announcement SMS requests to return HTTP 410 before any SMS queue/provider work.
 - Added regression tests; all three jobs passed in backend CI run `49393063328`.
+
+
+## 2026-12-15 — Term-start enrollment billing safeguards
+- Added append-only student enrollment history and school baseline dates, including database-triggered insert, status/admission-date update and deletion events.
+- Added tenant RLS and least-privilege application grants for enrollment history and billing snapshots.
+- Added Platform Admin APIs for approving/listing immutable exact-term enrollment snapshots for periods before the history baseline; approvals are audited.
+- Billing quotes now reconstruct active enrollment at Africa/Lagos term-start midnight, require approved snapshots for pre-baseline terms, and fail closed when evidence is missing.
+- Quote records now retain the enrollment source and approved snapshot reference.
+- Added unit/API tests and disposable PostgreSQL historical-status/RLS coverage. CI verification is pending.
+- No production database migration, deployment or PR merge performed.
