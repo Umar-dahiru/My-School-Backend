@@ -67,7 +67,7 @@ end $$;
 -- Establish a baseline for every existing school. The migration-time snapshot
 -- records the current state only; it does not claim to reconstruct prior terms.
 insert into student_enrollment_baselines (school_id, baseline_date)
-select id, current_date from schools
+select id, timezone('Africa/Lagos', clock_timestamp())::date from schools
 on conflict (school_id) do nothing;
 
 -- Record each currently known student as the baseline state. These events
@@ -125,7 +125,7 @@ language plpgsql
 as $$
 begin
   insert into student_enrollment_baselines (school_id, baseline_date)
-  values (new.id, current_date)
+  values (new.id, timezone('Africa/Lagos', clock_timestamp())::date)
   on conflict (school_id) do nothing;
   return new;
 end;
