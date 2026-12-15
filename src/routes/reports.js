@@ -847,7 +847,7 @@ router.get('/school/zip', adminOnly, async (req, res) => {
     `select id, name
        from classes
       where school_id = $1 and status = 'active'
-      order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], level), name`,
+      order by coalesce((select ss.sort_order from school_sections ss where ss.school_id = classes.school_id and ss.name = classes.level), 9999), name`,
     [currentTenantId()]
   );
 
