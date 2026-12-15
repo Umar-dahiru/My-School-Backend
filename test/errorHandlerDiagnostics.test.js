@@ -47,7 +47,7 @@ test('500 responses hide database internals while logging safe correlation metad
   assert.equal(diagnostic.table, 'school_private_table');
   assert.equal(diagnostic.column, 'private_column');
   assert.equal(diagnostic.messageCategory, 'database_schema_mismatch');
-  assert.equal(diagnostic.errorClass, 'Object');
+  assert.equal(diagnostic.errorClass, 'Error');
   assert.equal('message' in diagnostic, false);
   assert.equal('detail' in diagnostic, false);
   assert.equal('stack' in diagnostic, false);
