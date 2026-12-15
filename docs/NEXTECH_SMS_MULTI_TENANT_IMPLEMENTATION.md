@@ -699,7 +699,7 @@ The implementation is subject to the PostgreSQL integration tests in `scripts/po
 - Confirmed school-staff password recovery already exists at `POST /api/auth/forgot-school-password` and `POST /api/auth/reset-school-password`. It is scoped to an active school membership, requires the school code and registered email, uses generic account-enumeration-resistant responses, rate limits, SHA-256 token digests, 30-minute expiry, one-time use, and bcrypt cost 12. The request route only reports delivery acceptance when the email service returns `accepted: true`.
 - Added parent recovery endpoints in `src/routes/parentAuth.js`: `POST /api/auth/forgot-parent-password` and `POST /api/auth/reset-parent-password`. The flow only sends to active, email-verified parent accounts, uses the same generic-response/rate-limit/token-expiry/single-use/password-hashing controls, and requires Brevo/provider acceptance before returning delivery confirmation.
 - Mounted the parent recovery router under `/api/auth`.
-- Staged `migrations/20261214_parent_accounts_and_password_resets.sql` to introduce a global parent identity and parent reset-token store, both protected by forced RLS and explicit platform transaction context. The migration has **not** been applied to any database.
+- Staged `migrations/20261214_parent_accounts_and_password_resets.sql` to introduce a global parent identity and parent reset-token store, both protected by forced RLS and explicit platform transaction context. The migration was applied to the production Neon `nextech_sms` database on 15 December 2026; all four parent tables and their forced RLS policies were verified after application.
 - Added Parent Portal forgot-password and reset-password pages, API calls, route registration, and a forgot-password entry point on the parent signup screen.
 - Important dependency: the existing Parent Portal signup, six-digit verification, parent login, student linking, dashboard, and messaging flows remain demo-only. No parent account can currently be created/verified through production API, and there is no production parent login/session implementation yet. The recovery UI therefore becomes operational only after the parent account onboarding/authentication foundation is completed and the staged migration is reviewed/applied.
 - No database connection, migration execution, seed/reset, Cloudflare deployment, Render deployment, or Vercel deployment was performed as part of this work.
@@ -758,3 +758,15 @@ The previous optional per-feature billing model is superseded for the MVP by fix
 - The staged migration has passed disposable PostgreSQL migration/RLS tests. It has NOT been applied to production. No production Cloudflare or Vercel deployment has been made.
 
 **Verification:** backend CI run 49377376351 passed JavaScript/API tests, disposable PostgreSQL migration/RLS integration and Cloudflare Worker bundle dry-run. Frontend PR #28 build/static/grading checks passed run 49376925961. Both implementation PRs remain draft; do not merge until the remaining release gates are complete.
+
+
+## Parent Portal authentication UX and transactional email polish — 15 December 2026
+
+- Replaced the standalone parent-login footer link on the React sign-in screen with a top-level **Parents / Staff** account switcher. The default selection is Parents; staff sign-in retains the school-code flow.
+- Standardised password visibility controls as accessible eye / eye-off icon buttons across parent, school staff, platform administrator, account security, and administrator-creation forms.
+- Added an animated live password-strength meter with character, mixed-case, number, and symbol guidance to parent account creation and new-password flows. Existing minimum password lengths and API contracts remain unchanged.
+- Added branded, responsive HTML and plain-text email templates for parent six-digit email verification and parent password-reset links. Templates include clear expiry information, security guidance, and accessible fallback URLs.
+- Added automated Node test coverage for both email templates, including HTML escaping of reset URLs.
+- No database schema or data changes were made for this UX and email-template update.
+
+- This 15 December status supersedes earlier historical notes in this document that described the parent schema as staged or parent login as unavailable. Those notes record the state at their original timestamps, not the current production state.
