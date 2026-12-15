@@ -122,7 +122,7 @@ router.put('/', adminOnly, async (req, res) => {
 
     if (input.educationSections) {
       const { rows: configuredSections } = await client.query(
-        "select name from school_sections where school_id = $1 and status = 'active'",
+        "select name from school_sections where school_id = $1",
         [req.user.schoolId]
       );
       const allowedSections = new Set(configuredSections.map((row) => row.name));
