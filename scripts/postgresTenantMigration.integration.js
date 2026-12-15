@@ -206,6 +206,70 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+
+    // Enrollment-history backfill establishes a baseline, not a claim about
+    // earlier terms. Move only this disposable fixture's baseline back two
+    // days so we can verify an as-of count before and after a later status
+    // transition without relying on wall-clock timing.
+    const enrollmentBaseline = await client.query(
+      'select baseline_date from student_enrollment_baselines where school_id = $1',
+      [legacySchoolId],
+    );
+    assert.equal(enrollmentBaseline.rows.length, 1, 'Every existing school receives one enrollment baseline.');
+    const baselineEvent = await client.query(
+      `select status, event_type from student_enrollment_events
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    assert.equal(baselineEvent.rows.length, 1);
+    assert.equal(baselineEvent.rows[0].status, 'Active');
+    await client.query(
+      'update student_enrollment_baselines set baseline_date = current_date - 2 where school_id = $1',
+      [legacySchoolId],
+    );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '2 days')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    await client.query(
+      "update students set status = 'Inactive' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+    const beforeWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < (current_date - 1)::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date - 1)`,
+      [legacySchoolId],
+    );
+    assert.equal(beforeWithdrawal.rows[0].total, 1,
+      'A student active at the term start remains billable even after a later withdrawal.');
+    const afterWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < current_date::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date)`,
+      [legacySchoolId],
+    );
+    assert.equal(afterWithdrawal.rows[0].total, 0,
+      'A student withdrawn before a later term start is not billable.');
+    await client.query(
+      "update students set status = 'Active' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+
     const trialSubscription = await client.query(
       `select ss.status, t.code as tier_code, ss.student_count_at_billing,
               ss.trial_started_at, ss.trial_ends_at
