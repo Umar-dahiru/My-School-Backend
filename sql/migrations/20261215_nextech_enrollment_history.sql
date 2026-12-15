@@ -42,6 +42,28 @@ create table if not exists enrollment_billing_snapshots (
 create index if not exists enrollment_billing_snapshots_school_idx
   on enrollment_billing_snapshots (school_id, approved_at desc);
 
+alter table enrollment_billing_snapshots
+  add constraint enrollment_billing_snapshots_id_school_unique unique (id, school_id);
+
+alter table billing_quotes
+  add column if not exists enrollment_source text not null default 'legacy_unknown'
+    check (enrollment_source in ('event_history', 'approved_snapshot', 'legacy_unknown')),
+  add column if not exists enrollment_snapshot_id uuid;
+
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'billing_quotes_enrollment_snapshot_school_fk'
+       and conrelid = 'billing_quotes'::regclass
+  ) then
+    alter table billing_quotes
+      add constraint billing_quotes_enrollment_snapshot_school_fk
+      foreign key (enrollment_snapshot_id, school_id)
+      references enrollment_billing_snapshots(id, school_id) on delete restrict;
+  end if;
+end $;
+
 -- Establish a baseline for every existing school. The migration-time snapshot
 -- records the current state only; it does not claim to reconstruct prior terms.
 insert into student_enrollment_baselines (school_id, baseline_date)
