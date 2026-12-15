@@ -44,7 +44,8 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 ## In progress
 - [x] Latest backend PR-head CI run 49460241139 passed all three jobs: 195 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
 - [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
-- [ ] Complete a second-pass route inventory and role-by-role authorization review; mounted-app tests are still required for middleware ordering and the new snapshot endpoints.
+- [x] Completed a second-pass static Express mount/role review for public auth, platform admin, school APIs, parent portal, billing, and representative Tier 2/Tier 3 routes. Found and fixed a parent-token boundary gap on generic account profile/language/password handlers; focused regression tests added.
+- [ ] Add mounted-app tests for middleware ordering, parent/school/platform role separation, tenant isolation, subscription/tier enforcement and the new snapshot endpoints; browser E2E remains required.
 - [ ] Validate representative historical counts and term dates against signed school registers on a protected production-data copy before production billing.
 - [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
 - [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
@@ -58,6 +59,12 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 - The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49460241139 is green; latest frontend PR-head CI runs 49460115851, 49460115894 and 49460115767 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
+## Authorization review checkpoint — 15 December 2026
+- Reviewed `src/app.js`, `src/middleware/auth.js`, `src/middleware/tierAccess.js`, `src/routes/auth.js`, parent auth/link routes, billing, Platform Admin and representative Tier 2/Tier 3 route gates.
+- Public authentication routes and Platform Admin routes are intentionally mounted before school membership enforcement; ordinary school APIs are protected by the shared authentication, membership, subscription and Tier 1 middleware chain.
+- Fixed Parent Portal token access to generic school/platform user profile, language and password handlers by adding a non-parent account guard. Added focused regression coverage; CI result is pending.
+- Remaining: mounted-app integration tests and full role-by-route matrix. This static review does not close BL-004.
+
 ## Next action
 Re-run CI after documentation updates; then complete mounted-app authorization tests and address the remaining payment/renewal workflow gaps before considering merge.
 
@@ -66,7 +73,7 @@ Re-run CI after documentation updates; then complete mounted-app authorization t
 - Audit PR #27 remains draft and unmerged. Its audit addendum now records that backend/frontend implementation PRs were opened before Phase 0 was reviewed or accepted; this is a documented sequencing deviation, not a completed phase gate.
 - Backend PR #28 and frontend PR #28 remain draft and unmerged. No production database migration, Cloudflare deployment, or Vercel production deployment has occurred.
 - Historical enrolment is now reconstructed from append-only events for terms after each school baseline; older terms require a Platform Admin-approved snapshot tied to the exact Report Settings term date. Production-data validation of representative counts remains a release gate.
-- The current unit tests exercise the subscription middleware in isolation. Mounted Express application tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement.
+- The subscription middleware tests still exercise the resolver in isolation. Static mount-order review is complete, but mounted Express tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement. A Parent Portal token was also blocked from generic school-account profile/language/password handlers with a focused regression test.
 - Subscription status and history endpoints are implemented, but payment submission/review, renewals, and complete subscription lifecycle automation remain outstanding.
 
 
