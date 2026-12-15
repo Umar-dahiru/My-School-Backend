@@ -1,3 +1,13 @@
+> **Product and implementation authority update — 15 December 2026**
+>
+> For the current MVP, the authoritative subscription model is **three fixed per-student tiers per term**, replacing optional per-feature purchasing as the active billing model. Current documented pricing: Tier 1 — ₦200/student/term (₦30,000 minimum); Tier 2 — ₦400/student/term (₦50,000 minimum); Tier 3 — ₦600/student/term (₦75,000 minimum), marked Coming soon and unavailable. Tier 1 and Tier 2 are selectable; Tier 3 must remain unavailable and return HTTP 402 where its API surface is exposed. New and newly approved schools receive a documented 14-day Tier 2 trial.
+>
+> Legacy optional-feature tables and historical records are preserved; they are not the active MVP billing workflow. Payment proof submission/review and activation are not complete because private R2 storage is not configured. The tier schema/migration is staged and has not been applied to production Neon. No production Cloudflare deployment was made by the backend merge.
+>
+> Backend PR #27 and #28 are merged into backend `main`; frontend subscription UI PR #28 remains open/unmerged. The frontend root entry point is still the vanilla application; `react-app/` is a staged React/Vite migration workspace, not yet the root production entry point. This dated authority note supersedes older conflicting billing/framework status statements in the historical sections below. See `NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md` for the verified release state.
+
+---
+
 # Nextech SMS — Master Project Documentation
 
 **Document status:** Consolidated product and engineering reference  
