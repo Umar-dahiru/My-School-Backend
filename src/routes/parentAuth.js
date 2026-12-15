@@ -303,7 +303,7 @@ router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
       ...email,
       recipients: [parent.email],
     });
-    if (!result.accepted || result.failures?.length || result.rejected?.length) {
+    if (result.accepted === false || result.failures?.length || result.rejected?.length) {
       throw new Error('The email provider did not accept the parent password reset email.');
     }
   } catch (error) {
