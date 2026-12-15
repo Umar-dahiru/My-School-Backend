@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, queryOne } from '../db.js';
-import { gradeFor } from '../utils/grading.js';
+import { gradeForConfig, getLevelGradingConfig } from '../utils/gradingConfig.js';
 import { loadAttention } from '../utils/insights.js';
 
 const router = Router();
@@ -17,22 +17,24 @@ async function loadGradeDistribution(schoolId, teacherId = null) {
   const params = teacherId ? [schoolId, teacherId] : [schoolId];
 
   const { rows } = await query(
-    `select a.total, count(*)::int as count
+    `select a.total, c.level, count(*)::int as count
        from assessments a
+       join classes c on c.id = a.class_id and c.school_id = a.school_id
        join settings s
          on s.school_id = a.school_id
         and s.academic_year = a.academic_year
         and s.current_term = a.term
       where a.school_id = $1 ${teacherId ? 'and a.teacher_id = $2' : ''}
-      group by a.total`,
+      group by a.total, c.level`,
     params
   );
 
   const counts = Object.fromEntries(GRADE_ORDER.map((grade) => [grade, 0]));
+  const levels = [...new Set(rows.map((row) => row.level))];
+  const configs = new Map(await Promise.all(levels.map(async (level) => [level, await getLevelGradingConfig(level)])));
 
   rows.forEach((row) => {
-    const { grade } = gradeFor(row.total);
-
+    const { grade } = gradeForConfig(row.total, configs.get(row.level));
     counts[grade] = (counts[grade] || 0) + row.count;
   });
 
@@ -119,12 +121,15 @@ router.get('/', async (req, res) => {
   );
 
   const { rows: studentsByLevel } = await query(
-    `select c.level, count(s.id)::int as count
-       from classes c
-       left join students s on s.class_id = c.id and s.school_id = c.school_id
-      where c.school_id = $1
-      group by c.level
-      order by coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999)`,
+    `select ss.name as level, count(s.id)::int as count
+       from school_sections ss
+       left join classes c
+              on c.school_id = ss.school_id and c.level = ss.name and c.status = 'active'
+       left join students s
+              on s.school_id = c.school_id and s.class_id = c.id
+      where ss.school_id = $1 and ss.status = 'active'
+      group by ss.id, ss.name, ss.sort_order
+      order by ss.sort_order, ss.name`,
     [schoolId]
   );
 
@@ -134,6 +139,16 @@ router.get('/', async (req, res) => {
       where school_id = $1
       group by gender
       order by gender`,
+    [schoolId]
+  );
+
+  const { rows: studentsByClass } = await query(
+    `select c.id, c.name as "className", count(s.id)::int as count
+       from classes c
+       left join students s on s.school_id = c.school_id and s.class_id = c.id
+      where c.school_id = $1 and c.status = 'active'
+      group by c.id, c.name
+      order by c.name`,
     [schoolId]
   );
 
