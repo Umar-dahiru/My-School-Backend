@@ -52,18 +52,34 @@ export function createSubscriptionAccess(dependencies = {}) {
   async function load(req) {
     const schoolId = currentTenantId() || req.user?.schoolId;
     if (!schoolId) throw httpError(403, 'A school subscription is required.');
-    const subscription = await queryOne(
-      `select ss.id, ss.status, ss.trial_ends_at as "trialEndsAt",
-              ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
-              t.code as "tierCode"
-         from school_subscriptions ss
-         join tiers t on t.id = ss.tier_id
-        where ss.school_id = $1
-          and ss.status in ('trial', 'active', 'grace')
-        order by ss.created_at desc
-        limit 1`,
-      [schoolId]
-    );
+    let subscription;
+    try {
+      subscription = await queryOne(
+        `select ss.id, ss.status, ss.trial_ends_at as "trialEndsAt",
+                ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
+                t.code as "tierCode"
+           from school_subscriptions ss
+           join tiers t on t.id = ss.tier_id
+          where ss.school_id = $1
+            and ss.status in ('trial', 'active', 'grace')
+          order by ss.created_at desc
+          limit 1`,
+        [schoolId]
+      );
+    } catch (error) {
+      if (error.code === '42P01') {
+        console.error(JSON.stringify({
+          event: 'subscription_schema_unavailable',
+          requestId: req?.get?.('cf-ray') || req?.headers?.['cf-ray'] || null,
+          code: error.code,
+          table: error.table || null,
+          schema: error.schema || null,
+          errorClass: error.name || 'Error',
+        }));
+        throw httpError(503, 'School subscription service is temporarily unavailable. Please retry shortly.');
+      }
+      throw error;
+    }
     return resolveSubscriptionAccess(subscription, now());
   }
 
