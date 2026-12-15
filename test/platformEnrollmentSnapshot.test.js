@@ -57,7 +57,7 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false, co
   const address = server.address();
   return {
     statements,
-    async approve(termStartDate = '2026-09-01') {
+    async approve(termStartDate = '2026-09-01', attestation = true) {
       const response = await fetch(`http://127.0.0.1:${address.port}/platform/schools/${SCHOOL_ID}/enrollment-snapshots`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -67,7 +67,7 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false, co
           termStartDate,
           studentCount: 83,
           approvalNote: 'Verified against signed school register.',
-          verifiedAgainstOfficialRegister: true,
+          verifiedAgainstOfficialRegister: attestation,
         }),
       });
       return { status: response.status, body: await response.json() };
@@ -102,4 +102,13 @@ test('an existing approved snapshot cannot be silently overwritten', async (t) =
   const response = await api.approve();
   assert.equal(response.status, 409);
   assert.match(response.body.error, /already exists/i);
+});
+
+
+test('snapshot approval requires an explicit official-register attestation', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const response = await api.approve('2026-09-01', false);
+  assert.equal(response.status, 400);
+  assert.equal(api.statements.some((entry) => entry.sql.includes('insert into enrollment_billing_snapshots')), false);
 });
