@@ -110,7 +110,7 @@ router.put('/:id', adminOnly, async (req, res) => {
     const previousName = current.rows[0].name;
     const nextName = input.name || previousName;
 
-    if (nextName.toLowerCase() !== previousName.toLowerCase()) {
+    if (nextName !== previousName) {
       const duplicate = await client.query(
         'select 1 from school_sections where school_id = $1 and id <> $2 and lower(name) = lower($3)',
         [req.user.schoolId, req.params.id, nextName]
