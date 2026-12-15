@@ -32,7 +32,7 @@ const DUPLICATE_MESSAGES = {
 /**
  * One place that turns every error into a clean JSON response.
  */
-export function errorHandler(error, _req, res, _next) {
+export function errorHandler(error, req, res, _next) {
   // Request body failed validation
   if (error instanceof ZodError) {
     return res.status(400).json({
@@ -72,11 +72,27 @@ export function errorHandler(error, _req, res, _next) {
   const status = error.status || 500;
 
   if (status === 500) {
-    console.error(error);
+    // Keep diagnostics in server logs only. Never return SQL details, table names,
+    // constraint names, stack traces, or driver messages to the school client.
+    console.error(JSON.stringify({
+      event: 'api_request_error',
+      requestId: req.get('cf-ray') || req.get('x-request-id') || null,
+      method: req.method,
+      path: req.path,
+      status,
+      code: error.code || null,
+      schema: error.schema || null,
+      table: error.table || null,
+      column: error.column || null,
+      constraint: error.constraint || null,
+      message: String(error.message || 'Unknown server error').slice(0, 500),
+    }));
   }
 
+  const requestId = req.get('cf-ray') || req.get('x-request-id') || null;
   return res.status(status).json({
     error: status === 500 ? 'Something went wrong on the server.' : error.message,
+    ...(requestId ? { requestId } : {}),
     details: error.details,
   });
 }
