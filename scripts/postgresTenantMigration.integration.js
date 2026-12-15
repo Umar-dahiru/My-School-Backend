@@ -1016,7 +1016,7 @@ async function main() {
           'A tenant cannot create a class in another school’s section.');
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
-        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Early Learning 1'));
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Early Learning 1' || row.name === 'Foundational 1'));
 
         // Tier 1 includes student, teacher and staff management by default;
         // old per-feature catalogue activation must not gate these core routes.
