@@ -116,19 +116,52 @@ export function createBillingRouter(dependencies = {}) {
       throw httpError(409, 'Set the current term start date in Report Settings before requesting a subscription quote.');
     }
 
-    const enrollment = await queryOne(
-      `select count(*)::int as "studentCount"
-         from students
-        where school_id = $1
-          and status = 'Active'
-          -- Legacy student rows have no created_at column. A missing admission
-          -- date is treated as pre-term enrollment; dated admissions after the
-          -- term began are excluded from this term's billing snapshot.
-          and (admission_date is null or admission_date <= $2::date)`,
-      [tenantId, period.termStartDate]
+    const baseline = await queryOne(
+      'select baseline_date::text as "baselineDate" from student_enrollment_baselines where school_id = $1',
+      [tenantId]
     );
+    if (!baseline?.baselineDate) {
+      throw httpError(409, 'Enrollment history is not initialized for this school. Contact Nextech support before requesting a quote.');
+    }
+
+    let enrollmentSource = 'event_history';
+    let enrollmentSnapshotId = null;
+    let studentCount = 0;
+    if (period.termStartDate <= baseline.baselineDate) {
+      const approvedSnapshot = await queryOne(
+        `select id, student_count as "studentCount"
+           from enrollment_billing_snapshots
+          where school_id = $1 and academic_year = $2 and term = $3
+            and term_start_date = $4::date`,
+        [tenantId, settings.academicYear, settings.term, period.termStartDate]
+      );
+      if (!approvedSnapshot) {
+        throw httpError(409, 'This term began before reliable enrollment history was available. A Platform Admin must approve an enrollment snapshot before billing can be quoted.');
+      }
+      enrollmentSource = 'approved_snapshot';
+      enrollmentSnapshotId = approvedSnapshot.id;
+      studentCount = Number(approvedSnapshot.studentCount);
+    } else {
+      const enrollment = await queryOne(
+        `select count(*)::int as "studentCount"
+           from (
+             select distinct on (student_id)
+                    student_id, status, admission_date, is_deleted
+               from student_enrollment_events
+              where school_id = $1
+                and recorded_at < $2::date::timestamp
+              order by student_id, recorded_at desc, id desc
+           ) latest
+          where status = 'Active'
+            and is_deleted = false
+            and (admission_date is null or admission_date <= $2::date)`,
+        [tenantId, period.termStartDate]
+      );
+      studentCount = Number(enrollment?.studentCount || 0);
+    }
+
     const quote = calculateTierQuote({
-      studentCount: Number(enrollment?.studentCount || 0),
+      studentCount,
       pricePerStudentKobo: Number(tier.pricePerStudentKobo),
       minimumInvoiceKobo: Number(tier.minimumInvoiceKobo),
     });
@@ -137,12 +170,14 @@ export function createBillingRouter(dependencies = {}) {
       `insert into billing_quotes
          (school_id, tier_id, academic_year, term, term_start_date, student_count,
           price_per_student_kobo, minimum_invoice_kobo, total_kobo,
+          enrollment_source, enrollment_snapshot_id,
           status, expires_at, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'quoted', now() + interval '30 minutes', $10)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+               'quoted', now() + interval '30 minutes', $12)
        returning id, expires_at as "expiresAt", created_at as "createdAt"`,
       [tenantId, tier.id, settings.academicYear, settings.term, period.termStartDate,
         quote.studentCount, quote.pricePerStudentKobo, quote.minimumInvoiceKobo,
-        quote.totalKobo, req.user.id]
+        quote.totalKobo, enrollmentSource, enrollmentSnapshotId, req.user.id]
     );
 
     res.status(201).json({
@@ -151,6 +186,7 @@ export function createBillingRouter(dependencies = {}) {
       academicYear: settings.academicYear,
       term: settings.term,
       termStartDate: period.termStartDate,
+      enrollmentSource,
       ...quote,
       expiresAt: created.expiresAt,
     });
