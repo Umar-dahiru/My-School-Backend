@@ -86,11 +86,18 @@ function defaultAcademicYear() {
 }
 
 router.get('/', async (req, res) => {
+  // The school registration record is the authoritative name for a new tenant.
+  // Read it without creating or mutating a settings row.
+  const registeredSchoolName = (await queryOne(
+    'select name from schools where id = $1',
+    [req.user.schoolId]
+  ))?.name || 'School';
+
   // A newly initialized database may have an admin account but no settings row.
   // Return safe defaults without inserting or changing any database records.
   const settings = (await queryOne(SELECT_SETTINGS, [req.user.schoolId])) || {
-    schoolName: 'SmartSchool',
-    shortName: 'SmartSchool',
+    schoolName: registeredSchoolName,
+    shortName: registeredSchoolName,
     address: '',
     academicYear: defaultAcademicYear(),
     currentTerm: 'First Term',
