@@ -111,6 +111,14 @@ router.get('/', async (req, res) => {
     promotionMinAttendance: 0,
   };
 
+  // Replace legacy product-name placeholders with the school's registered name.
+  if (!settings.schoolName || settings.schoolName.trim().toLowerCase() === 'smartschool') {
+    settings.schoolName = registeredSchoolName;
+  }
+  if (!settings.shortName || settings.shortName.trim().toLowerCase() === 'smartschool') {
+    settings.shortName = registeredSchoolName;
+  }
+
   settings.educationSections = await getEducationLevelSettings();
   settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes(req.user.schoolId);
   res.json(settings);
