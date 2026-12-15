@@ -10,6 +10,7 @@ import { httpError } from '../middleware/errors.js';
 import { authenticate } from '../middleware/auth.js';
 import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
+import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
 
 const router = Router();
 const signupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
@@ -91,11 +92,10 @@ router.post('/parent-register', signupLimiter, async (req, res) => {
   }));
 
   try {
+    const email = buildParentVerificationEmail({ code, expiresMinutes: 15 });
     const result = await sendBlock({
       fromName: 'Nextech SMS',
-      subject: 'Verify your Nextech SMS Parent Portal account',
-      text: 'Your Nextech SMS Parent Portal verification code is ' + code + '. It expires in 15 minutes.',
-      html: '<p>Your Nextech SMS Parent Portal verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">' + code + '</p><p>This code expires in 15 minutes.</p>',
+      ...email,
       recipients: [parent.email],
     });
     if (result.accepted === false || result.failures?.length || result.rejected?.length) {
@@ -297,11 +297,10 @@ router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
   const resetUrl = new URL('/parent/reset-password', config.frontendUrl);
   resetUrl.searchParams.set('token', token);
   try {
+    const email = buildParentPasswordResetEmail({ resetUrl: resetUrl.toString(), expiresMinutes: 30 });
     const result = await sendBlock({
       fromName: 'Nextech SMS',
-      subject: 'Reset your Nextech SMS Parent Portal password',
-      text: 'A password reset was requested for your Nextech SMS Parent Portal account. Use this one-time link within 30 minutes:\\n\\n' + resetUrl.toString() + '\\n\\nIf you did not request this, ignore this email.',
-      html: '<p>A password reset was requested for your Nextech SMS Parent Portal account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
+      ...email,
       recipients: [parent.email],
     });
     if (!result.accepted || result.failures?.length || result.rejected?.length) {
