@@ -2,7 +2,7 @@
 >
 > **Phase 1 three-tier billing foundation is merged into backend `main`.** Audit PR #27 merged as `bc91da9387dd1e13c8dac666e38314024872d509`; billing PR #28 merged as `3047e67022f6db7a046a53b1d93b6ec2f82fda91`. The older progress entries below preserve the implementation chronology; references to these PRs as unmerged or draft are historical and no longer current.
 >
-> **Not production-ready:** the additive SQL migrations remain staged and have not been applied to production Neon; payment-proof R2 storage and payment review are not implemented; mounted-app authorization tests and browser E2E remain open; historical enrollment counts require validation; subscription renewal/grace/ended lifecycle coverage remains incomplete. Backend CI passed on the billing merge commit, while the Cloudflare deploy workflow was skipped. Frontend PR #28 remains open/unmerged, so the new subscription UI is not yet on frontend `main`.
+> **Not production-ready:** the additive SQL migrations remain staged and have not been applied to production Neon; payment-proof R2 storage and payment review are not implemented; mounted-app authorization tests and browser E2E remain open; historical enrollment counts require validation; subscription renewal/grace/ended lifecycle coverage remains incomplete. Backend CI passed on the billing merge commit, while the Cloudflare deploy workflow was skipped. Frontend PR #28 (three-tier subscription UI) and frontend documentation PR #29 are merged into frontend `main`. Render static site `Nextech Testing React` tracks frontend `main`, publishes `react-app/dist`, and has a successful live deploy for commit `1b325e20bf36b6477013664be2d866f887da983a`. It is the active testing host; production cutover remains unconfirmed.
 >
 > Use `docs/NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md` as the current cross-repository release snapshot. Entries below are retained as dated engineering history.
 
@@ -65,7 +65,7 @@ Phase 1 — three-tier billing foundation and entitlement transition.
 ## Verified limitations and release gates
 - Payment proof upload is intentionally not exposed until private object storage is configured.
 - The production database has not been migrated; all new SQL remains staged.
-- No production Cloudflare or Vercel deployment has been made for this branch.
+- No production Cloudflare or production Render deployment has been made for this branch; Render `Nextech Testing React` is a testing service.
 - The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49460241139 is green; latest frontend PR-head CI runs 49460115851, 49460115894 and 49460115767 are green.
 - Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
 
