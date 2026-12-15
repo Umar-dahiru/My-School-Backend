@@ -237,6 +237,12 @@ async function main() {
       "update students set status = 'Inactive' where school_id = $1 and id = $2",
       [legacySchoolId, legacyIds.student],
     );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '1 day' + interval '12 hours')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'updated'`,
+      [legacySchoolId, legacyIds.student],
+    );
     const beforeWithdrawal = await client.query(
       `select count(*)::int as total
          from (
