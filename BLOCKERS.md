@@ -2,6 +2,12 @@
 
 ## Open blockers
 
+### BL-008 — Parent token isolation on generic account settings (fix implemented; verification pending)
+- **Impact:** Parent Portal JWTs were accepted by generic `/api/auth/profile`, `/api/auth/language`, and `/api/auth/change-password` handlers even though those handlers operate on the school/platform `users` table rather than `parent_accounts`.
+- **Correction:** Added a non-parent account guard to all three handlers and focused regression tests. School-member and Platform Admin account settings remain allowed.
+- **Verification:** CI has not yet reported for the new head; keep this item open until the test suite passes.
+- **Production changes:** None.
+
 ### BL-000 — Payment-proof storage and submission workflow
 - **Impact:** Payment proof upload, payment submission, Platform Admin review and subscription activation are not complete.
 - **Evidence:** The current Cloudflare Worker has no private R2 bucket binding. No payment upload or review endpoint is exposed, and the frontend intentionally does not offer a payment submission button.
@@ -29,7 +35,6 @@
 - **Production changes:** None.
 
 ## Resolved
-- **BL-008 — Parent token isolation on generic account settings:** Static route review found that `/api/auth/profile`, `/api/auth/language`, and `/api/auth/change-password` each authenticated a token but did not reject Parent Portal identities. These handlers operate on the school/platform `users` table, while parents use `parent_accounts`. Added an explicit non-parent guard to all three handlers and regression tests for parent denial plus school/platform account allowance. Verification is pending CI; no production data changed.
 - Duplicated imports/module source in `src/routes/platform.js` was removed from the Phase 1 branch.
 - Quote student-count SQL no longer references the nonexistent `students.created_at` column.
 - The application role now has explicit table privileges for tier/subscription/quote/payment tables; RLS remains enabled and forced.
