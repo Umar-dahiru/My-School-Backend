@@ -119,7 +119,7 @@ test('snapshot approval requires an explicit official-register attestation', asy
 });
 
 
-test('Platform Admin can inspect the school's enrollment-history baseline', async (t) => {
+test("Platform Admin can inspect the school enrollment-history baseline", async (t) => {
   const api = await start({ baselineDate: '2026-12-15' });
   t.after(() => api.close());
   const response = await api.list();
