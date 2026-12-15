@@ -954,6 +954,13 @@ async function main() {
         assert.ok(Array.isArray(publicTiers.body.data));
         assert.ok(publicTiers.body.data.some((tier) => tier.code === 'tier_2'));
 
+        await client.query("update settings set school_name = 'SmartSchool' where school_id = $1", [schoolAId]);
+        const settingsA = await request('/api/settings', { token: loginA.body.token });
+        assert.equal(settingsA.status, 200);
+        assert.equal(settingsA.body.schoolName, 'Tenant Probe A',
+          'A default school setting must use the registered school name.');
+        await client.query("update settings set school_name = 'Tenant A School' where school_id = $1", [schoolAId]);
+
         const dashboardA = await request('/api/dashboard/', { token: loginA.body.token });
         assert.equal(dashboardA.status, 200);
         assert.ok(Array.isArray(dashboardA.body.studentsByClass),
