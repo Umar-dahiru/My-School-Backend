@@ -9,7 +9,7 @@ const SCHOOL_ID = '11111111-1111-4111-8111-111111111111';
 const ADMIN_ID = '22222222-2222-4222-8222-222222222222';
 const SNAPSHOT_ID = '33333333-3333-4333-8333-333333333333';
 
-async function start({ baselineDate = '2026-12-15', existingSnapshot = false } = {}) {
+async function start({ baselineDate = '2026-12-15', existingSnapshot = false, configuredTermStartDate = '2026-09-01' } = {}) {
   const statements = [];
   const app = express();
   app.use(express.json());
@@ -21,6 +21,7 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false } =
     queryOne: async (sql, params) => {
       statements.push({ sql, params });
       if (sql.includes('from schools')) return { id: SCHOOL_ID };
+      if (sql.includes('from report_periods')) return { termStartDate: configuredTermStartDate };
       throw new Error('Unexpected queryOne: ' + sql);
     },
     query: async (sql, params) => {
@@ -86,7 +87,7 @@ test('Platform Admin can approve an auditable snapshot for a pre-baseline term',
 });
 
 test('Platform Admin cannot replace history with a manual snapshot for a covered term', async (t) => {
-  const api = await start({ baselineDate: '2026-09-01' });
+  const api = await start({ baselineDate: '2026-09-01', configuredTermStartDate: '2026-09-02' });
   t.after(() => api.close());
   const response = await api.approve('2026-09-02');
   assert.equal(response.status, 409);
