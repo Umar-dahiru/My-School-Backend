@@ -1,6 +1,6 @@
 > **Reconciliation update — 15 December 2026**
 >
-> Backend PR #27 and PR #28 are now merged into `main` (merge commits `bc91da9387dd1e13c8dac666e38314024872d509` and `3047e67022f6db7a046a53b1d93b6ec2f82fda91`). Any older statements below that describe those PRs as open, draft, or unmerged are historical checkpoints and are superseded by this update. Frontend PR #28 (three-tier subscription UI) is still open and unmerged.
+> Backend PR #27/#28/#29 are merged into backend `main`; frontend PR #28/#29 are merged into frontend `main`. Frontend PR #28 delivered the three-tier subscription UI. Vercel checks on frontend `main` currently report deployment rate limiting for all five configured projects, so production deployment remains unconfirmed. Older statements below that describe these PRs as open, draft, or unmerged are historical checkpoints and are superseded by this update.
 >
 > The current open release blockers are private payment-proof storage/submission/review (R2 not configured), staff identity/role compatibility, mounted-app authorization and browser E2E, representative historical enrollment-count validation, production migration rehearsal/backup-restore verification, and full subscription lifecycle/renewal handling. BL-006 and BL-007 remain resolved. BL-003's enrollment-history implementation is now merged, but validation of historical counts against approved school registers remains outstanding. BL-005 records a historical phase-sequencing deviation; it is not a current PR state.
 >
