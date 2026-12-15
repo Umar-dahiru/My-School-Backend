@@ -42,8 +42,8 @@ create table if not exists enrollment_billing_snapshots (
 create index if not exists enrollment_billing_snapshots_school_idx
   on enrollment_billing_snapshots (school_id, approved_at desc);
 
-alter table enrollment_billing_snapshots
-  add constraint enrollment_billing_snapshots_id_school_unique unique (id, school_id);
+create unique index if not exists enrollment_billing_snapshots_id_school_unique_idx
+  on enrollment_billing_snapshots (id, school_id);
 
 alter table billing_quotes
   add column if not exists enrollment_source text not null default 'legacy_unknown'
@@ -74,9 +74,12 @@ on conflict (school_id) do nothing;
 -- are valid only for term starts strictly after the baseline date.
 insert into student_enrollment_events
   (school_id, student_id, status, admission_date, is_deleted, event_type, recorded_at)
-select school_id, id, status, admission_date, false, 'baseline', clock_timestamp()
-from students
-on conflict do nothing;
+select st.school_id, st.id, st.status, st.admission_date, false, 'baseline', clock_timestamp()
+from students st
+where not exists (
+  select 1 from student_enrollment_events e
+   where e.school_id = st.school_id and e.student_id = st.id and e.event_type = 'baseline'
+);
 
 create or replace function record_student_enrollment_event()
 returns trigger
