@@ -4,8 +4,8 @@ import { query, queryOne, currentTenantId } from '../db.js';
 // Today's date in Nigeria (YYYY-MM-DD).
 const todayInLagos = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 
-// Some screens call the senior level "SS"; the database uses "SSS".
-export const canonicalLevel = (level) => (level === 'SS' ? 'SSS' : level);
+// Section labels are school-owned; do not rewrite custom names or aliases.
+export const canonicalLevel = (level) => level;
 
 export const DEFAULT_HEADER = {
   title: 'STUDENT REPORT CARD',
