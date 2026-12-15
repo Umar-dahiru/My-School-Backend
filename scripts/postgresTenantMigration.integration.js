@@ -552,6 +552,18 @@ async function main() {
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
       const visible = await client.query('select school_id from school_feature_orders');
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleSections = await client.query('select school_id, name from school_sections');
+      assert.deepEqual(visibleSections.rows.map((row) => row.school_id), [schoolAId],
+        'School sections must be isolated by forced row-level security.');
+      await client.query('savepoint cross_tenant_section_insert');
+      await assert.rejects(
+        client.query(
+          "insert into school_sections (school_id, name, sort_order) values ($1, 'Should Not Leak', 90)",
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_section_insert');
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
       const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
