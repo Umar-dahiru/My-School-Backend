@@ -58,3 +58,12 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - Legacy announcement resend rejects stored SMS requests with HTTP 410 before queue/provider work. New mixed-channel requests reject retired SMS before email entitlement evaluation.
 - Tier 1 trials no longer inherit Tier 2 access through the trial-state resolver.
 - Backend CI run `49393063328` passed all three jobs, including the JavaScript/API test suite and disposable PostgreSQL migration/RLS integration.
+
+
+## 15 December 2026 — Enrollment billing controls (CI pending)
+- Added forced tenant RLS to enrollment baselines, append-only enrollment events and approved billing snapshots.
+- Application roles receive SELECT/INSERT only on the history/snapshot tables; no application UPDATE/DELETE grants are issued.
+- Student insert, status/admission-date update and deletion events are recorded by database triggers. The history table deliberately does not cascade-delete when a student record is removed.
+- Platform Admin snapshot approval is guarded by the platform-admin route mount, requires a rationale, records the actor/time and writes a platform audit event. It is restricted to terms on or before the school's history baseline.
+- Quote logic derives the school from authenticated tenant context, uses Africa/Lagos midnight as the term boundary, stores the enrollment source and snapshot ID, and fails closed if pre-baseline evidence is missing.
+- Automated test and disposable PostgreSQL RLS verification are pending on the latest feature-branch commit; do not treat these controls as release-certified until CI passes.
