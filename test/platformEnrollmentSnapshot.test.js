@@ -21,6 +21,7 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false, co
     queryOne: async (sql, params) => {
       statements.push({ sql, params });
       if (sql.includes('from schools')) return { id: SCHOOL_ID };
+      if (sql.includes('from student_enrollment_baselines')) return { baselineDate };
       if (sql.includes('from report_periods')) return { termStartDate: configuredTermStartDate };
       throw new Error('Unexpected queryOne: ' + sql);
     },
@@ -57,6 +58,10 @@ async function start({ baselineDate = '2026-12-15', existingSnapshot = false, co
   const address = server.address();
   return {
     statements,
+    async list() {
+      const response = await fetch(`http://127.0.0.1:${address.port}/platform/schools/${SCHOOL_ID}/enrollment-snapshots`);
+      return { status: response.status, body: await response.json() };
+    },
     async approve(termStartDate = '2026-09-01', attestation = true) {
       const response = await fetch(`http://127.0.0.1:${address.port}/platform/schools/${SCHOOL_ID}/enrollment-snapshots`, {
         method: 'POST',
@@ -111,4 +116,13 @@ test('snapshot approval requires an explicit official-register attestation', asy
   const response = await api.approve('2026-09-01', false);
   assert.equal(response.status, 400);
   assert.equal(api.statements.some((entry) => entry.sql.includes('insert into enrollment_billing_snapshots')), false);
+});
+
+
+test('Platform Admin can inspect the school's enrollment-history baseline', async (t) => {
+  const api = await start({ baselineDate: '2026-12-15' });
+  t.after(() => api.close());
+  const response = await api.list();
+  assert.equal(response.status, 200);
+  assert.equal(response.body.baselineDate, '2026-12-15');
 });
