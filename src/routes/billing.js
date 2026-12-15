@@ -149,7 +149,7 @@ export function createBillingRouter(dependencies = {}) {
                     student_id, status, admission_date, is_deleted
                from student_enrollment_events
               where school_id = $1
-                and recorded_at < $2::date::timestamp
+                and recorded_at < ($2::date::timestamp at time zone 'Africa/Lagos')
               order by student_id, recorded_at desc, id desc
            ) latest
           where status = 'Active'
