@@ -470,6 +470,81 @@ router.patch('/tiers/:id', async (req, res) => {
   res.json(updated);
 });
 
+const enrollmentSnapshotSchema = z.object({
+  academicYear: z.string().trim().min(4).max(20),
+  term: z.enum(['First Term', 'Second Term', 'Third Term']),
+  termStartDate: z.string().date(),
+  studentCount: z.number().int().safe().min(0).max(1000000),
+  approvalNote: z.string().trim().min(5).max(500),
+}).strict();
+
+// Approved snapshots are reserved for terms whose start predates the
+// school's enrollment-history baseline. Future terms must use event history.
+router.get('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+  const { rows } = await query(
+    `select e.id, e.academic_year as "academicYear", e.term,
+            e.term_start_date as "termStartDate", e.student_count as "studentCount",
+            e.approval_note as "approvalNote", e.approved_at as "approvedAt",
+            e.approved_by as "approvedBy", u.name as "approverName"
+       from enrollment_billing_snapshots e
+       join users u on u.id = e.approved_by
+      where e.school_id = $1
+      order by e.approved_at desc`,
+    [schoolId]
+  );
+  res.json({ data: rows });
+});
+
+router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
+  const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
+  const input = enrollmentSnapshotSchema.parse(req.body || {});
+  const school = await queryOne('select id from schools where id = $1', [schoolId]);
+  if (!school) throw httpError(404, 'School not found.');
+
+  const created = await transaction(async (client) => {
+    const baseline = (await client.query(
+      'select baseline_date from student_enrollment_baselines where school_id = $1 for update',
+      [schoolId]
+    )).rows[0];
+    if (!baseline) throw httpError(409, 'Enrollment history has no baseline for this school.');
+    if (input.termStartDate > baseline.baseline_date) {
+      throw httpError(409, 'This term is covered by enrollment history; a manual billing snapshot is not permitted.');
+    }
+    const existing = await client.query(
+      `select id from enrollment_billing_snapshots
+        where school_id = $1 and academic_year = $2 and term = $3 and term_start_date = $4`,
+      [schoolId, input.academicYear, input.term, input.termStartDate]
+    );
+    if (existing.rowCount) throw httpError(409, 'An approved enrollment snapshot already exists for this term.');
+    const result = await client.query(
+      `insert into enrollment_billing_snapshots
+         (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       returning id, school_id as "schoolId", academic_year as "academicYear",
+                 term, term_start_date as "termStartDate",
+                 student_count as "studentCount", approval_note as "approvalNote",
+                 approved_by as "approvedBy", approved_at as "approvedAt"`,
+      [schoolId, input.academicYear, input.term, input.termStartDate,
+        input.studentCount, input.approvalNote, req.user.id]
+    );
+    const snapshot = result.rows[0];
+    await client.query(
+      `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
+       values ($1, 'billing.enrollment_snapshot_approved', 'enrollment_billing_snapshot', $2, $3::jsonb)`,
+      [req.user.id, snapshot.id, JSON.stringify({
+        schoolId, academicYear: input.academicYear, term: input.term,
+        termStartDate: input.termStartDate, studentCount: input.studentCount,
+        approvalNote: input.approvalNote,
+      })]
+    );
+    return snapshot;
+  });
+  res.status(201).json(created);
+});
+
 router.patch('/schools/:schoolId/status', async (req, res) => {
   const { schoolId } = z.object({ schoolId: z.string().uuid() }).parse(req.params);
   const input = z.object({
