@@ -26,7 +26,7 @@ async function getSectionProgression(classRow) {
   const { rows: sectionClasses } = await query(
     `select id, name from classes
       where school_id = $1 and level = $2 and status = 'active'
-      order by name`,
+      order by substring(name from '([0-9]+)')::integer nulls last, name`,
     [schoolId, classRow.level]
   );
   const currentIndex = sectionClasses.findIndex((item) => item.id === classRow.id);
@@ -46,7 +46,7 @@ async function getSectionProgression(classRow) {
     suggestedClass = await queryOne(
       `select id, name from classes
         where school_id = $1 and level = $2 and status = 'active'
-        order by name limit 1`,
+        order by substring(name from '([0-9]+)')::integer nulls last, name limit 1`,
       [schoolId, nextLevel]
     );
   }
