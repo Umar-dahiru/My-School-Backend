@@ -506,23 +506,18 @@ router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
 
   const created = await transaction(async (client) => {
     const baseline = (await client.query(
-      'select baseline_date from student_enrollment_baselines where school_id = $1 for update',
+      'select baseline_date from student_enrollment_baselines where school_id = $1',
       [schoolId]
     )).rows[0];
     if (!baseline) throw httpError(409, 'Enrollment history has no baseline for this school.');
     if (input.termStartDate > baseline.baseline_date) {
       throw httpError(409, 'This term is covered by enrollment history; a manual billing snapshot is not permitted.');
     }
-    const existing = await client.query(
-      `select id from enrollment_billing_snapshots
-        where school_id = $1 and academic_year = $2 and term = $3 and term_start_date = $4`,
-      [schoolId, input.academicYear, input.term, input.termStartDate]
-    );
-    if (existing.rowCount) throw httpError(409, 'An approved enrollment snapshot already exists for this term.');
     const result = await client.query(
       `insert into enrollment_billing_snapshots
          (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
        values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (school_id, academic_year, term, term_start_date) do nothing
        returning id, school_id as "schoolId", academic_year as "academicYear",
                  term, term_start_date as "termStartDate",
                  student_count as "studentCount", approval_note as "approvalNote",
@@ -530,6 +525,7 @@ router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
       [schoolId, input.academicYear, input.term, input.termStartDate,
         input.studentCount, input.approvalNote, req.user.id]
     );
+    if (!result.rowCount) throw httpError(409, 'An approved enrollment snapshot already exists for this term.');
     const snapshot = result.rows[0];
     await client.query(
       `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)
