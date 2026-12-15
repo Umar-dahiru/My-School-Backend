@@ -66,9 +66,21 @@ function getRuntime() {
 export default {
   async fetch(request, _workerEnv, _ctx) {
     let client;
+    const pathname = new URL(request.url).pathname;
+    const isLivenessProbe = request.method === 'GET' &&
+      (pathname === '/' || pathname === '/api/health');
+    const isDatabaseReadinessProbe = request.method === 'GET' &&
+      pathname === '/api/health/db';
 
     try {
       const { pg, runWithDatabaseClient } = await getRuntime();
+
+      // Liveness must remain available during a database outage. The dedicated
+      // readiness endpoint below is responsible for reporting database health.
+      if (isLivenessProbe) {
+        return await handleAsNodeRequest(3000, request);
+      }
+
       client = new pg.Client({
         connectionString: env.HYPERDRIVE.connectionString,
       });
@@ -80,6 +92,19 @@ export default {
       );
     } catch (error) {
       console.error('Nextech API request failed:', error?.message || 'Unknown error');
+      if (isDatabaseReadinessProbe) {
+        return Response.json(
+          {
+            ok: false,
+            databaseConnected: false,
+            schoolSchemaReady: false,
+            domainRoutingReady: false,
+            reportCardFeesReady: false,
+            domainTableAccessible: false,
+          },
+          { status: 503 },
+        );
+      }
       return Response.json(
         { ok: false, error: 'The API could not process this request.' },
         { status: 500 },
