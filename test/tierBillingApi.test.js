@@ -74,7 +74,8 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
       };
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
       if (sql.includes('from report_periods')) return { termStartDate: '2026-09-01' };
-      if (sql.includes('from students')) return { studentCount };
+      if (sql.includes('from student_enrollment_baselines')) return { baselineDate: '2026-08-31' };
+      if (sql.includes('from student_enrollment_events')) return { studentCount };
       if (sql.includes('insert into billing_quotes')) return {
         id: '55555555-5555-4555-8555-555555555555',
         expiresAt: '2026-12-14T19:30:00.000Z',
@@ -145,7 +146,7 @@ test('quote derives tenant and enrolled student count from authenticated server 
   assert.equal(response.body.studentCount, 100);
   assert.equal(response.body.termStartDate, '2026-09-01');
   assert.equal(response.body.totalKobo, 3000000);
-  const countQuery = db.calls.find((call) => call.sql.includes('from students'));
+  const countQuery = db.calls.find((call) => call.sql.includes('from student_enrollment_events'));
   assert.deepEqual(countQuery.params, [SCHOOL_ID, '2026-09-01']);
   const insert = db.calls.find((call) => call.sql.includes('insert into billing_quotes'));
   assert.equal(insert.params[0], SCHOOL_ID);
