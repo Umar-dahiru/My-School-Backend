@@ -768,3 +768,5 @@ The previous optional per-feature billing model is superseded for the MVP by fix
 - Added branded, responsive HTML and plain-text email templates for parent six-digit email verification and parent password-reset links. Templates include clear expiry information, security guidance, and accessible fallback URLs.
 - Added automated Node test coverage for both email templates, including HTML escaping of reset URLs.
 - No database schema or data changes were made for this UX and email-template update.
+
+- This 15 December status supersedes earlier historical notes in this document that described the parent schema as staged or parent login as unavailable. Those notes record the state at their original timestamps, not the current production state.
