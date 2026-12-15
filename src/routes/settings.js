@@ -74,7 +74,7 @@ router.get('/', async (req, res) => {
   // Return safe defaults without inserting or changing any database records.
   const settings = (await queryOne(SELECT_SETTINGS, [req.user.schoolId])) || {
     schoolName: registeredSchoolName,
-    shortName: registeredSchoolName,
+    shortName: registeredSchoolName.slice(0, 40),
     address: '',
     academicYear: defaultAcademicYear(),
     currentTerm: 'First Term',
@@ -92,7 +92,7 @@ router.get('/', async (req, res) => {
     settings.schoolName = registeredSchoolName;
   }
   if (!settings.shortName || settings.shortName.trim().toLowerCase() === 'smartschool') {
-    settings.shortName = registeredSchoolName;
+    settings.shortName = registeredSchoolName.slice(0, 40);
   }
 
   settings.educationSections = await getEducationLevelSettings();
