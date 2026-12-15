@@ -10,8 +10,7 @@ const GRADE_ORDER = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 /**
  * How many scores fall in each grade for the current session and term.
- * Teachers only count their own scores. Uses the grading scale in
- * utils/grading.js, so changing the scale there changes this chart too.
+ * Teachers only count their own scores. Uses the grading scale configured for each school's section.
  */
 async function loadGradeDistribution(schoolId, teacherId = null) {
   const params = teacherId ? [schoolId, teacherId] : [schoolId];
@@ -147,21 +146,6 @@ router.get('/', async (req, res) => {
        from classes c
        left join students s on s.school_id = c.school_id and s.class_id = c.id
       where c.school_id = $1 and c.status = 'active'
-      group by c.id, c.name
-      order by c.name`,
-    [schoolId]
-  );
-
-  const { rows: studentsByClass } = await query(
-    `select c.id,
-            c.name as "className",
-            count(s.id)::int as count
-       from classes c
-       left join students s
-              on s.class_id = c.id
-             and s.school_id = c.school_id
-      where c.school_id = $1
-        and c.status = 'active'
       group by c.id, c.name
       order by c.name`,
     [schoolId]
