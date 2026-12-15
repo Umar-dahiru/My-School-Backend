@@ -32,6 +32,17 @@ const DUPLICATE_MESSAGES = {
 /**
  * One place that turns every error into a clean JSON response.
  */
+function classifyServerError(error) {
+  const message = String(error?.message || '').toLowerCase();
+  if (/invalid input syntax.*uuid/.test(message)) return 'invalid_tenant_identifier';
+  if (/permission denied/.test(message)) return 'database_permission_denied';
+  if (/does not exist|undefined table|undefined column/.test(message)) return 'database_schema_mismatch';
+  if (/connection terminated|connection timeout|econnreset|etimedout|too many clients/.test(message)) return 'database_connection_failure';
+  if (/no request-scoped database client/.test(message)) return 'missing_worker_database_context';
+  if (error?.code) return 'database_error';
+  return 'unclassified_server_error';
+}
+
 export function errorHandler(error, req, res, _next) {
   // Request body failed validation
   if (error instanceof ZodError) {
@@ -85,7 +96,8 @@ export function errorHandler(error, req, res, _next) {
       table: error.table || null,
       column: error.column || null,
       constraint: error.constraint || null,
-      message: String(error.message || 'Unknown server error').slice(0, 500),
+      errorClass: error.name || 'Error',
+      messageCategory: classifyServerError(error),
     }));
   }
 
