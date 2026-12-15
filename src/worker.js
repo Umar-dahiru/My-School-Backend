@@ -95,7 +95,8 @@ export default {
         method: request.method,
         path: new URL(request.url).pathname,
         errorCode: error?.code || null,
-        message: String(error?.message || 'Unknown error').slice(0, 500),
+        errorClass: error?.name || 'Error',
+        messageCategory: /invalid input syntax.*uuid/i.test(error?.message || '') ? 'invalid_tenant_identifier' : /permission denied/i.test(error?.message || '') ? 'database_permission_denied' : /does not exist|undefined table|undefined column/i.test(error?.message || '') ? 'database_schema_mismatch' : /connection terminated|connection timeout|econnreset|etimedout|too many clients/i.test(error?.message || '') ? 'database_connection_failure' : 'worker_request_failure',
       }));
       if (isDatabaseReadinessProbe) {
         return databaseUnavailableResponse();
