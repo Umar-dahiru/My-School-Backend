@@ -22,7 +22,7 @@ function currentSchoolId() {
 }
 
 const STATUSES = ['present', 'absent', 'late', 'excused'];
-const LEVEL_ORDER = `array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`;
+const LEVEL_ORDER = `coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999)`;
 
 // Today's date in Nigeria (YYYY-MM-DD), so a late-evening save is not rejected as "tomorrow".
 const todayInLagos = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
