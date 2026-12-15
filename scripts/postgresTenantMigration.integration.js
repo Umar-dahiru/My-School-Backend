@@ -449,6 +449,7 @@ async function main() {
     await client.query('grant select on subjects, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert, update on admission_level_settings, education_level_settings, grading_level_settings to nextech_tenant_probe');
     await client.query('grant update on subjects, announcements, report_fees, report_level_development_settings, report_level_layouts, report_level_signatures, report_student_development_assessments to nextech_tenant_probe');
+    await client.query('grant select on report_periods, report_header, report_fees, report_level_signatures, report_level_layouts, report_level_development_settings, report_student_development_assessments to nextech_tenant_probe');
     await client.query('grant select, insert, update on settings to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
