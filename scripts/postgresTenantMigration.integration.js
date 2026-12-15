@@ -55,6 +55,7 @@ const migrationPaths = [
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
+  '20261215_nextech_enrollment_history.sql',
 ];
 
 const tenantTables = [
@@ -75,6 +76,7 @@ const tenantTables = [
   'school_feature_order_events', 'school_subscriptions', 'billing_quotes', 'payments',
   'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
   'school_domains', 'school_code_history',
+  'student_enrollment_baselines', 'student_enrollment_events', 'enrollment_billing_snapshots',
 ];
 
 async function main() {
@@ -372,6 +374,8 @@ async function main() {
     await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
     await client.query('grant select, update on tiers to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_tenant_probe');
+    await client.query('grant select, insert on student_enrollment_baselines, student_enrollment_events, enrollment_billing_snapshots to nextech_tenant_probe');
+    await client.query('grant usage, select on sequence student_enrollment_events_id_seq to nextech_tenant_probe');
     // Public marketing pricing must remain readable without tenant or
     // platform identity; tier rows contain only public names and prices.
     await client.query('set role nextech_tenant_probe');
