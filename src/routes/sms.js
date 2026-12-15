@@ -246,7 +246,7 @@ router.get('/messages/:id/status', async (req, res) => {
 const sendSchema = z
   .object({
     target: z.enum(['parents_all', 'parents_level', 'parents_class', 'numbers']),
-    level: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']).optional(),
+    level: z.string().trim().min(1).max(60).optional(),
     classId: z.string().uuid().optional(),
     numbers: z.string().max(20000).optional(),
     message: z.string().trim().min(1, 'Write the message.').max(MAX_SMS_CHARS, `The message is too long (${MAX_SMS_CHARS} characters at most).`),
@@ -268,6 +268,14 @@ const sendSchema = z
 
 // Check who would get it and what it would cost, without sending.
 async function planSend(input) {
+  if (input.target === 'parents_level') {
+    const section = await queryOne(
+      "select 1 from school_sections where school_id = $1 and name = $2 and status = 'active'",
+      [currentSchoolId(), input.level]
+    );
+    if (!section) throw httpError(400, 'Choose an active section configured in Class management.');
+  }
+
   if (input.target === 'numbers') {
     const { valid, invalid } = parsePhoneList(input.numbers);
 
