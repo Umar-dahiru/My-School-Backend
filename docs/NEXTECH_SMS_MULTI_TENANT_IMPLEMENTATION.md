@@ -4,7 +4,7 @@
 >
 > Current three-tier prices and constraints are documented in the latest billing-transition section: Tier 1 ₦200/student/term, minimum ₦30,000; Tier 2 ₦400/student/term, minimum ₦50,000; Tier 3 ₦600/student/term, minimum ₦75,000 and Coming soon/HTTP 402. Term quotes use server-calculated enrollment counts and immutable quote snapshots. Historical terms on or before a school's enrollment baseline require an approved exact-term snapshot; unverified counts fail closed with HTTP 409.
 >
-> **Remaining gates:** no production migration has been applied; private R2 payment-proof storage and payment submission/review are not available; mounted-app role/tier tests and browser E2E remain required; historical enrollment counts need validation against protected school registers; renewal/grace/ended lifecycle handling and production deployment verification remain incomplete. Backend CI passed for the billing merge; the Cloudflare deploy workflow was skipped. Frontend PR #28 is still open/unmerged.
+> **Remaining gates:** no production migration has been applied; private R2 payment-proof storage and payment submission/review are not available; mounted-app role/tier tests and browser E2E remain required; historical enrollment counts need validation against protected school registers; renewal/grace/ended lifecycle handling and production deployment verification remain incomplete. Backend CI passed for the billing merge; the Cloudflare deploy workflow was skipped. Frontend PR #28 (three-tier subscription UI) is merged into frontend `main`; frontend PR #29 corrected the root README. Vercel checks on frontend `main` report deployment rate limiting for all five configured projects, so production deployment is not confirmed.
 
 ---
 
