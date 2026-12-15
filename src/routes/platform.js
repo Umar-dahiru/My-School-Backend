@@ -476,6 +476,7 @@ const enrollmentSnapshotSchema = z.object({
   termStartDate: z.string().date(),
   studentCount: z.number().int().safe().min(0).max(1000000),
   approvalNote: z.string().trim().min(5).max(500),
+  verifiedAgainstOfficialRegister: z.literal(true),
 }).strict();
 
 // Approved snapshots are reserved for terms whose start predates the
@@ -543,6 +544,7 @@ router.post('/schools/:schoolId/enrollment-snapshots', async (req, res) => {
         schoolId, academicYear: input.academicYear, term: input.term,
         termStartDate: input.termStartDate, studentCount: input.studentCount,
         approvalNote: input.approvalNote,
+        verifiedAgainstOfficialRegister: input.verifiedAgainstOfficialRegister,
       })]
     );
     return snapshot;
