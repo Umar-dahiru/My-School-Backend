@@ -449,6 +449,7 @@ async function main() {
     await client.query('grant select on subjects, school_teacher_profiles to nextech_tenant_probe');
     await client.query('grant select, insert, update on admission_level_settings, education_level_settings, grading_level_settings to nextech_tenant_probe');
     await client.query('grant update on subjects, announcements, report_fees, report_level_development_settings, report_level_layouts, report_level_signatures, report_student_development_assessments to nextech_tenant_probe');
+    await client.query('grant select on announcements, assessment_drafts to nextech_tenant_probe');
     await client.query('grant select on report_periods, report_header, report_fees, report_level_signatures, report_level_layouts, report_level_development_settings, report_student_development_assessments to nextech_tenant_probe');
     await client.query('grant select, insert, update on settings to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
@@ -890,12 +891,17 @@ async function main() {
       const runtimeDb = await import('../src/db.js');
       const runtimePrivilegeProbe = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         `select current_user as database_role,
+                has_table_privilege(current_user, 'announcements', 'SELECT') as can_read_announcements,
                 has_table_privilege(current_user, 'announcements', 'UPDATE') as can_update_announcements,
                 has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts`,
       ));
       console.log('Tenant API runtime database privileges:', JSON.stringify(runtimePrivilegeProbe.rows[0]));
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_announcements, true,
+        'The runtime database role must be allowed to inspect announcement section labels.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_announcements, true,
         'The runtime database role must be allowed to rename section labels on announcements.');
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_assessment_drafts, true,
+        'The runtime database role must be allowed to read tenant-scoped assessment drafts for report settings.');
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
