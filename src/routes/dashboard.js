@@ -79,17 +79,24 @@ async function loadAttendanceInsights(schoolId, user) {
       params
     ),
     query(
-      `select a.attendance_date::text as date,
-              count(*) filter (where a.status = 'present')::int as present,
-              count(*) filter (where a.status = 'late')::int as late,
-              count(*) filter (where a.status = 'absent')::int as absent
-         from attendance a
-        where a.school_id = $1
-          and a.attendance_date between ((now() at time zone 'Africa/Lagos')::date - 6)
-                                    and (now() at time zone 'Africa/Lagos')::date
+      `with days as (
+         select generate_series(
+           (now() at time zone 'Africa/Lagos')::date - 6,
+           (now() at time zone 'Africa/Lagos')::date,
+           interval '1 day'
+         )::date as day
+       )
+       select days.day::text as date,
+              count(a.student_id) filter (where a.status = 'present')::int as present,
+              count(a.student_id) filter (where a.status = 'late')::int as late,
+              count(a.student_id) filter (where a.status = 'absent')::int as absent
+         from days
+         left join attendance a
+           on a.school_id = $1
+          and a.attendance_date = days.day
           ${classScope}
-        group by a.attendance_date
-        order by a.attendance_date`,
+        group by days.day
+        order by days.day`,
       params
     ),
   ]);
