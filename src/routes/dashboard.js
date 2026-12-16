@@ -41,10 +41,121 @@ async function loadGradeDistribution(schoolId, teacherId = null) {
 }
 
 
+/**
+ * Attendance metrics for the dashboard. Teachers are scoped to classes they
+ * teach or are actively assigned to; administrators see the whole school.
+ */
+async function loadAttendanceInsights(schoolId, user) {
+  const isTeacher = user.role === 'teacher';
+  const classScope = isTeacher
+    ? `and a.class_id in (
+         select c.id
+           from classes c
+          where c.school_id = $1
+            and c.status = 'active'
+            and (c.class_teacher_id = $2 or exists (
+              select 1
+                from teacher_assignments ta
+               where ta.school_id = c.school_id
+                 and ta.class_id = c.id
+                 and ta.teacher_id = $2
+                 and ta.status = 'active'
+            ))
+       )`
+    : '';
+  const params = isTeacher ? [schoolId, user.id] : [schoolId];
+  const [today, trend] = await Promise.all([
+    queryOne(
+      `select
+         count(*) filter (where a.status = 'present')::int as present,
+         count(*) filter (where a.status = 'late')::int as late,
+         count(*) filter (where a.status = 'absent')::int as absent,
+         count(*) filter (where a.status = 'excused')::int as excused,
+         count(*)::int as marked
+       from attendance a
+      where a.school_id = $1
+        and a.attendance_date = (now() at time zone 'Africa/Lagos')::date
+        ${classScope}`,
+      params
+    ),
+    query(
+      `with days as (
+         select generate_series(
+           (now() at time zone 'Africa/Lagos')::date - 6,
+           (now() at time zone 'Africa/Lagos')::date,
+           interval '1 day'
+         )::date as day
+       )
+       select days.day::text as date,
+              count(a.student_id) filter (where a.status = 'present')::int as present,
+              count(a.student_id) filter (where a.status = 'late')::int as late,
+              count(a.student_id) filter (where a.status = 'absent')::int as absent
+         from days
+         left join attendance a
+           on a.school_id = $1
+          and a.attendance_date = days.day
+          ${classScope}
+        group by days.day
+        order by days.day`,
+      params
+    ),
+  ]);
+
+  const present = Number(today?.present || 0);
+  const late = Number(today?.late || 0);
+  const absent = Number(today?.absent || 0);
+  const denominator = present + late + absent;
+  return {
+    attendanceToday: {
+      present,
+      late,
+      absent,
+      excused: Number(today?.excused || 0),
+      marked: Number(today?.marked || 0),
+      rate: denominator ? Math.round(((present + late) / denominator) * 100) : null,
+    },
+    attendanceTrend: trend.rows.map(row => {
+      const p = Number(row.present || 0);
+      const l = Number(row.late || 0);
+      const a = Number(row.absent || 0);
+      const total = p + l + a;
+      return {
+        date: row.date,
+        rate: total ? Math.round(((p + l) / total) * 100) : null,
+      };
+    }),
+  };
+}
+
+
+async function loadDashboardSubscription(schoolId) {
+  return queryOne(
+    `select ss.status,
+            ss.trial_started_at as "trialStartedAt",
+            ss.trial_ends_at as "trialEndsAt",
+            t.name as "tierName"
+       from school_subscriptions ss
+       join tiers t on t.id = ss.tier_id
+      where ss.school_id = $1
+      order by ss.created_at desc
+      limit 1`,
+    [schoolId]
+  );
+}
+
+
 router.get('/', async (req, res) => {
   const isTeacher = req.user.role === 'teacher';
   const userId = req.user.id;
   const schoolId = req.user.schoolId;
+  const subscriptionSummary = await loadDashboardSubscription(schoolId).catch((error) => {
+    console.error('Could not load dashboard subscription summary:', error.message);
+    return null;
+  });
+  const attendanceInsights = await loadAttendanceInsights(schoolId, req.user).catch((error) => {
+    console.error('Could not load dashboard attendance insights:', error.message);
+    return { attendanceToday: { present: 0, late: 0, absent: 0, excused: 0, marked: 0, rate: null }, attendanceTrend: [] };
+  });
 
   // Recent score submissions (a teacher only sees their own)
   const { rows: recentAssessments } = await query(
@@ -104,6 +215,8 @@ router.get('/', async (req, res) => {
       gradeDistribution: await loadGradeDistribution(schoolId, userId),
       recentActivities,
       recentAssessments,
+      subscription: subscriptionSummary,
+      ...attendanceInsights,
     });
   }
 
@@ -159,6 +272,8 @@ router.get('/', async (req, res) => {
     gradeDistribution: await loadGradeDistribution(schoolId),
     recentActivities,
     recentAssessments,
+    subscription: subscriptionSummary,
+    ...attendanceInsights,
     // Things that need an administrator. A problem here must never break the dashboard.
     attention: await loadAttention().catch((error) => {
       console.error('Could not load the attention summary:', error.message);
