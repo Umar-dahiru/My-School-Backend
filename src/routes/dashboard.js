@@ -120,10 +120,30 @@ async function loadAttendanceInsights(schoolId, user) {
 }
 
 
+async function loadDashboardSubscription(schoolId) {
+  return queryOne(
+    `select ss.status,
+            ss.trial_started_at as "trialStartedAt",
+            ss.trial_ends_at as "trialEndsAt",
+            t.name as "tierName"
+       from school_subscriptions ss
+       join tiers t on t.id = ss.tier_id
+      where ss.school_id = $1
+      order by ss.created_at desc
+      limit 1`,
+    [schoolId]
+  );
+}
+
+
 router.get('/', async (req, res) => {
   const isTeacher = req.user.role === 'teacher';
   const userId = req.user.id;
   const schoolId = req.user.schoolId;
+  const subscriptionSummary = await loadDashboardSubscription(schoolId).catch((error) => {
+    console.error('Could not load dashboard subscription summary:', error.message);
+    return null;
+  });
   const attendanceInsights = await loadAttendanceInsights(schoolId, req.user).catch((error) => {
     console.error('Could not load dashboard attendance insights:', error.message);
     return { attendanceToday: { present: 0, late: 0, absent: 0, excused: 0, marked: 0, rate: null }, attendanceTrend: [] };
@@ -187,6 +207,7 @@ router.get('/', async (req, res) => {
       gradeDistribution: await loadGradeDistribution(schoolId, userId),
       recentActivities,
       recentAssessments,
+      subscription: subscriptionSummary,
       ...attendanceInsights,
     });
   }
@@ -243,6 +264,7 @@ router.get('/', async (req, res) => {
     gradeDistribution: await loadGradeDistribution(schoolId),
     recentActivities,
     recentAssessments,
+    subscription: subscriptionSummary,
     ...attendanceInsights,
     // Things that need an administrator. A problem here must never break the dashboard.
     attention: await loadAttention().catch((error) => {
