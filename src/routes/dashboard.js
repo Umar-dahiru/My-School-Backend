@@ -52,6 +52,7 @@ async function loadAttendanceInsights(schoolId, user) {
          select c.id
            from classes c
           where c.school_id = $1
+            and c.status = 'active'
             and (c.class_teacher_id = $2 or exists (
               select 1
                 from teacher_assignments ta
