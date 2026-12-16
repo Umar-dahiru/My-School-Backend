@@ -887,6 +887,15 @@ async function main() {
       );
 
       const app = (await import('../src/app.js')).default;
+      const runtimeDb = await import('../src/db.js');
+      const runtimePrivilegeProbe = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        `select current_user as database_role,
+                has_table_privilege(current_user, 'announcements', 'UPDATE') as can_update_announcements,
+                has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts`,
+      ));
+      console.log('Tenant API runtime database privileges:', JSON.stringify(runtimePrivilegeProbe.rows[0]));
+      assert.equal(runtimePrivilegeProbe.rows[0].can_update_announcements, true,
+        'The runtime database role must be allowed to rename section labels on announcements.');
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
