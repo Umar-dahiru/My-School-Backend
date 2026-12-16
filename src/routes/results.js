@@ -14,6 +14,7 @@ import {
   isAwaitingCompletion,
   isOpenForEntry,
   statusAfterSubmit,
+  assessmentSheetInsertParams,
 } from '../utils/sheetRules.js';
 import { getLevelGradingConfig, validateScoreRecord } from '../utils/gradingConfig.js';
 
@@ -163,7 +164,7 @@ async function openSheet(client, input, gradingConfig) {
      do update set grading_config = coalesce(assessment_sheets.grading_config, excluded.grading_config),
                    updated_at = now()
      returning id, status, review_note as "reviewNote", grading_config as "gradingConfig"`,
-    [currentSchoolId(), ...keyParams(input), JSON.stringify(gradingConfig)]
+    assessmentSheetInsertParams(input, currentSchoolId(), gradingConfig)
   );
 
   return rows[0];
