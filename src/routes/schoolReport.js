@@ -27,7 +27,7 @@ const periodSchema = z.object({
   term: z.enum(['First Term', 'Second Term', 'Third Term']),
 });
 
-const LEVEL_ORDER = `array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level)`;
+const LEVEL_ORDER = `coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999)`;
 
 
 // The whole-school summary report as a PDF (admin dashboard download).

@@ -38,7 +38,6 @@ function currentSchoolId() {
 // Parents have no login. They get the message by email or WhatsApp.
 // ---------------------------------------------------------------
 const AUDIENCES = ['staff', 'teachers', 'admins', 'parents_all', 'parents_level', 'parents_class'];
-const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
 
 const AUDIENCE_LABELS = {
   staff: 'All staff',
@@ -58,7 +57,7 @@ const createSchema = z
     // "html" = written in the visual editor, "text" = plain text
     bodyFormat: z.enum(['text', 'html']).default('text'),
     audience: z.enum(AUDIENCES),
-    level: z.enum(LEVELS).nullable().optional(),
+    level: z.string().trim().min(1).max(60).nullable().optional(),
     classId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().default(false),
     expiresAt: z.preprocess((value) => (value === '' ? null : value), z.string().date().nullable().optional()),
@@ -249,6 +248,14 @@ router.post('/', adminOnly, async (req, res) => {
 
   if (wantsEmail && !(await hasActiveFeature(FEATURE_KEYS.EMAIL_MESSAGING))) {
     throw httpError(403, 'Email messaging is not active for your school in the current term.');
+  }
+
+  if (input.audience === 'parents_level') {
+    const section = await queryOne(
+      "select 1 from school_sections where school_id = $1 and name = $2 and status = 'active'",
+      [currentSchoolId(), input.level]
+    );
+    if (!section) throw httpError(400, 'Choose an active section configured in Class management.');
   }
 
   if (input.audience === 'parents_class') {

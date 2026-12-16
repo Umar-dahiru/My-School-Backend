@@ -56,10 +56,11 @@ const migrationPaths = [
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
   '20261215_nextech_enrollment_history.sql',
+  '20261215_nextech_school_sections.sql',
 ];
 
 const tenantTables = [
-  'classes', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
+  'classes', 'school_sections', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
   'assessments', 'activity_logs', 'settings', 'student_class_history',
   'announcements', 'announcement_reads', 'announcement_deliveries',
   'attendance', 'exam_papers', 'exam_questions', 'announcement_attachments',
@@ -206,6 +207,19 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+
+    const backfilledSections = await client.query(
+      'select name from school_sections where school_id = $1 order by sort_order, name',
+      [legacySchoolId],
+    );
+    assert.deepEqual(backfilledSections.rows.map((row) => row.name), ['Nursery', 'Primary', 'JSS', 'SSS'],
+      'Existing schools retain the familiar section names as editable school-owned records.');
+    const legacyClassSection = await client.query(
+      'select c.level from classes c join school_sections ss on ss.school_id = c.school_id and ss.name = c.level where c.school_id = $1 and c.id = $2',
+      [legacySchoolId, legacyIds.class],
+    );
+    assert.equal(legacyClassSection.rows.length, 1,
+      'Legacy class section values must be linked to the newly provisioned section catalog.');
 
     // Enrollment-history backfill establishes a baseline, not a claim about
     // earlier terms. Move only this disposable fixture's baseline back two
@@ -427,10 +441,15 @@ async function main() {
     await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
     await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
-    await client.query('grant insert on activity_logs to nextech_tenant_probe');
+    await client.query('grant select, insert on activity_logs to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on class_subjects to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
     await client.query('grant select, insert on students to nextech_tenant_probe');
-    await client.query('grant select on subjects, admission_level_settings, education_level_settings, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select on subjects, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select, insert, update on admission_level_settings, education_level_settings, grading_level_settings to nextech_tenant_probe');
+    await client.query('grant update on subjects, announcements, report_fees, report_level_development_settings, report_level_layouts, report_level_signatures, report_student_development_assessments to nextech_tenant_probe');
+    await client.query('grant select on report_periods, report_header, report_fees, report_level_signatures, report_level_layouts, report_level_development_settings, report_student_development_assessments to nextech_tenant_probe');
     await client.query('grant select, insert, update on settings to nextech_tenant_probe');
     await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
@@ -462,6 +481,11 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      `insert into school_sections (school_id, name, sort_order)
+       values ($1, 'Primary', 10), ($2, 'Primary', 10)`,
+      [schoolAId, schoolBId],
+    );
     const newSchoolBaselines = await client.query(
       'select school_id from student_enrollment_baselines where school_id = any($1::uuid[])',
       [[schoolAId, schoolBId]],
@@ -545,6 +569,18 @@ async function main() {
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
       const visible = await client.query('select school_id from school_feature_orders');
       assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleSections = await client.query('select school_id, name from school_sections');
+      assert.deepEqual(visibleSections.rows.map((row) => row.school_id), [schoolAId],
+        'School sections must be isolated by forced row-level security.');
+      await client.query('savepoint cross_tenant_section_insert');
+      await assert.rejects(
+        client.query(
+          "insert into school_sections (school_id, name, sort_order) values ($1, 'Should Not Leak', 90)",
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_section_insert');
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
       const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
@@ -913,10 +949,45 @@ async function main() {
 
         const meA = await request('/api/auth/me', { token: loginA.body.token });
         const meB = await request('/api/auth/me', { token: loginB.body.token });
+
+        const publicTiers = await request('/api/public/tiers');
+        assert.equal(publicTiers.status, 200);
+        assert.ok(Array.isArray(publicTiers.body.data));
+        assert.ok(publicTiers.body.data.some((tier) => tier.code === 'tier_2'));
+
+        await client.query("update settings set school_name = 'SmartSchool' where school_id = $1", [schoolAId]);
+        const settingsA = await request('/api/settings', { token: loginA.body.token });
+        assert.equal(settingsA.status, 200);
+        assert.equal(settingsA.body.schoolName, 'Tenant Probe A',
+          'A default school setting must use the registered school name.');
+        await client.query("update settings set school_name = 'Tenant A School' where school_id = $1", [schoolAId]);
+
+        const dashboardA = await request('/api/dashboard/', { token: loginA.body.token });
+        assert.equal(dashboardA.status, 200);
+        assert.ok(Array.isArray(dashboardA.body.studentsByClass),
+          'Dashboard response must include class enrolment chart data.');
         assert.equal(meA.status, 200);
         assert.equal(meA.body.user.schoolId, schoolAId);
         assert.equal(meB.status, 200);
         assert.equal(meB.body.user.schoolId, schoolBId);
+
+        const sectionsA = await request('/api/sections', { token: loginA.body.token });
+        const sectionsB = await request('/api/sections', { token: loginB.body.token });
+        assert.equal(sectionsA.status, 200);
+        assert.equal(sectionsB.status, 200);
+        assert.ok(sectionsA.body.data.some((section) => section.name === 'Primary'));
+        assert.ok(sectionsB.body.data.some((section) => section.name === 'Primary'));
+
+        const customSection = await request('/api/sections', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning', sortOrder: 5, electivesEnabled: false },
+        });
+        assert.equal(customSection.status, 201);
+        assert.equal(customSection.body.name, 'Early Learning');
+        const sectionsBAfterCreate = await request('/api/sections', { token: loginB.body.token });
+        assert.ok(!sectionsBAfterCreate.body.data.some((section) => section.name === 'Early Learning'),
+          'A school must never see another tenant’s configured sections.');
 
         const classesA = await request('/api/classes', { token: loginA.body.token });
         const classesB = await request('/api/classes', { token: loginB.body.token });
@@ -934,8 +1005,45 @@ async function main() {
         });
         assert.equal(createdClass.status, 201);
         assert.equal(createdClass.body.name, 'Tenant A Integration Class');
+        const dynamicClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning 1', level: 'Early Learning' },
+        });
+        assert.equal(dynamicClass.status, 201);
+        const renamedSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { name: 'Foundational', sortOrder: 5 },
+        });
+        assert.equal(renamedSection.status, 200);
+        assert.equal(renamedSection.body.name, 'Foundational');
+        const renamedClass = await request('/api/classes/' + dynamicClass.body.id, { token: loginA.body.token });
+        assert.equal(renamedClass.body.level, 'Foundational',
+          'Renaming a section must cascade to classes in the same tenant.');
+        const gradingSettings = await request('/api/grading-config', { token: loginA.body.token });
+        assert.ok(gradingSettings.body.levels.Foundational,
+          "Grading settings must be keyed by the school's configured section names.");
+        const reportSettings = await request('/api/report-settings', { token: loginA.body.token });
+        assert.ok(reportSettings.body.sections.includes('Foundational'),
+          'Report settings must expose the active configured sections.');
+        const deactivateInUseSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { status: 'inactive' },
+        });
+        assert.equal(deactivateInUseSection.status, 409,
+          'An active section cannot be deactivated while it still contains active classes.');
+        const foreignSectionClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginB.body.token,
+          body: { name: 'Foreign Section Class', level: 'Early Learning' },
+        });
+        assert.equal(foreignSectionClass.status, 400,
+          'A tenant cannot create a class in another school’s section.');
         const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
         assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Early Learning 1' || row.name === 'Foundational 1'));
 
         // Tier 1 includes student, teacher and staff management by default;
         // old per-feature catalogue activation must not gate these core routes.
@@ -952,7 +1060,7 @@ async function main() {
           },
         });
         assert.equal(createdStudent.status, 201);
-        assert.equal(createdStudent.body.admissionNo, 'NXT-A/0001');
+        assert.equal(createdStudent.body.admissionNo, '0001');
 
         const teacherRoute = await request('/api/teachers', {
           method: 'POST', token: loginA.body.token, body: {},

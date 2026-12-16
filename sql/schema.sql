@@ -26,7 +26,7 @@ create unique index if not exists users_email_unique on users (lower(email));
 create table if not exists classes (
   id                uuid primary key default gen_random_uuid(),
   name              text not null unique,
-  level             text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level             text not null,
   class_teacher_id  uuid references users (id) on delete set null,
   status            text not null default 'active' check (status in ('active', 'inactive'))
 );
@@ -187,7 +187,7 @@ create table if not exists announcements (
   body             text not null,
   audience         text not null check (audience in
                      ('staff', 'teachers', 'admins', 'parents_all', 'parents_level', 'parents_class')),
-  level            text check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level            text,
   class_id         uuid references classes (id) on delete set null,
   pinned           boolean not null default false,
   expires_at       timestamptz,
@@ -557,7 +557,7 @@ create table if not exists report_periods (
 create table if not exists report_fees (
   academic_year  text not null,
   term           text not null check (term in ('First Term', 'Second Term', 'Third Term')),
-  level          text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level          text not null,
   amount         numeric(12, 2) check (amount >= 0),
   note           text not null default '',
   primary key (academic_year, term, level)
@@ -565,7 +565,7 @@ create table if not exists report_fees (
 
 -- Principal's name and signature (PNG) for each level
 create table if not exists report_level_signatures (
-  level           text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level           text primary key,
   principal_name  text not null default '',
   signature       text not null default ''
 );
@@ -618,7 +618,7 @@ alter table students add column if not exists elective_subject_id uuid reference
 
 -- Per-education-section elective-course policy.
 create table if not exists education_level_settings (
-  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level text primary key,
   electives_enabled boolean not null default false,
   updated_at timestamptz not null default now()
 );
@@ -628,7 +628,7 @@ alter table education_level_settings enable row level security;
 
 -- Per-level report card section visibility.
 create table if not exists report_level_layouts (
-  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level text primary key,
   sections jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
@@ -637,7 +637,7 @@ alter table report_level_layouts enable row level security;
 -- Configurable affective and psychomotor assessment for each education level.
 -- Submitted ratings retain the exact configuration snapshot used at entry time.
 create table if not exists report_level_development_settings (
-  level text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level text primary key,
   settings jsonb not null default '{}'::jsonb,
   version integer not null default 1 check (version > 0),
   updated_by uuid references users (id) on delete set null,
@@ -649,7 +649,7 @@ create table if not exists report_student_development_assessments (
   class_id uuid not null references classes (id) on delete cascade,
   academic_year text not null,
   term text not null check (term in ('First Term', 'Second Term', 'Third Term')),
-  level text not null check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level text not null,
   ratings jsonb not null default '{"affective":{},"psychomotor":{}}'::jsonb,
   teacher_comment text not null default '',
   settings_version integer not null check (settings_version > 0),
@@ -730,7 +730,7 @@ update report_level_layouts
 -- =====================================================================
 
 create table if not exists grading_level_settings (
-  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level       text primary key,
   config      jsonb not null,
   updated_at  timestamptz not null default now()
 );
@@ -826,7 +826,7 @@ end $$;
 -- admission numbers are never rewritten.
 -- =====================================================================
 create table if not exists admission_level_settings (
-  level       text primary key check (level in ('Nursery', 'Primary', 'JSS', 'SSS')),
+  level       text primary key,
   prefix      text not null default '',
   updated_at  timestamptz not null default now()
 );

@@ -17,7 +17,8 @@ This reference describes the legacy schema. The staged multi-tenant migration ad
 ### Identity and school structure
 
 - **`users`:** `id`, `role`, `name`, `email`, `password_hash`, `phone`, `gender`, `qualification`, `employment_date`, `status`, `preferred_language`, `created_at`
-- **`classes`:** `id`, `name`, `level`, `class_teacher_id`, `status`
+- **`classes`:** `id`, `name`, `level` (the school's configured section name), `class_teacher_id`, `status`
+- **`school_sections`:** tenant-owned section names, display order, active/inactive state, elective policy and grading configuration; `classes.school_id + classes.level` references this table.
 - **`subjects`:** `id`, `name`, `code`, `description`, `levels`, `status`
 - **`class_subjects`:** `class_id`, `subject_id`, `subject_type`
 - **`students`:** `id`, `admission_no`, `full_name`, `gender`, `dob`, `class_id`, `elective_subject_id`, `guardian_name`, `guardian_phone`, `admission_date`, `status`
@@ -55,7 +56,7 @@ This reference describes the legacy schema. The staged multi-tenant migration ad
 - **`report_head_teacher_signatures`:** `class_id`, `academic_year`, `term`, `head_teacher_name`, `signature`, `updated_by`, `updated_at`
 - **`report_head_teacher_class_comments`:** `class_id`, `academic_year`, `term`, `comment`, `updated_by`, `updated_at`
 - **`grading_level_settings`:** `level`, `config`, `updated_at`
-- **`admission_level_settings`:** `level`, `prefix`, `updated_at`
+- **`admission_level_settings`:** historical section-prefix settings retained for compatibility; current admissions no longer apply an automatic prefix.
 
 ### Communication and audit
 
@@ -76,7 +77,7 @@ This reference describes the legacy schema. The staged multi-tenant migration ad
 - The multi-tenant model introduces `schools`, `school_memberships`, `platform_admins`, and `school_code_history`.
 - `school_teacher_profiles` stores school-specific teacher employment details.
 - Legacy school-owned tables are intended to receive a non-null `school_id` during the staged migration.
-- The tenant-owned table list and constraints are defined in `sql/migrations/20261207_nextech_multitenant_foundation.sql` and subsequent migrations. Global identity and membership RLS policies are defined in `sql/migrations/20261213_nextech_identity_rls.sql`.
+- The tenant-owned table list and constraints are defined in `sql/migrations/20261207_nextech_multitenant_foundation.sql` and subsequent migrations, including `sql/migrations/20261215_nextech_school_sections.sql`. Global identity and membership RLS policies are defined in `sql/migrations/20261213_nextech_identity_rls.sql`.
 
 ## 4. Important relationship groups
 

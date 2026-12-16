@@ -1,6 +1,5 @@
 import { query, currentTenantId } from '../db.js';
 
-export const LEVELS = ['Nursery', 'Primary', 'JSS', 'SSS'];
 export const DEFAULT_GRADING_CONFIG = Object.freeze({
   version: 1,
   caCount: 3,
@@ -16,8 +15,8 @@ export const DEFAULT_GRADING_CONFIG = Object.freeze({
   ],
 });
 
-export function defaultLevelConfigs() {
-  return Object.fromEntries(LEVELS.map((level) => [level, structuredClone(DEFAULT_GRADING_CONFIG)]));
+export function defaultLevelConfigs(levels = []) {
+  return Object.fromEntries(levels.map((level) => [level, structuredClone(DEFAULT_GRADING_CONFIG)]));
 }
 
 export function validateLevelConfig(input) {
@@ -54,11 +53,10 @@ export async function getLevelGradingConfig(level, client = null) {
     : query;
   const result = await run(
     'select config from grading_level_settings where school_id = $1 and level = $2',
-    [schoolId, LEVELS.includes(level) ? level : 'Primary']
+    [schoolId, level]
   );
-  const fallback = defaultLevelConfigs()[LEVELS.includes(level) ? level : 'Primary'];
   const saved = result.rows[0]?.config;
-  return saved ? validateLevelConfig(saved) : fallback;
+  return saved ? validateLevelConfig(saved) : structuredClone(DEFAULT_GRADING_CONFIG);
 }
 
 /** Grade a mark using the exact scale saved for the student's education level. */

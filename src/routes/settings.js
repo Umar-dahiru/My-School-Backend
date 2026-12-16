@@ -4,16 +4,9 @@ import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
 import { httpError } from '../middleware/errors.js';
-import { getEducationLevelSettings, EDUCATION_LEVELS } from '../utils/educationSettings.js';
+import { getEducationLevelSettings } from '../utils/educationSettings.js';
 
 const router = Router();
-
-async function getAdmissionSectionPrefixes(schoolId) {
-  const { rows } = await query('select level, prefix from admission_level_settings where school_id = $1', [schoolId]);
-  const saved = Object.fromEntries(rows.map((row) => [row.level, row.prefix]));
-  const legacy = (await queryOne('select admission_prefix from settings where school_id = $1', [schoolId]))?.admission_prefix || '';
-  return Object.fromEntries(EDUCATION_LEVELS.map((level) => [level, saved[level] ?? legacy]));
-}
 
 
 // The logo is not included here because it is large. The sidebar and login
@@ -25,7 +18,6 @@ const SELECT_SETTINGS = `
          academic_year     as "academicYear",
          current_term      as "currentTerm",
          principal,
-         admission_prefix  as "admissionPrefix",
          (logo <> '')      as "hasLogo",
          require_approval  as "requireApproval",
          next_term_begins::text as "nextTermBegins",
@@ -47,12 +39,6 @@ const settingsSchema = z.object({
   academicYear: z.string().regex(/^\d{4}\/\d{4}$/, 'Use the format 2026/2027'),
   currentTerm: z.enum(['First Term', 'Second Term', 'Third Term']),
   principal: z.string().trim().default('The Principal'),
-  admissionPrefix: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9/\- ]{0,30}$/, 'Use letters, numbers, / or - only')
-    .default(''),
-
   // undefined = keep the current logo, "" or null = remove it, otherwise a new logo
   logo: z.string().max(MAX_LOGO_LENGTH, 'That logo file is too large').nullable().optional(),
 
@@ -62,18 +48,9 @@ const settingsSchema = z.object({
   promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
 
-  educationSections: z.object({
-    Nursery: z.object({ electivesEnabled: z.boolean() }).strict(),
-    Primary: z.object({ electivesEnabled: z.boolean() }).strict(),
-    JSS: z.object({ electivesEnabled: z.boolean() }).strict(),
-    SSS: z.object({ electivesEnabled: z.boolean() }).strict(),
-  }).strict().optional(),
-  admissionSectionPrefixes: z.object({
-    Nursery: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
-    Primary: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
-    JSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
-    SSS: z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/, 'Use letters, numbers, / or - only'),
-  }).strict().optional(),
+  educationSections: z.record(
+    z.object({ electivesEnabled: z.boolean() }).strict()
+  ).optional(),
   // undefined = keep, "" or null = clear the date
   nextTermBegins: z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional(),
 });
@@ -97,12 +74,11 @@ router.get('/', async (req, res) => {
   // Return safe defaults without inserting or changing any database records.
   const settings = (await queryOne(SELECT_SETTINGS, [req.user.schoolId])) || {
     schoolName: registeredSchoolName,
-    shortName: registeredSchoolName,
+    shortName: registeredSchoolName.slice(0, 40),
     address: '',
     academicYear: defaultAcademicYear(),
     currentTerm: 'First Term',
     principal: 'The Principal',
-    admissionPrefix: '',
     hasLogo: false,
     requireApproval: true,
     nextTermBegins: null,
@@ -116,11 +92,10 @@ router.get('/', async (req, res) => {
     settings.schoolName = registeredSchoolName;
   }
   if (!settings.shortName || settings.shortName.trim().toLowerCase() === 'smartschool') {
-    settings.shortName = registeredSchoolName;
+    settings.shortName = registeredSchoolName.slice(0, 40);
   }
 
   settings.educationSections = await getEducationLevelSettings();
-  settings.admissionSectionPrefixes = await getAdmissionSectionPrefixes(req.user.schoolId);
   res.json(settings);
 });
 
@@ -139,14 +114,23 @@ router.put('/', adminOnly, async (req, res) => {
     // Create the settings row only when an administrator explicitly saves settings.
     // This keeps GET requests read-only and supports databases initialized with an admin only.
     await client.query(
-      `insert into settings (school_id, school_name, short_name, address, academic_year, current_term, principal, admission_prefix)
-       values ($1, $2, $3, '', $4, 'First Term', 'The Principal', $5)
+      `insert into settings (school_id, school_name, short_name, address, academic_year, current_term, principal)
+       values ($1, $2, $3, '', $4, 'First Term', 'The Principal')
        on conflict (school_id) do nothing`,
-      [req.user.schoolId, input.schoolName, input.shortName, input.academicYear, input.admissionPrefix]
+      [req.user.schoolId, input.schoolName, input.shortName, input.academicYear]
     );
 
     if (input.educationSections) {
-      const disabledLevels = EDUCATION_LEVELS.filter(
+      const { rows: configuredSections } = await client.query(
+        "select name from school_sections where school_id = $1",
+        [req.user.schoolId]
+      );
+      const allowedSections = new Set(configuredSections.map((row) => row.name));
+      const requestedSections = Object.keys(input.educationSections);
+      if (requestedSections.some((name) => !allowedSections.has(name))) {
+        throw httpError(400, 'Section settings include a section that is not active in this school.');
+      }
+      const disabledLevels = requestedSections.filter(
         (level) => !input.educationSections[level].electivesEnabled
       );
       if (disabledLevels.length) {
@@ -175,14 +159,13 @@ router.put('/', adminOnly, async (req, res) => {
                 academic_year = $4,
                 current_term = $5,
                 principal = $6,
-                admission_prefix = $7,
-                logo = case when $8::boolean then $9 else logo end,
-                require_approval = coalesce($10::boolean, require_approval),
-                attendance_edit_days = coalesce($11::int, attendance_edit_days),
-                promotion_pass_mark = coalesce($12::int, promotion_pass_mark),
-                promotion_min_attendance = coalesce($13::int, promotion_min_attendance),
-                next_term_begins = case when $14::boolean then $15::date else next_term_begins end
-          where school_id = $16`,
+                logo = case when $7::boolean then $8 else logo end,
+                require_approval = coalesce($9::boolean, require_approval),
+                attendance_edit_days = coalesce($10::int, attendance_edit_days),
+                promotion_pass_mark = coalesce($11::int, promotion_pass_mark),
+                promotion_min_attendance = coalesce($12::int, promotion_min_attendance),
+                next_term_begins = case when $13::boolean then $14::date else next_term_begins end
+          where school_id = $15`,
         [
           input.schoolName,
           input.shortName,
@@ -190,7 +173,6 @@ router.put('/', adminOnly, async (req, res) => {
           input.academicYear,
           input.currentTerm,
           input.principal,
-          input.admissionPrefix,
           changeLogo,
           newLogo,
           input.requireApproval ?? null,
@@ -203,26 +185,14 @@ router.put('/', adminOnly, async (req, res) => {
         ]
       );
 
-    if (input.admissionSectionPrefixes) {
-      for (const level of EDUCATION_LEVELS) {
-        await client.query(
-          `insert into admission_level_settings (school_id, level, prefix)
-           values ($1, $2, $3)
-           on conflict (school_id, level) do update
-             set prefix = excluded.prefix, updated_at = now()`,
-          [req.user.schoolId, level, input.admissionSectionPrefixes[level]]
-        );
-      }
-    }
-
     if (input.educationSections) {
-      for (const level of EDUCATION_LEVELS) {
+      for (const [level, sectionSettings] of Object.entries(input.educationSections)) {
         await client.query(
           `insert into education_level_settings (school_id, level, electives_enabled)
            values ($1, $2, $3)
            on conflict (school_id, level) do update
              set electives_enabled = excluded.electives_enabled, updated_at = now()`,
-          [req.user.schoolId, level, input.educationSections[level].electivesEnabled]
+          [req.user.schoolId, level, sectionSettings.electivesEnabled]
         );
       }
     }
@@ -230,7 +200,7 @@ router.put('/', adminOnly, async (req, res) => {
     await logActivity(
       req.user,
       'Settings updated',
-      `${input.shortName}, ${input.academicYear}, ${input.currentTerm}${input.educationSections ? ', education section policies updated' : ''}${input.admissionSectionPrefixes ? ', admission prefixes updated by section' : ''}`,
+      `${input.shortName}, ${input.academicYear}, ${input.currentTerm}${input.educationSections ? ', education section policies updated' : ''}`,
       client
     );
   });
@@ -238,7 +208,6 @@ router.put('/', adminOnly, async (req, res) => {
   return res.json({
     ...(await queryOne(SELECT_SETTINGS, [req.user.schoolId])),
     educationSections: await getEducationLevelSettings(),
-    admissionSectionPrefixes: await getAdmissionSectionPrefixes(req.user.schoolId),
   });
 });
 

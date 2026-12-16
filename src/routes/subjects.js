@@ -13,11 +13,22 @@ const subjectSchema = z.object({
   name: z.string().trim().min(1),
   code: z.string().trim().min(1).transform((code) => code.toUpperCase()),
   description: z.string().trim().default(''),
-  levels: z.array(z.enum(['Nursery', 'Primary', 'JSS', 'SSS'])).min(1, 'Choose at least one level'),
+  levels: z.array(z.string().trim().min(1).max(60)).min(1, 'Choose at least one section'),
   status: z.enum(['active', 'inactive']).default('active'),
 });
 
 const SUBJECT_COLUMNS = 'id, name, code, description, levels, status';
+
+async function validateSubjectSections(levels, schoolId) {
+  const { rows } = await query(
+    "select name from school_sections where school_id = $1 and status = 'active' and name = any($2::text[])",
+    [schoolId, levels]
+  );
+  if (rows.length !== new Set(levels).size) {
+    throw httpError(400, 'Some selected sections are not active in this school.');
+  }
+}
+
 
 
 router.get('/', async (req, res) => {
@@ -57,6 +68,7 @@ router.get('/:id/classes', async (req, res) => {
 
 router.post('/', adminOnly, async (req, res) => {
   const subject = subjectSchema.parse(req.body);
+  await validateSubjectSections(subject.levels, req.user.schoolId);
 
   const created = await queryOne(
     `insert into subjects (school_id, name, code, description, levels, status)
@@ -73,6 +85,7 @@ router.post('/', adminOnly, async (req, res) => {
 
 router.put('/:id', adminOnly, async (req, res) => {
   const subject = subjectSchema.parse(req.body);
+  await validateSubjectSections(subject.levels, req.user.schoolId);
 
   const updated = await queryOne(
     `update subjects

@@ -59,23 +59,42 @@ export async function authenticate(req, _res, next) {
     throw httpError(401, 'This session does not contain a valid school membership. Sign in again.');
   }
 
-  const membership = await runWithTenantContext(payload.schoolId, () => queryOne(
-    `select u.id, u.name, u.email, u.phone, u.status,
-            u.preferred_language as "preferredLanguage",
-            sm.id as "membershipId", sm.school_id as "schoolId",
-            sm.role as "membershipRole", sm.status as "membershipStatus",
-            s.school_code as "schoolCode", s.name as "schoolName",
-            s.status as "schoolStatus"
-       from users u
-       join school_memberships sm on sm.user_id = u.id
-       join schools s on s.id = sm.school_id
-      where u.id = $1 and sm.id = $2 and sm.school_id = $3
-        and not exists (
-          select 1 from platform_admins pa
-           where pa.user_id = u.id and pa.status = 'active'
-        )`,
-    [payload.sub, payload.membershipId, payload.schoolId]
-  ));
+  let membership;
+  try {
+    membership = await runWithTenantContext(payload.schoolId, () => queryOne(
+      `select u.id, u.name, u.email, u.phone, u.status,
+              u.preferred_language as "preferredLanguage",
+              sm.id as "membershipId", sm.school_id as "schoolId",
+              sm.role as "membershipRole", sm.status as "membershipStatus",
+              s.school_code as "schoolCode", s.name as "schoolName",
+              s.status as "schoolStatus"
+         from users u
+         join school_memberships sm on sm.user_id = u.id
+         join schools s on s.id = sm.school_id
+        where u.id = $1 and sm.id = $2 and sm.school_id = $3
+          and not exists (
+            select 1 from platform_admins pa
+             where pa.user_id = u.id and pa.status = 'active'
+          )`,
+      [payload.sub, payload.membershipId, payload.schoolId]
+    ));
+  } catch (error) {
+    // The school membership is revalidated on every API request. A transient
+    // database failure must be reported as a retryable dependency outage, not
+    // as an invalid session or a generic unhandled server error.
+    console.error(JSON.stringify({
+      event: 'school_membership_revalidation_failed',
+      requestId: req.get('cf-ray') || req.get('x-request-id') || null,
+      method: req.method,
+      path: req.path,
+      code: error.code || null,
+      table: error.table || null,
+      column: error.column || null,
+      constraint: error.constraint || null,
+      errorClass: error.name || 'Error',
+    }));
+    throw httpError(503, 'School access verification is temporarily unavailable. Please retry.');
+  }
 
   if (!membership || membership.status !== 'active' ||
       membership.membershipStatus !== 'active' || membership.schoolStatus !== 'active') {

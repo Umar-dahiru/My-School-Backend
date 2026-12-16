@@ -3,21 +3,35 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { logActivity } from '../utils/activity.js';
+import { httpError } from '../middleware/errors.js';
 import { requireFeature } from '../utils/featureAccess.js';
-import { LEVELS, defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
+import { defaultLevelConfigs, validateLevelConfig } from '../utils/gradingConfig.js';
 
 const router = Router();
-const payloadSchema = z.object({ level: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']), config: z.record(z.any()) });
+const payloadSchema = z.object({ level: z.string().trim().min(1).max(60), config: z.record(z.any()) });
 
 router.get('/', async (req, res) => {
-  const { rows } = await query('select level, config from grading_level_settings where school_id = $1 order by array_position($2::text[], level)', [req.user.schoolId, LEVELS]);
-  const configs = defaultLevelConfigs();
+  const { rows: sections } = await query(
+    "select name from school_sections where school_id = $1 and status = 'active' order by sort_order, name",
+    [req.user.schoolId]
+  );
+  const names = sections.map((row) => row.name);
+  const { rows } = await query(
+    'select level, config from grading_level_settings where school_id = $1 and level = any($2::text[])',
+    [req.user.schoolId, names]
+  );
+  const configs = defaultLevelConfigs(names);
   for (const row of rows) configs[row.level] = row.config;
-  res.json({ levels: configs, defaults: defaultLevelConfigs() });
+  res.json({ levels: configs, defaults: defaultLevelConfigs(names) });
 });
 
 router.put('/', adminOnly, requireFeature('document_designer'), async (req, res) => {
   const input = payloadSchema.parse(req.body);
+  const section = await queryOne(
+    "select 1 from school_sections where school_id = $1 and name = $2 and status = 'active'",
+    [req.user.schoolId, input.level]
+  );
+  if (!section) throw httpError(400, 'Choose an active section configured in Class management.');
   let config;
   try { config = validateLevelConfig(input.config); }
   catch (error) { return res.status(400).json({ error: error.message }); }

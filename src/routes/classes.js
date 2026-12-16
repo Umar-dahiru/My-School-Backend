@@ -13,13 +13,21 @@ const router = Router();
 
 const classSchema = z.object({
   name: z.string().trim().min(1),
-  level: z.enum(['Nursery', 'Primary', 'JSS', 'SSS']),
+  level: z.string().trim().min(1).max(60),
   classTeacherId: z.preprocess(
     (value) => (value === '' ? null : value),
     z.string().uuid().nullable().optional()
   ),
   status: z.enum(['active', 'inactive']).default('active'),
 });
+
+async function validateClassSection(level, schoolId) {
+  const section = await queryOne(
+    "select 1 from school_sections where school_id = $1 and name = $2 and status = 'active'",
+    [schoolId, level]
+  );
+  if (!section) throw httpError(400, 'Choose an active section configured in Class management.');
+}
 
 async function validateClassTeacher(teacherId, schoolId) {
   if (!teacherId) return;
@@ -69,7 +77,7 @@ router.get('/', async (req, res) => {
   const { rows } = await query(
     `${SELECT_CLASS}
      ${filter.where}
-     order by array_position(array['Nursery', 'Primary', 'JSS', 'SSS'], c.level), c.name`,
+     order by coalesce((select ss.sort_order from school_sections ss where ss.school_id = c.school_id and ss.name = c.level), 9999), c.name`,
     filter.params
   );
 
@@ -129,6 +137,7 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', adminOnly, async (req, res) => {
   const input = classSchema.parse(req.body);
+  await validateClassSection(input.level, req.user.schoolId);
   await validateClassTeacher(input.classTeacherId, req.user.schoolId);
 
   const created = await queryOne(

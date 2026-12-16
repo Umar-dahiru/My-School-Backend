@@ -609,7 +609,7 @@ Do not advance to rollout simply because the product features are complete. Tena
 
 - Extended the PostgreSQL 16 integration job to start the actual Express application against the restricted non-owner, non-BYPASSRLS app role.
 - School A and School B received separate seeded classes. Authenticated requests proved each school lists only its own class; School A created a class and School B could not see it.
-- School A then created a student in its new class. The API applied the school's admission prefix (NXT-A/0001); School B's student list did not expose the record.
+- School A then created a student in its new class. The API stored the admission number exactly as entered (0001); School B's student list did not expose the record.
 - The same integration run retained checks for two-school login, platform identity separation, membership revocation, tenant RLS, and subscription expiry.
 - GitHub Actions run 681 passed the unit/syntax job and the disposable PostgreSQL integration job. This is real API/database E2E for selected class and student workflows, not yet the full academic workflow matrix or browser automation.
 

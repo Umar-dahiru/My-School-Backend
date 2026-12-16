@@ -19,70 +19,47 @@ function currentSchoolId() {
 router.use(adminOnly);
 
 
-// ---------------------------------------------------------------
-// Rules for each level
-//
-// Every level ends with its own graduation:
-//   Nursery 3  -> graduates, then joins Primary 1
-//   Primary 6  -> graduates, then joins JSS 1
-//   JSS 3      -> graduates, then joins SSS 1
-//   SSS 3      -> graduates and leaves the school
-//
-// Inside a level (for example Primary 3 to Primary 4) students are promoted.
-// ---------------------------------------------------------------
-const LEVEL_RULES = {
-  Nursery: { finalClass: /^Nursery 3$/, nextLevel: 'Primary', label: 'Nursery graduation' },
-  Primary: { finalClass: /^Primary 6[A-Z]$/, nextLevel: 'JSS', label: 'Primary school graduation' },
-  JSS: { finalClass: /^JSS 3[A-Z]$/, nextLevel: 'SSS', label: 'Junior secondary (JSS) graduation' },
-  SSS: { finalClass: /^SSS 3[A-Z]$/, nextLevel: null, label: 'Senior secondary (SSS) graduation' },
-};
+// Section progression is configured by each school. Classes advance in name
+// order within a section, then move to the first class in the next active section.
+async function getSectionProgression(classRow) {
+  const schoolId = currentSchoolId();
+  const { rows: sectionClasses } = await query(
+    `select id, name from classes
+      where school_id = $1 and level = $2 and status = 'active'
+      order by substring(name from '([0-9]+)')::integer nulls last, name`,
+    [schoolId, classRow.level]
+  );
+  const currentIndex = sectionClasses.findIndex((item) => item.id === classRow.id);
+  const nextClassInSection = currentIndex >= 0 ? sectionClasses[currentIndex + 1] || null : null;
 
+  const { rows: sections } = await query(
+    `select name from school_sections
+      where school_id = $1 and status = 'active'
+      order by sort_order, name`,
+    [schoolId]
+  );
+  const sectionIndex = sections.findIndex((item) => item.name === classRow.level);
+  const nextLevel = sectionIndex >= 0 ? sections[sectionIndex + 1]?.name || null : null;
 
-/**
- * Tell whether a class is the last class of its level, and where graduates go next.
- */
-function levelExit(classRow) {
-  const rule = LEVEL_RULES[classRow.level];
+  let suggestedClass = nextClassInSection;
+  if (!suggestedClass && nextLevel) {
+    suggestedClass = await queryOne(
+      `select id, name from classes
+        where school_id = $1 and level = $2 and status = 'active'
+        order by substring(name from '([0-9]+)')::integer nulls last, name limit 1`,
+      [schoolId, nextLevel]
+    );
+  }
 
+  const isExit = !nextClassInSection;
   return {
-    isExit: Boolean(rule && rule.finalClass.test(classRow.name)),
-    nextLevel: rule ? rule.nextLevel : null,
-    label: rule ? rule.label : '',
+    isExit,
+    nextLevel: isExit ? nextLevel : classRow.level,
+    label: isExit
+      ? (nextLevel ? `${classRow.level} section completion` : `${classRow.level} final section graduation`)
+      : '',
+    suggestedClass,
   };
-}
-
-
-/**
- * Suggest the class a group should move to, keeping the section letter.
- *   Nursery 1 -> Nursery 2        Nursery 3 -> Primary 1A
- *   Primary 3A -> Primary 4A      Primary 6A -> JSS 1A
- *   JSS 3B -> SSS 1B              SSS 3A -> nothing (leaves school)
- * Returns null when there is no automatic suggestion.
- */
-function suggestNextClassName(name) {
-  const nursery = name.match(/^Nursery (\d)$/);
-
-  if (nursery) {
-    const year = Number(nursery[1]);
-
-    return year < 3 ? `Nursery ${year + 1}` : 'Primary 1A';
-  }
-
-  const match = name.match(/^(Primary|JSS|SSS) (\d)([A-Z])$/);
-
-  if (!match) {
-    return null;
-  }
-
-  const [, level, yearText, section] = match;
-  const year = Number(yearText);
-  const lastYear = { Primary: 6, JSS: 3, SSS: 3 }[level];
-
-  if (year < lastYear) return `${level} ${year + 1}${section}`;
-  if (level === 'Primary') return `JSS 1${section}`;
-  if (level === 'JSS') return `SSS 1${section}`;
-
-  return null;
 }
 
 
@@ -179,11 +156,8 @@ router.get('/classes/:classId', async (req, res) => {
     [currentSchoolId(), classRow.id]
   );
 
-  const suggestedName = suggestNextClassName(classRow.name);
-
-  const suggestedClass = suggestedName
-    ? await queryOne('select id, name from classes where school_id = $1 and name = $2', [currentSchoolId(), suggestedName])
-    : null;
+  const progression = await getSectionProgression(classRow);
+  const suggestedClass = progression.suggestedClass;
 
   // ----- Recommendation: average of the session's approved results, plus attendance -----
   const rules = await queryOne(
@@ -253,7 +227,7 @@ router.get('/classes/:classId', async (req, res) => {
 
   res.json({
     class: classRow,
-    exit: levelExit(classRow),
+    exit: { isExit: progression.isExit, nextLevel: progression.nextLevel, label: progression.label },
     suggestedClass: suggestedClass || null,
     students: withAdvice,
     rule: { year, passMark: rules.passMark, minAttendance: rules.minAttendance, approvedOnly: rules.requireApproval },
@@ -282,7 +256,8 @@ router.post('/promote', async (req, res) => {
     throw httpError(404, 'Class not found.');
   }
 
-  if (levelExit(fromClass).isExit) {
+  const progression = await getSectionProgression(fromClass);
+  if (progression.isExit) {
     throw httpError(400, `${fromClass.name} is the final class of ${fromClass.level}. Use graduation for this class.`);
   }
 
@@ -355,7 +330,7 @@ router.post('/graduate-level', async (req, res) => {
     throw httpError(404, 'Class not found.');
   }
 
-  const exit = levelExit(fromClass);
+  const exit = await getSectionProgression(fromClass);
 
   if (!exit.isExit) {
     throw httpError(400, `${fromClass.name} is not the final class of ${fromClass.level}. Use promotion instead.`);

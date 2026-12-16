@@ -5,8 +5,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
-import { LEVELS, getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
-import { canonicalLevel } from '../utils/reportExtras.js';
+import { getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { DEFAULT_DEVELOPMENT_SETTINGS } from '../utils/reportDevelopment.js';
 
 const router = Router();
@@ -57,10 +56,28 @@ const DEFAULT_LAYOUT = {
   developmentComment: false,
 };
 
-const levelSchema = z.preprocess((value) => canonicalLevel(value), z.enum(LEVELS));
+const levelSchema = z.string().trim().min(1).max(60);
 
 // undefined = keep, "" or null = clear
 const dateField = z.union([z.string().date('Use a valid date'), z.literal(''), z.null()]).optional();
+
+async function requireActiveSection(schoolId, value) {
+  const level = levelSchema.parse(value);
+  const section = await queryOne(
+    "select name from school_sections where school_id = $1 and name = $2 and status = 'active'",
+    [schoolId, level]
+  );
+  if (!section) throw httpError(400, 'Choose an active section configured in Class management.');
+  return section.name;
+}
+
+async function activeSectionNames(schoolId) {
+  const { rows } = await query(
+    "select name from school_sections where school_id = $1 and status = 'active' order by sort_order, name",
+    [schoolId]
+  );
+  return rows.map((row) => row.name);
+}
 
 const feeSchema = z.object({
   amount: z.number().min(0, 'A fee cannot be negative').max(99999999, 'That fee is too large').nullable().optional(),
@@ -74,12 +91,7 @@ const periodSchema = z.object({
   schoolCloses: dateField,
   nextTermBegins: dateField,
   notice: z.string().trim().max(600, 'Keep the notice under 600 characters').default(''),
-  fees: z.object({
-    Nursery: feeSchema.optional(),
-    Primary: feeSchema.optional(),
-    JSS: feeSchema.optional(),
-    SSS: feeSchema.optional(),
-  }).default({}),
+  fees: z.record(feeSchema).default({}),
 });
 
 const headerSchema = z.object({
@@ -115,6 +127,7 @@ router.get('/', async (req, res) => {
   const headerRow = await queryOne(SELECT_HEADER, [req.user.schoolId]);
   const defaults = reportSettingsDefaults(settingsRow, headerRow);
   const { settings, header } = defaults;
+  const sectionNames = await activeSectionNames(req.user.schoolId);
 
   const { year, term } = z.object({
     year: z.string().min(4).default(settings.year),
@@ -154,7 +167,7 @@ router.get('/', async (req, res) => {
   const levels = {};
   const layouts = {};
 
-  LEVELS.forEach((level) => {
+  sectionNames.forEach((level) => {
     const fee = feeRows.find((row) => row.level === level);
     const sign = signatureRows.find((row) => row.level === level);
 
@@ -170,7 +183,7 @@ router.get('/', async (req, res) => {
   });
 
   const gradeKeys = {};
-  for (const level of LEVELS) {
+  for (const level of sectionNames) {
     gradeKeys[level] = gradeKeyForConfig(await getLevelGradingConfig(level));
   }
 
@@ -181,6 +194,7 @@ router.get('/', async (req, res) => {
     levels,
     layouts,
     gradeKeys,
+    sections: sectionNames,
   });
 });
 
@@ -224,6 +238,11 @@ router.put('/period', async (req, res) => {
     throw httpError(400, 'The resumption date must come after the closing date.');
   }
 
+  const sectionNames = await activeSectionNames(req.user.schoolId);
+  if (Object.keys(input.fees).some((level) => !sectionNames.includes(level))) {
+    throw httpError(400, 'Fees include a section that is not active in this school.');
+  }
+
   await transaction(async (client) => {
     await client.query(
       `insert into report_periods
@@ -238,7 +257,7 @@ router.put('/period', async (req, res) => {
       [req.user.schoolId, input.year, input.term, begins, closes, resumes, input.notice]
     );
 
-    for (const level of LEVELS) {
+    for (const level of sectionNames) {
       const fee = input.fees[level];
 
       if (!fee) continue;
@@ -281,7 +300,7 @@ router.put('/period', async (req, res) => {
 // Principal's name and signature for one level
 // ---------------------------------------------------------------
 router.put('/signature/:level', requireFeature('document_designer'), async (req, res) => {
-  const level = levelSchema.parse(req.params.level);
+  const level = await requireActiveSection(req.user.schoolId, req.params.level);
   const input = signatureSchema.parse(req.body);
 
   const changeSignature = input.signature !== undefined;
@@ -331,7 +350,7 @@ const layoutSchema = z.object({
 }).strict();
 
 router.put('/layout/:level', requireFeature('document_designer'), async (req, res) => {
-  const level = levelSchema.parse(req.params.level);
+  const level = await requireActiveSection(req.user.schoolId, req.params.level);
   const input = layoutSchema.parse(req.body);
   const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
 
