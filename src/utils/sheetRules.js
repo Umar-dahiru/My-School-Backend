@@ -65,3 +65,16 @@ export function describeNames(people, limit = 4) {
 
   return names.join(', ') + (people.length > limit ? ` (+${people.length - limit} more)` : '');
 }
+
+
+/** Build the six SQL bind values for creating or opening an assessment sheet. */
+export function assessmentSheetInsertParams(input, schoolId, gradingConfig) {
+  return [
+    schoolId,
+    input.classId,
+    input.subjectId,
+    input.year,
+    input.term,
+    JSON.stringify(gradingConfig),
+  ];
+}
