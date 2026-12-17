@@ -134,6 +134,12 @@ function drawComments(doc, data, compact) {
   doc.font('Helvetica').fontSize(compact ? 6 : 6.8).fillColor(COLORS.ink)
     .text(dash(data.principalComment), M + colWidth + gap + 5, headerY + 5, { width: colWidth - 10, height: 22, ellipsis: true });
   const signY = headerY + boxHeight - 24;
+  const drawSignature = (source, x) => {
+    if (!source || typeof source !== 'string' || !source.startsWith('data:image/')) return;
+    try { doc.image(Buffer.from(source.split(',')[1], 'base64'), x + 6, signY - 5, { fit: [72, 16] }); } catch { /* optional signature image */ }
+  };
+  drawSignature(data.teacherSignature, M + 5);
+  drawSignature(data.principalSignature, M + colWidth + gap + 5);
   doc.moveTo(M + 5, signY + 12).lineTo(M + colWidth - 5, signY + 12).lineWidth(0.6).strokeColor(COLORS.border).stroke();
   doc.moveTo(M + colWidth + gap + 5, signY + 12).lineTo(M + 2 * colWidth + gap - 5, signY + 12).lineWidth(0.6).strokeColor(COLORS.border).stroke();
   doc.font('Helvetica').fontSize(5.8).fillColor(COLORS.muted)

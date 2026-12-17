@@ -34,7 +34,7 @@ function studentData(school, report, card) {
   const average = complete ? total / subjects.length : null;
   const attendance = card.attendance || {};
   const overallGrade = complete ? (card.grade || '—') : 'Pending — incomplete results';
-  const position = complete && card.position ? `${card.position} of ${card.totalStudents ?? card.of ?? report.students.length}` : 'Pending — incomplete results';
+  const position = !complete ? 'Pending — incomplete results' : card.position ? `${card.position} of ${card.totalStudents ?? card.of ?? report.students.length}` : 'Not ranked';
   const promotion = report.term !== 'Third Term' ? 'Available after Third Term' : (card.promotionDecision || card.promotionRecommendation || 'Pending');
   return {
     school: { name: school.schoolName || school.shortName || 'School', address: school.address || '', logoPath: school.logo || null },
@@ -61,6 +61,8 @@ function studentData(school, report, card) {
     gradeKey: gradeKey(report.gradingConfig),
     teacherComment: card.teacherComment || card.classTeacherComment || 'No comment provided.',
     principalComment: card.principalComment || card.headTeacherComment || 'No comment provided.',
+    teacherSignature: card.classTeacherSignature || card.headTeacherSignature || null,
+    principalSignature: report.extras?.signature?.image || null,
     dateIssued: new Date().toISOString()
   };
 }
