@@ -17,6 +17,9 @@ import { mapReportCardToDocumentData } from '../utils/documentReportCardData.js'
 
 const router = Router();
 
+// Shared report-period values for report-card student-list validation.
+const TERMS = ['First Term', 'Second Term', 'Third Term'];
+
 
 const periodSchema = z.object({
   year: z.string().min(4),
