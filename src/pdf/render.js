@@ -91,7 +91,7 @@ export function buildStudentReportData(schoolInput, reportInput, cardInput) {
       ? String(card.position) + ' of ' + String(card.totalStudents ?? card.of ?? report.students?.length ?? 0)
       : 'Not ranked');
   const promotion = report.term !== 'Third Term'
-    ? 'Available after Third Term'
+    ? 'After Third Term'
     : (card.promotionDecision || card.promotionRecommendation || 'Pending');
 
   return {
