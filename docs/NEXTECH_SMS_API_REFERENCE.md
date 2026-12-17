@@ -190,7 +190,7 @@ The announcements list is a different response contract: `GET /api/announcements
 | GET | `/api/report-settings/development/:level` | Read development settings |
 | PUT | `/api/report-settings/development/:level` | Update development settings |
 
-Report-card layout settings are available to school administrators independently of the optional Document Designer entitlement. The layout JSON accepts `template` (`classic`, `modern`, `minimal`, or `compact`) and boolean section-visibility fields. The separate `/api/document-templates` endpoints remain protected by the `document_designer` entitlement.
+Report-card layout settings are available to school administrators independently of the optional Document Designer entitlement. The layout JSON accepts `template` (`classic`, `modern`, `minimal`, `compact`, `ledger`, or `nursery`), `density` (`standard`, `compact`, or `fit-one-page`), `columnLayout` (`auto`, `single`, or `two-column`), and boolean section-visibility fields. The separate `/api/document-templates` endpoints remain protected by the `document_designer` entitlement.
 | GET | `/api/grading-config/` | Read grading configuration |
 | PUT | `/api/grading-config/` | Update grading configuration |
 
