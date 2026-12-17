@@ -26,7 +26,7 @@ export function buildStudentReportData(school, report, card) {
     };
   });
   const complete = subjects.length > 0 && subjects.every(subject => subject.total !== null && subject.total !== undefined);
-  const passMark = report.gradingConfig?.grades?.find(item => item.grade === 'E')?.min ?? 40;
+  const passMark = 40;
   const validScores = subjects.filter(subject => subject.total !== null && subject.total !== undefined);
   const passed = validScores.filter(subject => Number(subject.total) >= passMark).length;
   const failed = validScores.filter(subject => Number(subject.total) < passMark).length;

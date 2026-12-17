@@ -72,6 +72,15 @@ test('uses the student subject count and computes complete result summaries', ()
   }
 });
 
+test('uses the explicit 40-point pass threshold', () => {
+  const card = fixture(2, false);
+  card.records[0].total = 39;
+  card.records[1].total = 40;
+  const data = buildStudentReportData(school, report, card);
+  assert.equal(data.summary.passed, 1);
+  assert.equal(data.summary.failed, 1);
+});
+
 test('renders a 42-student class as 42 A4 pages without a blank trailing page', async () => {
   const sink = new PassThrough();
   const headers = {};
