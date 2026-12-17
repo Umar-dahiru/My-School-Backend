@@ -59,7 +59,7 @@ export function buildStudentReportData(school, report, card) {
       grade: overallGrade, position
     },
     gradeKey: gradeKey(report.gradingConfig),
-    teacherComment: card.teacherComment || card.classTeacherComment || 'No comment provided.',
+    teacherComment: card.teacherComment || card.classTeacherComment || card.development?.teacherComment || 'No comment provided.',
     principalComment: card.principalComment || 'No comment provided.',
     teacherSignature: card.classTeacherSignature || null,
     principalSignature: report.extras?.signature?.image || null,
