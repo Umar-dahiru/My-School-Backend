@@ -82,6 +82,7 @@ export async function loadReportExtras({ level, year, term, studentIds }) {
   );
   const savedLayout = layoutRow?.sections || {};
   const layout = {
+    template: 'classic',
     header: true,
     studentInfo: true,
     subjectResults: true,
