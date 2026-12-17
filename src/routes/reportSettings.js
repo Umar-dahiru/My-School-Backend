@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
-import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { getLevelGradingConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { DEFAULT_DEVELOPMENT_SETTINGS } from '../utils/reportDevelopment.js';
@@ -54,6 +53,7 @@ const DEFAULT_LAYOUT = {
   affectiveAssessment: false,
   psychomotorAssessment: false,
   developmentComment: false,
+  template: 'classic',
 };
 
 const levelSchema = z.string().trim().min(1).max(60);
@@ -299,7 +299,7 @@ router.put('/period', async (req, res) => {
 // ---------------------------------------------------------------
 // Principal's name and signature for one level
 // ---------------------------------------------------------------
-router.put('/signature/:level', requireFeature('document_designer'), async (req, res) => {
+router.put('/signature/:level', async (req, res) => {
   const level = await requireActiveSection(req.user.schoolId, req.params.level);
   const input = signatureSchema.parse(req.body);
 
@@ -343,13 +343,14 @@ const customFieldSchema = z.object({
   value: z.string().trim().max(180).default(''),
   visible: z.boolean().default(true),
 });
-const layoutSchema = z.object({
+export const layoutSchema = z.object({
   ...Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])),
+  template: z.enum(['classic', 'modern', 'minimal', 'compact']).optional(),
   customFields: z.array(customFieldSchema).max(8, 'A report card can contain up to 8 additional fields').optional(),
   staffTitle: z.string().trim().min(2).max(50).optional(),
 }).strict();
 
-router.put('/layout/:level', requireFeature('document_designer'), async (req, res) => {
+router.put('/layout/:level', async (req, res) => {
   const level = await requireActiveSection(req.user.schoolId, req.params.level);
   const input = layoutSchema.parse(req.body);
   const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
@@ -395,7 +396,7 @@ const developmentSettingsSchema = z.object({
 
 
 
-router.get('/development/:level', requireFeature('document_designer'), async (req, res) => {
+router.get('/development/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
   const row = await queryOne(
     'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
@@ -408,7 +409,7 @@ router.get('/development/:level', requireFeature('document_designer'), async (re
   });
 });
 
-router.put('/development/:level', requireFeature('document_designer'), async (req, res) => {
+router.put('/development/:level', async (req, res) => {
   const level = levelSchema.parse(req.params.level);
   const settings = developmentSettingsSchema.parse(req.body);
   const row = await queryOne(
