@@ -173,7 +173,7 @@ function attendanceRows(data) {
 function drawAttendance(doc, rows, x, y, width) {
   const labelWidth = width * 0.62;
   const valueWidth = width - labelWidth;
-  const rowH = 13.5;
+  const rowH = 14.25;
   rows.forEach((row, index) => {
     const yy = y + index * rowH;
     cell(doc, row[0], x, yy, labelWidth, rowH, {
@@ -207,7 +207,7 @@ function drawGradeKey(doc, x, y, width) {
   GRADE_ROWS.forEach((row, rowIndex) => {
     xx = x;
     row.forEach((value, index) => {
-      cell(doc, value, xx, y + 13.5 + rowIndex * 11.25, widths[index], 11.25, {
+      cell(doc, value, xx, y + 13.5 + rowIndex * 12, widths[index], 12, {
         fill: rowIndex % 2 === 0 ? colors(doc).stripe : colors(doc).white,
         size: 9.5,
         bold: index === 1,
@@ -235,7 +235,7 @@ function drawAttendanceAndGrades(doc, data, layout, y) {
   if (showAttendance) drawAttendance(doc, attendanceRows(data), leftX, y + SECTION_H, width);
   if (showGrades) drawGradeKey(doc, showAttendance ? rightX : leftX, y + SECTION_H, width);
 
-  return y + SECTION_H + 81 + 4;
+  return y + SECTION_H + 85.5 + 2;
 }
 
 function performanceItems(summary) {
@@ -291,7 +291,7 @@ function drawPerformance(doc, data, y) {
     );
     y += 11;
   }
-  return y + 4;
+  return y + 2;
 }
 
 function commentText(doc, value, x, y, width, height) {
@@ -366,7 +366,7 @@ function drawComments(doc, data, layout, y) {
       date: data.dateIssued,
     });
   }
-  return y + SECTION_H + 48 + 24 + 4;
+  return y + SECTION_H + 48 + 24 + 2;
 }
 
 function drawFooter(doc) {
@@ -404,8 +404,8 @@ function reservedAfterTable(data, layout) {
     || layout.principalComment !== false
     || layout.principalSignature !== false;
   let height = 0;
-  if (attendance) height += SECTION_H + 81 + 4;
-  if (performance) height += SECTION_H + 54 + (data.summary?.hasIncompleteResults ? 11 : 0) + 4;
+  if (attendance) height += SECTION_H + 85.5 + 2;
+  if (performance) height += SECTION_H + 54 + (data.summary?.hasIncompleteResults ? 11 : 0) + 2;
   if (comments) height += SECTION_H + 48 + 24 + 4;
   return height;
 }
