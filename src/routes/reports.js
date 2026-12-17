@@ -584,7 +584,7 @@ router.put('/class/:classId/development', async (req, res) => {
 router.get('/class/:classId/students', async (req, res) => {
   const { year, term } = z.object({
     year: z.string().min(4),
-    term: z.enum(TERMS).optional(),
+    term: z.enum(['First Term', 'Second Term', 'Third Term']).optional(),
   }).parse(req.query);
 
   if (!(await canViewClass(req.user, req.params.classId))) {
