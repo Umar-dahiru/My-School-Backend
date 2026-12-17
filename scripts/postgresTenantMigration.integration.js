@@ -1,0 +1,1272 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import bcrypt from 'bcryptjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const databaseUrl = process.env.NEXTECH_TEST_DATABASE_URL || '';
+
+function requireDisposableLocalDatabase(value) {
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('NEXTECH_TEST_DATABASE_URL must be a valid PostgreSQL URL.');
+  }
+
+  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  const host = parsed.hostname.toLowerCase();
+  const appUrl = new URL(process.env.DATABASE_URL || '');
+  const forbidden = /neon|sava|prod|production|render|supabase/i;
+
+  if (!['127.0.0.1', 'localhost', '::1'].includes(host)
+      || parsed.port !== '5432'
+      || databaseName !== 'nextech_test'
+      || forbidden.test(value)
+      || parsed.searchParams.has('sslmode') && parsed.searchParams.get('sslmode') !== 'disable'
+      || appUrl.hostname.toLowerCase() !== host
+      || appUrl.port !== '5432'
+      || decodeURIComponent(appUrl.pathname.replace(/^\//, '')) !== 'nextech_test'
+      || appUrl.username !== 'nextech_tenant_probe'
+      || appUrl.password !== 'nextech_probe_only'
+      || forbidden.test(process.env.DATABASE_URL || '')) {
+    throw new Error(
+      'Refusing database integration tests: only localhost:5432/nextech_test is allowed. ' +
+      'Use the isolated PostgreSQL service defined in GitHub Actions.'
+    );
+  }
+}
+
+const migrationPaths = [
+  '20261207_nextech_multitenant_foundation.sql',
+  '20261213_nextech_identity_rls.sql',
+  '20261208_nextech_feature_billing.sql',
+  '20261207_nextech_document_templates.sql',
+  '20261209_nextech_tenant_unique_constraints.sql',
+  '20261210_nextech_core_tenant_foreign_keys.sql',
+  '20261211_nextech_operational_tenant_foreign_keys.sql',
+  '20261212_nextech_tenant_association_keys.sql',
+  '20261214_nextech_ai_assistant.sql',
+  '20261215_nextech_ai_platform_quota.sql',
+  '20261216_nextech_school_domains.sql',
+  '20261217_nextech_school_registration_applications.sql',
+  '20261218_nextech_core_feature_catalog.sql',
+  '20261219_nextech_three_tier_billing.sql',
+  '20261215_nextech_enrollment_history.sql',
+  '20261215_nextech_school_sections.sql',
+];
+
+const tenantTables = [
+  'classes', 'school_sections', 'subjects', 'class_subjects', 'students', 'school_teacher_profiles', 'teacher_assignments',
+  'assessments', 'activity_logs', 'settings', 'student_class_history',
+  'announcements', 'announcement_reads', 'announcement_deliveries',
+  'attendance', 'exam_papers', 'exam_questions', 'announcement_attachments',
+  'assessment_sheets', 'assessment_drafts', 'result_corrections',
+  'attendance_edit_requests', 'announcement_sms', 'report_header',
+  'report_periods', 'report_fees', 'report_level_signatures',
+  'education_level_settings', 'report_level_layouts',
+  'report_level_development_settings', 'report_student_development_assessments',
+  'report_head_teacher_comments', 'report_head_teacher_signatures',
+  'report_head_teacher_class_comments', 'grading_level_settings',
+  'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
+  'document_templates', 'document_template_versions',
+  'school_feature_orders', 'school_feature_order_items', 'school_feature_subscriptions',
+  'school_feature_order_events', 'school_subscriptions', 'billing_quotes', 'payments',
+  'ai_feature_settings', 'ai_comment_drafts', 'ai_comment_approvals', 'ai_usage_events',
+  'school_domains', 'school_code_history',
+  'student_enrollment_baselines', 'student_enrollment_events', 'enrollment_billing_snapshots',
+];
+
+async function main() {
+  requireDisposableLocalDatabase(databaseUrl);
+  const client = new pg.Client({ connectionString: databaseUrl, ssl: false });
+  await client.connect();
+
+  try {
+    const schema = await readFile(path.join(root, 'sql/schema.sql'), 'utf8');
+    await client.query(schema);
+    console.log('Legacy baseline schema applied to disposable PostgreSQL.');
+
+    // First validate the true fresh-install path: all tables exist, but there
+    // are no legacy users/settings and therefore no placeholder school tenant.
+    for (const migration of migrationPaths) {
+      const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
+      await client.query(sql);
+      console.log(`Fresh-install validation applied ${migration}`);
+    }
+    const tierSeed = await client.query(
+      'select code, price_per_student_kobo, minimum_invoice_kobo, is_available from tiers order by sort_order',
+    );
+    assert.deepEqual(tierSeed.rows, [
+      { code: 'tier_1', price_per_student_kobo: '20000', minimum_invoice_kobo: '3000000', is_available: true },
+      { code: 'tier_2', price_per_student_kobo: '40000', minimum_invoice_kobo: '5000000', is_available: true },
+      { code: 'tier_3', price_per_student_kobo: '60000', minimum_invoice_kobo: '7500000', is_available: false },
+    ], 'The three tier prices and Tier 3 availability must match the approved product defaults.');
+    const freshSchools = await client.query('select count(*)::int as total from schools');
+    assert.equal(freshSchools.rows[0].total, 0,
+      'A genuinely empty Nextech install must not create a placeholder school.');
+    const freshTenantTables = await client.query(
+      `select count(*)::int as total
+         from pg_class
+        where relnamespace = 'public'::regnamespace
+          and relkind = 'r'
+          and relname = any($1::text[])`,
+      [tenantTables],
+    );
+    assert.equal(freshTenantTables.rows[0].total, tenantTables.length,
+      'The fresh install must create the complete tenant-owned table set.');
+    console.log('Verified empty fresh install creates tenant schema without a placeholder school.');
+
+    // Reset only this guarded disposable CI database, then exercise the
+    // existing legacy-data backfill scenario independently.
+    await client.query('drop schema public cascade');
+    await client.query('create schema public');
+    await client.query('grant all on schema public to public');
+    await client.query(schema);
+    console.log('Recreated baseline schema for legacy backfill validation.');
+
+    // Populate a representative single-school legacy installation before the
+    // tenant foundation runs. These fixed IDs let the test prove that backfill
+    // preserves existing identity and academic records.
+    const legacyAdminId = '10000000-0000-4000-8000-000000000001';
+    const legacyTeacherId = '10000000-0000-4000-8000-000000000002';
+    const legacyClassId = '20000000-0000-4000-8000-000000000001';
+    const legacySubjectId = '30000000-0000-4000-8000-000000000001';
+    const legacyStudentId = '40000000-0000-4000-8000-000000000001';
+    const legacyAssessmentId = '50000000-0000-4000-8000-000000000001';
+    const legacyAttendanceId = '60000000-0000-4000-8000-000000000001';
+    const legacyAnnouncementId = '70000000-0000-4000-8000-000000000001';
+    const legacyDeliveryId = '80000000-0000-4000-8000-000000000001';
+
+    await client.query(
+      "insert into users (id, role, name, email, password_hash) values ($1, 'admin', 'Legacy Admin', 'legacy-admin@nextech.test', 'hash-admin'), ($2, 'teacher', 'Legacy Teacher', 'legacy-teacher@nextech.test', 'hash-teacher')",
+      [legacyAdminId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into settings (id, school_name, academic_year) values (1, 'Legacy Test School', '2026/2027')",
+    );
+    await client.query(
+      "insert into classes (id, name, level, class_teacher_id) values ($1, 'Primary 1', 'Primary', $2)",
+      [legacyClassId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into subjects (id, name, code, levels) values ($1, 'English', 'ENG', array['Primary'])",
+      [legacySubjectId],
+    );
+    await client.query(
+      "insert into class_subjects (class_id, subject_id) values ($1, $2)",
+      [legacyClassId, legacySubjectId],
+    );
+    await client.query(
+      "insert into students (id, admission_no, full_name, gender, class_id) values ($1, 'LEG-001', 'Legacy Student', 'Male', $2)",
+      [legacyStudentId, legacyClassId],
+    );
+    await client.query(
+      "insert into teacher_assignments (teacher_id, class_id, subject_id, academic_year) values ($1, $2, $3, '2026/2027')",
+      [legacyTeacherId, legacyClassId, legacySubjectId],
+    );
+    await client.query(
+      "insert into assessments (id, student_id, class_id, subject_id, teacher_id, academic_year, term, ca1, ca2, ca3, exam) values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 10, 10, 10, 30)",
+      [legacyAssessmentId, legacyStudentId, legacyClassId, legacySubjectId, legacyTeacherId],
+    );
+    await client.query(
+      "insert into attendance (id, student_id, class_id, attendance_date, status, marked_by) values ($1, $2, $3, '2026-09-07', 'present', $4)",
+      [legacyAttendanceId, legacyStudentId, legacyClassId, legacyAdminId],
+    );
+    await client.query(
+      "insert into announcements (id, title, body, audience, created_by, created_by_name) values ($1, 'Legacy notice', 'Existing announcement', 'parents_all', $2, 'Legacy Admin')",
+      [legacyAnnouncementId, legacyAdminId],
+    );
+    await client.query(
+      "insert into announcement_deliveries (id, announcement_id, email, guardian_name) values ($1, $2, 'parent@nextech.test', 'Legacy Parent')",
+      [legacyDeliveryId, legacyAnnouncementId],
+    );
+
+    const legacyIds = {
+      admin: legacyAdminId,
+      teacher: legacyTeacherId,
+      class: legacyClassId,
+      subject: legacySubjectId,
+      student: legacyStudentId,
+      assessment: legacyAssessmentId,
+      attendance: legacyAttendanceId,
+      announcement: legacyAnnouncementId,
+      delivery: legacyDeliveryId,
+    };
+    for (const migration of migrationPaths) {
+      const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
+      await client.query(sql);
+      console.log(`Applied ${migration}`);
+    }
+
+    const legacySchool = await client.query(
+      "select id, name, school_code from schools where name = 'Legacy Test School'",
+    );
+    assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
+    const legacySchoolId = legacySchool.rows[0].id;
+
+    const backfilledSections = await client.query(
+      'select name from school_sections where school_id = $1 order by sort_order, name',
+      [legacySchoolId],
+    );
+    assert.deepEqual(backfilledSections.rows.map((row) => row.name), ['Nursery', 'Primary', 'JSS', 'SSS'],
+      'Existing schools retain the familiar section names as editable school-owned records.');
+    const legacyClassSection = await client.query(
+      'select c.level from classes c join school_sections ss on ss.school_id = c.school_id and ss.name = c.level where c.school_id = $1 and c.id = $2',
+      [legacySchoolId, legacyIds.class],
+    );
+    assert.equal(legacyClassSection.rows.length, 1,
+      'Legacy class section values must be linked to the newly provisioned section catalog.');
+
+    // Enrollment-history backfill establishes a baseline, not a claim about
+    // earlier terms. Move only this disposable fixture's baseline back two
+    // days so we can verify an as-of count before and after a later status
+    // transition without relying on wall-clock timing.
+    const enrollmentBaseline = await client.query(
+      'select baseline_date from student_enrollment_baselines where school_id = $1',
+      [legacySchoolId],
+    );
+    assert.equal(enrollmentBaseline.rows.length, 1, 'Every existing school receives one enrollment baseline.');
+    const baselineEvent = await client.query(
+      `select status, event_type from student_enrollment_events
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    assert.equal(baselineEvent.rows.length, 1);
+    assert.equal(baselineEvent.rows[0].status, 'Active');
+    await client.query(
+      'update student_enrollment_baselines set baseline_date = current_date - 2 where school_id = $1',
+      [legacySchoolId],
+    );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '2 days')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'baseline'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    await client.query(
+      "update students set status = 'Inactive' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+    await client.query(
+      `update student_enrollment_events
+          set recorded_at = (current_date - interval '1 day' + interval '12 hours')::timestamp
+        where school_id = $1 and student_id = $2 and event_type = 'updated'`,
+      [legacySchoolId, legacyIds.student],
+    );
+    const beforeWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < (current_date - 1)::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date - 1)`,
+      [legacySchoolId],
+    );
+    assert.equal(beforeWithdrawal.rows[0].total, 1,
+      'A student active at the term start remains billable even after a later withdrawal.');
+    const afterWithdrawal = await client.query(
+      `select count(*)::int as total
+         from (
+           select distinct on (student_id) student_id, status, admission_date, is_deleted
+             from student_enrollment_events
+            where school_id = $1 and recorded_at < current_date::timestamp
+            order by student_id, recorded_at desc, id desc
+         ) latest
+        where status = 'Active' and is_deleted = false
+          and (admission_date is null or admission_date <= current_date)`,
+      [legacySchoolId],
+    );
+    assert.equal(afterWithdrawal.rows[0].total, 0,
+      'A student withdrawn before a later term start is not billable.');
+    await client.query(
+      "update students set status = 'Active' where school_id = $1 and id = $2",
+      [legacySchoolId, legacyIds.student],
+    );
+
+    const trialSubscription = await client.query(
+      `select ss.status, t.code as tier_code, ss.student_count_at_billing,
+              ss.trial_started_at, ss.trial_ends_at
+         from school_subscriptions ss
+         join tiers t on t.id = ss.tier_id
+        where ss.school_id = $1 and ss.status = 'trial'`,
+      [legacySchoolId],
+    );
+    assert.equal(trialSubscription.rows.length, 1, 'An existing active school receives exactly one default trial subscription.');
+    assert.equal(trialSubscription.rows[0].tier_code, 'tier_2');
+    assert.equal(trialSubscription.rows[0].student_count_at_billing, 1);
+    assert.ok(new Date(trialSubscription.rows[0].trial_ends_at) > new Date(trialSubscription.rows[0].trial_started_at));
+
+    assert.match(legacySchool.rows[0].school_code, /^NXT-[A-Z0-9]{6}$/);
+
+    const memberships = await client.query(
+      'select user_id, role from school_memberships where school_id = $1 order by role',
+      [legacySchoolId],
+    );
+    assert.deepEqual(
+      memberships.rows.map((row) => row.user_id).sort(),
+      [legacyIds.admin, legacyIds.teacher].sort(),
+      'Legacy users must retain their IDs and become memberships in the backfilled school.',
+    );
+    assert.equal(memberships.rows.find((row) => row.user_id === legacyIds.admin).role, 'school_admin');
+    assert.equal(memberships.rows.find((row) => row.user_id === legacyIds.teacher).role, 'teacher');
+
+    const preserved = [
+      ['classes', legacyIds.class],
+      ['subjects', legacyIds.subject],
+      ['students', legacyIds.student],
+      ['assessments', legacyIds.assessment],
+      ['attendance', legacyIds.attendance],
+      ['announcements', legacyIds.announcement],
+      ['announcement_deliveries', legacyIds.delivery],
+    ];
+    for (const [table, id] of preserved) {
+      const result = await client.query(
+        'select school_id from ' + table + ' where id = $1',
+        [id],
+      );
+      assert.equal(result.rows.length, 1, 'Legacy record ID must remain present: ' + table);
+      assert.equal(result.rows[0].school_id, legacySchoolId, 'Legacy record must be backfilled: ' + table);
+    }
+
+    for (const [table, where, params] of [
+      ['class_subjects', 'class_id = $1 and subject_id = $2', [legacyIds.class, legacyIds.subject]],
+      ['teacher_assignments', 'teacher_id = $1 and class_id = $2 and subject_id = $3', [legacyIds.teacher, legacyIds.class, legacyIds.subject]],
+    ]) {
+      const association = await client.query(
+        'select school_id from ' + table + ' where ' + where,
+        params,
+      );
+      assert.equal(association.rows.length, 1, 'Legacy association must remain present: ' + table);
+      assert.equal(association.rows[0].school_id, legacySchoolId, 'Legacy association must be backfilled: ' + table);
+    }
+
+    const globalIdentity = await client.query(
+      "select count(*)::int as total from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'school_id'",
+    );
+    assert.equal(globalIdentity.rows[0].total, 0, 'Global users must remain unscoped identity records.');
+
+    const setting = await client.query(
+      'select school_id, school_name, academic_year from settings where school_id = $1',
+      [legacySchoolId],
+    );
+    assert.equal(setting.rows[0].school_name, 'Legacy Test School');
+    assert.equal(setting.rows[0].academic_year, '2026/2027');
+
+    const teacherProfile = await client.query(
+      'select school_id, user_id, display_name from school_teacher_profiles where school_id = $1 and user_id = $2',
+      [legacySchoolId, legacyIds.teacher],
+    );
+    assert.equal(teacherProfile.rows.length, 1);
+    assert.equal(teacherProfile.rows[0].display_name, 'Legacy Teacher');
+
+    const expected = await client.query(
+      `select c.relname as table_name, c.relrowsecurity as rls_enabled,
+              c.relforcerowsecurity as rls_forced,
+              exists (
+                select 1 from pg_policies p
+                 where p.schemaname = 'public' and p.tablename = c.relname
+                   and p.qual ilike '%app.tenant_id%'
+                   and p.with_check ilike '%app.tenant_id%'
+              ) as tenant_policy
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relname = any($1::text[])`,
+      [tenantTables],
+    );
+
+    const byName = new Map(expected.rows.map((row) => [row.table_name, row]));
+    const missing = tenantTables.filter((name) => !byName.has(name));
+    const unsecured = expected.rows.filter((row) => !row.rls_enabled || !row.rls_forced || !row.tenant_policy);
+    assert.deepEqual(missing, [], `Tenant tables missing after migrations: ${missing.join(', ')}`);
+    assert.deepEqual(unsecured, [], 'Every tenant-owned table must have forced RLS and a tenant policy.');
+
+    const foreignKeys = await client.query(
+      `select count(*)::int as total
+         from pg_constraint
+        where contype = 'f'
+          and conname like '%_school_fk'`,
+    );
+    assert.ok(foreignKeys.rows[0].total >= 40, 'Expected core and operational composite tenant foreign keys.');
+
+    const associationKeys = await client.query(
+      `select c.relname, pg_get_constraintdef(k.oid) as definition
+         from pg_constraint k
+         join pg_class c on c.oid = k.conrelid
+        where k.contype = 'p'
+          and c.relname = any($1::text[])`,
+      [['class_subjects', 'announcement_reads', 'assessment_drafts', 'term_attendance_records']],
+    );
+    assert.equal(associationKeys.rows.length, 4, 'All four association tables must have primary keys.');
+    for (const row of associationKeys.rows) {
+      assert.match(row.definition, /school_id/i, `${row.relname} primary key must include school_id`);
+    }
+
+    const identityRls = await client.query(
+      `select relname, relrowsecurity, relforcerowsecurity
+         from pg_class
+        where relnamespace = 'public'::regnamespace
+          and relname = any($1::text[])
+        order by relname`,
+      [['users', 'school_memberships']],
+    );
+    assert.equal(identityRls.rows.length, 2);
+    assert.ok(identityRls.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
+      'Global identities and school memberships must have forced RLS.');
+    const identityPolicies = await client.query(
+      `select tablename, policyname from pg_policies
+        where schemaname = 'public'
+          and tablename = any($1::text[])`,
+      [['users', 'school_memberships']],
+    );
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'users' && row.policyname === 'users_context_select'));
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'users' && row.policyname === 'users_context_insert'));
+    assert.ok(identityPolicies.rows.some((row) => row.tablename === 'school_memberships' && row.policyname === 'school_memberships_context_isolation'));
+
+    // Exercise PostgreSQL RLS with a non-owner, non-BYPASSRLS role against
+    // an actual school-owned billing table. The service account is privileged,
+    // so all tenant assertions deliberately run after SET LOCAL ROLE.
+    await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
+    await client.query('grant usage on schema public to nextech_tenant_probe');
+    await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
+    await client.query('grant select on platform_admins to nextech_tenant_probe');
+    await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
+    await client.query('grant usage, select on all sequences in schema public to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_domains to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
+    await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
+    await client.query('grant select, insert on activity_logs to nextech_tenant_probe');
+    await client.query('grant select, insert on classes to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on class_subjects to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
+    await client.query('grant select, insert on students to nextech_tenant_probe');
+    await client.query('grant select on subjects, school_teacher_profiles to nextech_tenant_probe');
+    await client.query('grant select, insert, update on admission_level_settings, education_level_settings, grading_level_settings to nextech_tenant_probe');
+    await client.query('grant update on subjects, announcements, report_fees, report_level_development_settings, report_level_layouts, report_level_signatures, report_student_development_assessments to nextech_tenant_probe');
+    await client.query('grant select on announcements, assessment_drafts to nextech_tenant_probe');
+    await client.query('grant select on report_periods, report_header, report_fees, report_level_signatures, report_level_layouts, report_level_development_settings, report_student_development_assessments to nextech_tenant_probe');
+    await client.query('grant select, insert, update on settings to nextech_tenant_probe');
+    await client.query('grant select, insert on school_feature_orders to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_feature_settings to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
+    await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
+    await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
+    await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
+    await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
+    await client.query('grant select, insert on school_feature_order_events to nextech_tenant_probe');
+    await client.query('grant select, update on tiers to nextech_tenant_probe');
+    await client.query('grant select, insert, update on school_subscriptions, billing_quotes, payments to nextech_tenant_probe');
+    await client.query('grant select, insert on student_enrollment_baselines, student_enrollment_events, enrollment_billing_snapshots to nextech_tenant_probe');
+    await client.query('grant usage, select on sequence student_enrollment_events_id_seq to nextech_tenant_probe');
+    // Public marketing pricing must remain readable without tenant or
+    // platform identity; tier rows contain only public names and prices.
+    await client.query('set role nextech_tenant_probe');
+    await client.query("select set_config('app.tenant_id', '', false), set_config('app.platform_auth', 'false', false)");
+    const publicTierCount = await client.query('select count(*)::int as count from tiers');
+    assert.equal(publicTierCount.rows[0].count, 3);
+    await client.query('reset role');
+
+    const schoolA = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe A', 'NXT-AAAAAA') returning id",
+    );
+    const schoolB = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe B', 'NXT-BBBBBB') returning id",
+    );
+    const schoolAId = schoolA.rows[0].id;
+    const schoolBId = schoolB.rows[0].id;
+    await client.query(
+      `insert into school_sections (school_id, name, sort_order)
+       values ($1, 'Primary', 10), ($2, 'Primary', 10)`,
+      [schoolAId, schoolBId],
+    );
+    const newSchoolBaselines = await client.query(
+      'select school_id from student_enrollment_baselines where school_id = any($1::uuid[])',
+      [[schoolAId, schoolBId]],
+    );
+    assert.deepEqual(newSchoolBaselines.rows.map((row) => row.school_id).sort(), [schoolAId, schoolBId].sort(),
+      'Schools created after the migration receive an enrollment baseline automatically.');
+    // These test tenants are provisioned after the migration backfill, so
+    // give each the same default Tier 2 trial that the Platform Admin
+    // provisioning/approval workflow creates for newly onboarded schools.
+    for (const schoolId of [schoolAId, schoolBId]) {
+      await client.query(
+        `insert into school_subscriptions
+           (school_id, tier_id, status, student_count_at_billing, trial_started_at, trial_ends_at)
+         select $1, id, 'trial', 0, now(), now() + interval '14 days'
+           from tiers where code = 'tier_2'`,
+        [schoolId],
+      );
+    }
+    await client.query(
+      `insert into school_domains (school_id, hostname, verification_status, verified_at, is_primary)
+       values ($1, 'tenant-a.nextech.test', 'verified', now(), true),
+              ($2, 'tenant-b.nextech.test', 'verified', now(), true)`,
+      [schoolAId, schoolBId],
+    );
+    await client.query(
+      'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
+      [schoolAId, schoolBId],
+    );
+
+    // Seed one row per tenant as the privileged migration-test owner, then
+    // prove a restricted school-A session cannot read school B's row.
+    const billingOrders = await client.query(
+      "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term'), ($2, '2026/2027', 'First Term') returning id, school_id",
+      [schoolAId, schoolBId],
+    );
+
+    const expiryFeatures = await client.query(
+      "insert into saas_features (feature_key, name, price_per_term, currency) values ('expiry_probe_a', 'Expiry Probe A', 10, 'NGN'), ('expiry_probe_b', 'Expiry Probe B', 20, 'NGN') returning id, feature_key",
+    );
+    const featureAId = expiryFeatures.rows.find((row) => row.feature_key === 'expiry_probe_a').id;
+    const featureBId = expiryFeatures.rows.find((row) => row.feature_key === 'expiry_probe_b').id;
+    const orderAId = billingOrders.rows.find((row) => row.school_id === schoolAId).id;
+    const orderBId = billingOrders.rows.find((row) => row.school_id === schoolBId).id;
+
+    const itemA = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
+      [schoolAId, orderAId, featureAId],
+    );
+    const itemAFuture = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_b', 'Expiry Probe B', 20, 'NGN') returning id",
+      [schoolAId, orderAId, featureBId],
+    );
+    const itemB = await client.query(
+      "insert into school_feature_order_items (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency) values ($1, $2, $3, 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN') returning id",
+      [schoolBId, orderBId, featureAId],
+    );
+    await client.query(
+      `insert into enrollment_billing_snapshots
+         (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+       values ($1, '2026/2027', 'First Term', '2026-09-01', 12, 'Tenant A test snapshot', $3),
+              ($2, '2026/2027', 'First Term', '2026-09-01', 34, 'Tenant B test snapshot', $3)`,
+      [schoolAId, schoolBId, legacyIds.admin],
+    );
+
+    await client.query(
+      `insert into school_feature_subscriptions
+         (school_id, feature_id, order_id, order_item_id, academic_year, term,
+          feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot, currency, status, expires_at)
+       values
+         ($1, $2, $3, $4, '2026/2027', 'First Term', 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN', 'active', now() - interval '1 day'),
+         ($5, $6, $7, $8, '2026/2027', 'First Term', 'expiry_probe_b', 'Expiry Probe B', 20, 'NGN', 'active', now() + interval '30 days'),
+         ($9, $2, $10, $11, '2026/2027', 'First Term', 'expiry_probe_a', 'Expiry Probe A', 10, 'NGN', 'active', now() - interval '1 day')`,
+      [schoolAId, featureAId, orderAId, itemA.rows[0].id,
+        schoolAId, featureBId, orderAId, itemAFuture.rows[0].id,
+        schoolBId, orderBId, itemB.rows[0].id],
+    );
+
+    await client.query('begin');
+    try {
+      await client.query('set local role nextech_tenant_probe');
+      await client.query("select set_config('app.tenant_id', $1, true)", [schoolAId]);
+      const visible = await client.query('select school_id from school_feature_orders');
+      assert.deepEqual(visible.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleSections = await client.query('select school_id, name from school_sections');
+      assert.deepEqual(visibleSections.rows.map((row) => row.school_id), [schoolAId],
+        'School sections must be isolated by forced row-level security.');
+      await client.query('savepoint cross_tenant_section_insert');
+      await assert.rejects(
+        client.query(
+          "insert into school_sections (school_id, name, sort_order) values ($1, 'Should Not Leak', 90)",
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_section_insert');
+      const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
+      const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
+      assert.deepEqual(visibleEnrollmentSnapshots.rows.map((row) => row.school_id), [schoolAId],
+        'Enrollment billing snapshots must be isolated by school RLS.');
+
+      await client.query('savepoint cross_tenant_snapshot_insert');
+      await assert.rejects(
+        client.query(
+          `insert into enrollment_billing_snapshots
+             (school_id, academic_year, term, term_start_date, student_count, approval_note, approved_by)
+           values ($1, '2026/2027', 'Second Term', '2027-01-01', 1, 'Cross-tenant RLS probe', $2)`,
+          [schoolBId, legacyIds.admin],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_snapshot_insert');
+
+      await client.query('savepoint cross_tenant_ai_insert');
+      await assert.rejects(
+        client.query(
+          'insert into ai_feature_settings (school_id, enabled) values ($1, false)',
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_ai_insert');
+
+      // The global quota table is invisible to ordinary tenant context. Its
+      // dedicated flag grants access only to that table, not other schools.
+      await client.query('savepoint quota_context_denied');
+      await assert.rejects(
+        client.query(
+          `insert into ai_platform_quota_buckets
+             (provider, model, bucket_type, bucket_start, request_count)
+           values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint quota_context_denied');
+      const hiddenQuota = await client.query('select count(*)::int as count from ai_platform_quota_buckets');
+      assert.equal(hiddenQuota.rows[0].count, 0);
+
+      await client.query("select set_config('app.ai_quota_context', 'true', true)");
+      await client.query(
+        `insert into ai_platform_quota_buckets
+           (provider, model, bucket_type, bucket_start, request_count)
+         values ('gemini', 'gemini-3.8-flash', 'minute', date_trunc('minute', now()), 1)`,
+      );
+      const visibleQuota = await client.query('select request_count from ai_platform_quota_buckets');
+      assert.equal(visibleQuota.rows[0].request_count, 1);
+      const stillTenantScoped = await client.query('select school_id from ai_feature_settings');
+      assert.deepEqual(stillTenantScoped.rows.map((row) => row.school_id), [schoolAId]);
+
+      await client.query('savepoint cross_tenant_insert');
+      await assert.rejects(
+        client.query(
+          "insert into school_feature_orders (school_id, academic_year, term) values ($1, '2026/2027', 'First Term')",
+          [schoolBId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_insert');
+    } finally {
+      await client.query('rollback');
+    }
+
+    // Verify the application query helper scopes RLS and SET LOCAL does not leak
+    // tenant state when its pooled connection is checked out without tenant context.
+    const { runWithTenantContext, query, pool } = await import('../src/db.js');
+    try {
+      const appVisibleA = await runWithTenantContext(
+        schoolAId,
+        () => query('select school_id from school_feature_orders order by school_id'),
+      );
+      assert.deepEqual(appVisibleA.rows.map((row) => row.school_id), [schoolAId]);
+
+      const afterCommit = await pool.query(
+        "select nullif(current_setting('app.tenant_id', true), '') as tenant_id",
+      );
+      assert.equal(afterCommit.rows[0].tenant_id, null, 'Tenant setting must not leak after COMMIT.');
+
+      const appVisibleB = await runWithTenantContext(
+        schoolBId,
+        () => query('select school_id from school_feature_orders order by school_id'),
+      );
+      assert.deepEqual(appVisibleB.rows.map((row) => row.school_id), [schoolBId]);
+
+      const { expireFeatureSubscriptions } = await import('../src/services/featureSubscriptionExpiry.js');
+      const expiryResult = await expireFeatureSubscriptions();
+      assert.deepEqual(expiryResult, {
+        schoolsProcessed: 3,
+        subscriptionsExpired: 2,
+        failures: [],
+      }, 'The scheduled expiry service must update expired rows independently for each tenant.');
+
+      const expiryStates = await client.query(
+        'select school_id, feature_key_snapshot, status from school_feature_subscriptions order by school_id, feature_key_snapshot',
+      );
+      const stateByKey = new Map(expiryStates.rows.map((row) => [row.school_id + ':' + row.feature_key_snapshot, row.status]));
+      assert.equal(stateByKey.get(schoolAId + ':expiry_probe_a'), 'expired');
+      assert.equal(stateByKey.get(schoolAId + ':expiry_probe_b'), 'active');
+      assert.equal(stateByKey.get(schoolBId + ':expiry_probe_a'), 'expired');
+
+      const expiryEvents = await client.query(
+        "select count(*)::int as total from school_feature_order_events where event_type = 'expired' and order_id = any($1::uuid[])",
+        [[orderAId, orderBId]],
+      );
+      assert.equal(expiryEvents.rows[0].total, 2, 'One expiry event must be recorded for each expired subscription.');
+
+      // Exercise real school and platform login through the Express application
+      // using the same restricted PostgreSQL role as normal tenant requests.
+      const password = 'NextechIntegrationPassword!234';
+      const passwordHash = await bcrypt.hash(password, 10);
+      const schoolUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('admin', 'Tenant Login Admin', 'tenant-login@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      const schoolUserId = schoolUser.rows[0].id;
+      const schoolMemberships = await client.query(
+        "insert into school_memberships (school_id, user_id, role, status) values ($1, $3, 'school_admin', 'active'), ($2, $3, 'school_admin', 'active') returning id, school_id",
+        [schoolAId, schoolBId, schoolUserId],
+      );
+      const membershipAId = schoolMemberships.rows.find((row) => row.school_id === schoolAId).id;
+      const academicClasses = await client.query(
+        "insert into classes (school_id, name, level, status) values ($1, 'Tenant A Primary 1', 'Primary', 'active'), ($2, 'Tenant B Primary 1', 'Primary', 'active') returning id, school_id, name",
+        [schoolAId, schoolBId],
+      );
+      const schoolClassA = academicClasses.rows.find((row) => row.school_id === schoolAId);
+      const schoolClassB = academicClasses.rows.find((row) => row.school_id === schoolBId);
+      await client.query(
+        "insert into settings (school_id, school_name, academic_year, admission_prefix) values ($1, 'Tenant A School', '2026/2027', 'NXT-A/'), ($2, 'Tenant B School', '2026/2027', 'NXT-B/')",
+        [schoolAId, schoolBId],
+      );
+      await client.query(
+        'update settings set require_approval = false where school_id = $1',
+        [schoolAId],
+      );
+      const schoolAuthFixture = await client.query(
+        `select u.status as user_status, sm.status as membership_status,
+                s.status as school_status, s.school_code
+           from users u
+           join school_memberships sm on sm.user_id = u.id
+           join schools s on s.id = sm.school_id
+          where u.id = $1 and sm.school_id = $2`,
+        [schoolUserId, schoolAId],
+      );
+      assert.equal(schoolAuthFixture.rows.length, 1);
+      assert.equal(schoolAuthFixture.rows[0].user_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].membership_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].school_status, 'active');
+      assert.equal(schoolAuthFixture.rows[0].school_code, 'NXT-AAAAAA');
+      assert.equal(await bcrypt.compare(password, passwordHash), true);
+
+      // Seed a real, opted-in AI feature subscription and academic records.
+      // The API is exercised through the restricted application DB role and
+      // an injected fake provider; no external Gemini request is made.
+      const aiFeature = await client.query(
+        `insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
+         values ('ai_assistant', 'AI Assistant', 'Teacher-reviewed report comments', 0, 'NGN', true)
+         on conflict (feature_key) do update set is_active = true
+         returning id`,
+      );
+      const aiOrder = await client.query(
+        `insert into school_feature_orders (school_id, academic_year, term, revision, status)
+         values ($1, '2026/2027', 'First Term', 2, 'approved') returning id`,
+        [schoolAId],
+      );
+      const aiOrderItem = await client.query(
+        `insert into school_feature_order_items
+           (school_id, order_id, feature_id, feature_key_snapshot, feature_name_snapshot,
+            price_per_term_snapshot, currency)
+         values ($1, $2, $3, 'ai_assistant', 'AI Assistant', 0, 'NGN')
+         returning id`,
+        [schoolAId, aiOrder.rows[0].id, aiFeature.rows[0].id],
+      );
+      await client.query(
+        `insert into school_feature_subscriptions
+           (school_id, feature_id, order_id, order_item_id, academic_year, term,
+            feature_key_snapshot, feature_name_snapshot, price_per_term_snapshot,
+            currency, status, expires_at)
+         values ($1, $2, $3, $4, '2026/2027', 'First Term',
+                 'ai_assistant', 'AI Assistant', 0, 'NGN', 'active', now() + interval '30 days')`,
+        [schoolAId, aiFeature.rows[0].id, aiOrder.rows[0].id, aiOrderItem.rows[0].id],
+      );
+      await client.query(
+        `insert into ai_feature_settings
+           (school_id, enabled, policy_version, opted_in_by, opted_in_at, updated_by)
+         values ($1, true, 'gemini-free-tier-data-use-v1', $2, now(), $2)
+         on conflict (school_id) do update
+           set enabled = true, policy_version = excluded.policy_version,
+               opted_in_by = excluded.opted_in_by, opted_in_at = excluded.opted_in_at,
+               updated_by = excluded.updated_by, updated_at = now()`,
+        [schoolAId, schoolUserId],
+      );
+
+      const aiSubject = await client.query(
+        `insert into subjects (school_id, name, code, levels)
+         values ($1, 'Mathematics', 'AI-MATH', array['Primary']) returning id`,
+        [schoolAId],
+      );
+      const aiStudents = await client.query(
+        `insert into students (school_id, admission_no, full_name, gender, class_id, status)
+         values ($1, 'AI-A-001', 'AI Integration Student A', 'Male', $2, 'Active'),
+                ($3, 'AI-B-001', 'AI Integration Student B', 'Female', $4, 'Active')
+         returning id, school_id`,
+        [schoolAId, schoolClassA.id, schoolBId, schoolClassB.id],
+      );
+      const aiStudentAId = aiStudents.rows.find((row) => row.school_id === schoolAId).id;
+      const aiStudentBId = aiStudents.rows.find((row) => row.school_id === schoolBId).id;
+      await client.query(
+        `insert into assessments
+           (school_id, student_id, class_id, subject_id, teacher_id,
+            academic_year, term, ca1, ca2, ca3, exam)
+         values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 15, 15, 15, 30)`,
+        [schoolAId, aiStudentAId, schoolClassA.id, aiSubject.rows[0].id, schoolUserId],
+      );
+
+      const aiExpress = (await import('express')).default;
+      const { createServer: createAiServer } = await import('node:http');
+      const { createAiRouter } = await import('../src/routes/ai.js');
+      const { errorHandler: aiErrorHandler } = await import('../src/middleware/errors.js');
+      const aiDb = await import('../src/db.js');
+      let aiProviderCalls = 0;
+      let aiPrompt = '';
+      const aiTestApp = aiExpress();
+      aiTestApp.use(aiExpress.json());
+      aiTestApp.use((req, _res, next) => aiDb.runWithTenantContext(schoolAId, () => {
+        req.user = {
+          id: schoolUserId,
+          role: 'admin',
+          membershipRole: 'school_admin',
+          schoolId: schoolAId,
+        };
+        next();
+      }));
+      aiTestApp.use('/api/ai', createAiRouter({
+        aiConfig: {
+          enabled: true,
+          apiKey: 'disposable-integration-key',
+          model: 'gemini-3.8-flash',
+          monthlyLimit: 10,
+          globalRequestsPerMinute: 10,
+          globalRequestsPerDay: 100,
+          maxOutputTokens: 100,
+        },
+        generateText: async ({ prompt }) => {
+          aiProviderCalls += 1;
+          aiPrompt = prompt;
+          return {
+            text: 'The learner demonstrates steady progress and should continue practising.',
+            usage: { promptTokenCount: 35, candidatesTokenCount: 14 },
+          };
+        },
+      }));
+      aiTestApp.use(aiErrorHandler);
+      const aiHttpServer = createAiServer(aiTestApp);
+      await new Promise((resolve) => aiHttpServer.listen(0, '127.0.0.1', resolve));
+      const aiBaseUrl = 'http://127.0.0.1:' + aiHttpServer.address().port + '/api/ai';
+
+      try {
+        const aiDraftResponse = await fetch(aiBaseUrl + '/report-comments/draft', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            studentId: aiStudentAId,
+            classId: schoolClassA.id,
+            academicYear: '2026/2027',
+            term: 'First Term',
+          }),
+        });
+        const aiDraftBody = await aiDraftResponse.json();
+        assert.equal(aiDraftResponse.status, 402, 'Tier 3 AI endpoints must return Coming soon during MVP.');
+        assert.equal(aiDraftBody.error, 'Coming soon.');
+        assert.equal(aiProviderCalls, 0, 'The provider must not be called for a Tier 3 endpoint during MVP.');
+
+        const aiUsageEvents = await aiDb.runWithTenantContext(
+          schoolAId,
+          () => aiDb.query(
+            `select request_status from ai_usage_events
+              where school_id = $1 and user_id = $2`,
+            [schoolAId, schoolUserId],
+          ),
+        );
+        assert.equal(aiUsageEvents.rows.length, 0, 'Unavailable Tier 3 requests must not create AI usage events.');
+
+        const globalBuckets = await client.query(
+          `select bucket_type, request_count from ai_platform_quota_buckets
+            where provider = 'gemini' and model = 'gemini-3.8-flash'`,
+        );
+        assert.equal(globalBuckets.rows.length, 0, 'Tier 3 AI endpoints must not reserve provider quota during MVP.');
+
+      } finally {
+        await new Promise((resolve, reject) => aiHttpServer.close((error) => error ? reject(error) : resolve()));
+      }
+
+      const platformUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('admin', 'Nextech Platform Admin', 'platform-login@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      await client.query(
+        "insert into platform_admins (user_id, status) values ($1, 'active')",
+        [platformUser.rows[0].id],
+      );
+
+      const app = (await import('../src/app.js')).default;
+      const runtimeDb = await import('../src/db.js');
+      const runtimePrivilegeProbe = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        `select current_user as database_role,
+                has_table_privilege(current_user, 'announcements', 'SELECT') as can_read_announcements,
+                has_table_privilege(current_user, 'announcements', 'UPDATE') as can_update_announcements,
+                has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts`,
+      ));
+      console.log('Tenant API runtime database privileges:', JSON.stringify(runtimePrivilegeProbe.rows[0]));
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_announcements, true,
+        'The runtime database role must be allowed to inspect announcement section labels.');
+      assert.equal(runtimePrivilegeProbe.rows[0].can_update_announcements, true,
+        'The runtime database role must be allowed to rename section labels on announcements.');
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_assessment_drafts, true,
+        'The runtime database role must be allowed to read tenant-scoped assessment drafts for report settings.');
+      const httpServer = app.listen(0, '127.0.0.1');
+      await new Promise((resolve) => httpServer.once('listening', resolve));
+      const address = httpServer.address();
+      const request = async (route, { method = 'GET', body, token, origin, clientIp } = {}) => {
+        const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
+          method,
+          headers: {
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...(token ? { authorization: 'Bearer ' + token } : {}),
+            ...(origin ? { origin } : {}),
+            ...(clientIp ? { 'x-forwarded-for': clientIp } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        return { status: response.status, body: await response.json().catch(() => ({})), headers: response.headers };
+      };
+
+      try {
+        const loginA = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.11',
+        });
+        const loginB = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://tenant-b.nextech.test',
+          clientIp: '198.51.100.12',
+        });
+        assert.equal(loginA.status, 200);
+        assert.equal(loginB.status, 200);
+        assert.equal(loginA.headers.get('access-control-allow-origin'), 'https://tenant-a.nextech.test');
+        assert.equal(loginB.headers.get('access-control-allow-origin'), 'https://tenant-b.nextech.test');
+        const unknownDomainLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'tenant-login@nextech.test', password },
+          origin: 'https://unregistered.nextech.test',
+          clientIp: '198.51.100.13',
+        });
+        assert.equal(unknownDomainLogin.status, 401, 'Unregistered domains must not resolve to a tenant.');
+        const brandingA = await request('/api/public/branding', {
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(brandingA.status, 200);
+        assert.equal(brandingA.body.schoolName, 'Tenant A School');
+        const brandingBySchoolCode = await request('/api/public/branding?schoolCode=NXT-AAAAAA');
+        assert.equal(brandingBySchoolCode.status, 200);
+        assert.equal(brandingBySchoolCode.body.schoolName, 'Tenant A School');
+        const codeLoginA = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
+          clientIp: '198.51.100.14',
+        });
+        assert.equal(codeLoginA.status, 200, 'School-code login must resolve an active tenant without a verified custom domain.');
+        assert.equal(codeLoginA.body.user.schoolId, schoolAId);
+        assert.equal(loginA.body.user.schoolId, schoolAId);
+        assert.equal(loginB.body.user.schoolId, schoolBId);
+        assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
+
+        const meA = await request('/api/auth/me', { token: loginA.body.token });
+        const meB = await request('/api/auth/me', { token: loginB.body.token });
+
+        const publicTiers = await request('/api/public/tiers');
+        assert.equal(publicTiers.status, 200);
+        assert.ok(Array.isArray(publicTiers.body.data));
+        assert.ok(publicTiers.body.data.some((tier) => tier.code === 'tier_2'));
+
+        await client.query("update settings set school_name = 'SmartSchool' where school_id = $1", [schoolAId]);
+        const settingsA = await request('/api/settings', { token: loginA.body.token });
+        assert.equal(settingsA.status, 200);
+        assert.equal(settingsA.body.schoolName, 'Tenant Probe A',
+          'A default school setting must use the registered school name.');
+        await client.query("update settings set school_name = 'Tenant A School' where school_id = $1", [schoolAId]);
+
+        const dashboardA = await request('/api/dashboard/', { token: loginA.body.token });
+        assert.equal(dashboardA.status, 200);
+        assert.ok(Array.isArray(dashboardA.body.studentsByClass),
+          'Dashboard response must include class enrolment chart data.');
+        assert.equal(meA.status, 200);
+        assert.equal(meA.body.user.schoolId, schoolAId);
+        assert.equal(meB.status, 200);
+        assert.equal(meB.body.user.schoolId, schoolBId);
+
+        const sectionsA = await request('/api/sections', { token: loginA.body.token });
+        const sectionsB = await request('/api/sections', { token: loginB.body.token });
+        assert.equal(sectionsA.status, 200);
+        assert.equal(sectionsB.status, 200);
+        assert.ok(sectionsA.body.data.some((section) => section.name === 'Primary'));
+        assert.ok(sectionsB.body.data.some((section) => section.name === 'Primary'));
+
+        const customSection = await request('/api/sections', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning', sortOrder: 5, electivesEnabled: false },
+        });
+        assert.equal(customSection.status, 201);
+        assert.equal(customSection.body.name, 'Early Learning');
+        const sectionsBAfterCreate = await request('/api/sections', { token: loginB.body.token });
+        assert.ok(!sectionsBAfterCreate.body.data.some((section) => section.name === 'Early Learning'),
+          'A school must never see another tenant’s configured sections.');
+
+        const classesA = await request('/api/classes', { token: loginA.body.token });
+        const classesB = await request('/api/classes', { token: loginB.body.token });
+        assert.equal(classesA.status, 200);
+        assert.equal(classesB.status, 200);
+        assert.ok(classesA.body.data.some((row) => row.id === schoolClassA.id));
+        assert.ok(!classesA.body.data.some((row) => row.id === schoolClassB.id));
+        assert.ok(classesB.body.data.some((row) => row.id === schoolClassB.id));
+        assert.ok(!classesB.body.data.some((row) => row.id === schoolClassA.id));
+
+        const createdClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Tenant A Integration Class', level: 'Primary' },
+        });
+        assert.equal(createdClass.status, 201);
+        assert.equal(createdClass.body.name, 'Tenant A Integration Class');
+        const dynamicClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: { name: 'Early Learning 1', level: 'Early Learning' },
+        });
+        assert.equal(dynamicClass.status, 201);
+        const renamedSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { name: 'Foundational', sortOrder: 5 },
+        });
+        assert.equal(renamedSection.status, 200);
+        assert.equal(renamedSection.body.name, 'Foundational');
+        const renamedClass = await request('/api/classes/' + dynamicClass.body.id, { token: loginA.body.token });
+        assert.equal(renamedClass.body.level, 'Foundational',
+          'Renaming a section must cascade to classes in the same tenant.');
+        const gradingSettings = await request('/api/grading-config', { token: loginA.body.token });
+        assert.ok(gradingSettings.body.levels.Foundational,
+          "Grading settings must be keyed by the school's configured section names.");
+        const reportSettings = await request('/api/report-settings', { token: loginA.body.token });
+        assert.ok(reportSettings.body.sections.includes('Foundational'),
+          'Report settings must expose the active configured sections.');
+        const deactivateInUseSection = await request('/api/sections/' + customSection.body.id, {
+          method: 'PUT',
+          token: loginA.body.token,
+          body: { status: 'inactive' },
+        });
+        assert.equal(deactivateInUseSection.status, 409,
+          'An active section cannot be deactivated while it still contains active classes.');
+        const foreignSectionClass = await request('/api/classes', {
+          method: 'POST',
+          token: loginB.body.token,
+          body: { name: 'Foreign Section Class', level: 'Early Learning' },
+        });
+        assert.equal(foreignSectionClass.status, 400,
+          'A tenant cannot create a class in another school’s section.');
+        const classesBAfterWrite = await request('/api/classes', { token: loginB.body.token });
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Tenant A Integration Class'));
+        assert.ok(!classesBAfterWrite.body.data.some((row) => row.name === 'Early Learning 1' || row.name === 'Foundational 1'));
+
+        // Tier 1 includes student, teacher and staff management by default;
+        // old per-feature catalogue activation must not gate these core routes.
+        const createdStudent = await request('/api/students', {
+          method: 'POST',
+          token: loginA.body.token,
+          body: {
+            name: 'Tenant A Integration Student',
+            gender: 'Female',
+            admissionNumber: '0001',
+            classId: createdClass.body.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(createdStudent.status, 201);
+        assert.equal(createdStudent.body.admissionNo, '0001');
+
+        const teacherRoute = await request('/api/teachers', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(teacherRoute.status, 400, 'Tier 1 teacher route must pass subscription access and reach input validation.');
+        const staffRoute = await request('/api/admins', {
+          method: 'POST', token: loginA.body.token, body: {},
+        });
+        assert.equal(staffRoute.status, 400, 'Tier 1 staff route must pass subscription access and reach input validation.');
+
+        const createdStudentB = await request('/api/students', {
+          method: 'POST',
+          token: loginB.body.token,
+          body: {
+            name: 'Tenant B Integration Student',
+            gender: 'Male',
+            admissionNumber: '0001',
+            classId: schoolClassB.id,
+            guardianName: 'Test Parent',
+            guardianPhone: '08000000000',
+          },
+        });
+        assert.equal(createdStudentB.status, 201, 'A second school with its own Tier 2 trial receives Tier 1 student management.');
+        const studentsB = await request('/api/students', { token: loginB.body.token });
+        assert.equal(studentsB.status, 200);
+        assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
+        assert.ok(studentsB.body.data.some((row) => row.id === createdStudentB.body.id));
+
+        const platformLogin = await request('/api/auth/platform-login', {
+          method: 'POST',
+          body: { email: 'platform-login@nextech.test', password },
+          clientIp: '198.51.100.15',
+        });
+        assert.equal(platformLogin.status, 200);
+        assert.equal(platformLogin.body.user.isPlatformAdmin, true);
+
+        const schoolCountBeforeApplication = await client.query('select count(*)::int as total from schools');
+        const publicApplication = await request('/api/public/school-applications', {
+          method: 'POST',
+          body: {
+            schoolName: 'Nextech Approval Integration School',
+            academicYear: '2026/2027',
+            address: 'Integration Test Address',
+            principal: 'Integration Principal',
+            applicantName: 'New School Administrator',
+            applicantEmail: 'new-school-admin@nextech.test',
+            applicantPhone: '08011112222',
+            password: 'NextechNewSchoolPassword!234',
+          },
+        });
+        assert.equal(publicApplication.status, 201);
+        const schoolCountAfterApplication = await client.query('select count(*)::int as total from schools');
+        assert.equal(
+          schoolCountAfterApplication.rows[0].total,
+          schoolCountBeforeApplication.rows[0].total,
+          'Submitting a public application must not create a school tenant before approval.',
+        );
+        const pendingApplications = await request('/api/platform/school-applications?status=pending', {
+          token: platformLogin.body.token,
+        });
+        assert.equal(pendingApplications.status, 200);
+        assert.ok(pendingApplications.body.data.some((item) => item.id === publicApplication.body.application.id));
+        const approvedApplication = await request(
+          `/api/platform/school-applications/${publicApplication.body.application.id}/decision`,
+          {
+            method: 'PATCH',
+            token: platformLogin.body.token,
+            body: { decision: 'approve', note: 'Disposable integration test approval.' },
+          },
+        );
+        assert.equal(approvedApplication.status, 200);
+        assert.equal(approvedApplication.body.application.status, 'approved');
+        assert.match(approvedApplication.body.school.schoolCode, /^NXT-[A-Z0-9]{6}$/);
+        assert.equal(approvedApplication.body.administrator.email, 'new-school-admin@nextech.test');
+        const approvedSchoolLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: {
+            schoolCode: approvedApplication.body.school.schoolCode,
+            email: 'new-school-admin@nextech.test',
+            password: 'NextechNewSchoolPassword!234',
+          },
+          clientIp: '198.51.100.16',
+        });
+        assert.equal(approvedSchoolLogin.status, 200);
+        assert.equal(approvedSchoolLogin.body.user.schoolId, approvedApplication.body.school.id);
+        const clearedApplicationPassword = await client.query(
+          'select admin_password_hash from school_registration_applications where id = $1',
+          [publicApplication.body.application.id],
+        );
+        assert.equal(clearedApplicationPassword.rows[0].admin_password_hash, '');
+
+        const addedDomain = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          method: 'POST',
+          token: platformLogin.body.token,
+          body: { hostname: 'new-tenant.nextech.test', domainKind: 'platform_subdomain' },
+        });
+        assert.equal(addedDomain.status, 201);
+        assert.equal(addedDomain.body.verificationStatus, 'pending');
+        assert.equal(addedDomain.body.verificationInstructions.recordType, 'TXT');
+        const verifiedDomain = await request(`/api/platform/schools/${schoolAId}/domains/${addedDomain.body.id}`, {
+          method: 'PATCH',
+          token: platformLogin.body.token,
+          body: {
+            verificationStatus: 'verified',
+            isPrimary: true,
+            reason: 'Disposable integration test verified the DNS challenge.',
+          },
+        });
+        assert.equal(verifiedDomain.status, 200);
+        assert.equal(verifiedDomain.body.verificationStatus, 'verified');
+        assert.equal(verifiedDomain.body.isPrimary, true);
+        const schoolCannotManageDomains = await request(`/api/platform/schools/${schoolAId}/domains`, {
+          token: loginA.body.token,
+        });
+        assert.equal(schoolCannotManageDomains.status, 403);
+        const platformMe = await request('/api/auth/me', { token: platformLogin.body.token });
+        assert.equal(platformMe.status, 200);
+        assert.equal(platformMe.body.user.isPlatformAdmin, true);
+        const blockedSchoolRoute = await request('/api/classes', { token: platformLogin.body.token });
+        assert.equal(blockedSchoolRoute.status, 403, 'Platform identities must not enter school-only APIs.');
+
+        const platformAsSchool = await request('/api/auth/login', {
+          method: 'POST',
+          body: { email: 'platform-login@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.17',
+        });
+        assert.equal(platformAsSchool.status, 401, 'Active platform identities must not authenticate as school members.');
+
+        await client.query(
+          "update school_memberships set status = 'disabled' where school_id = $1 and id = $2",
+          [schoolAId, membershipAId],
+        );
+        const revokedMembership = await request('/api/auth/me', { token: loginA.body.token });
+        assert.equal(revokedMembership.status, 401, 'A disabled membership must invalidate its existing school token.');
+
+        // Independent test clients use distinct IPs above. Confirm that one IP
+        // is still limited to five login attempts in the configured one-minute window.
+        const rateLimitedIp = '203.0.113.250';
+        for (let attempt = 1; attempt <= 5; attempt += 1) {
+          const deniedLogin = await request('/api/auth/login', {
+            method: 'POST',
+            body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+            clientIp: rateLimitedIp,
+          });
+          assert.equal(deniedLogin.status, 401, `Login attempt ${attempt} should reach credential validation.`);
+        }
+        const blockedLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+          clientIp: rateLimitedIp,
+        });
+        assert.equal(blockedLogin.status, 429, 'The sixth login attempt from one IP must be rate limited.');
+        assert.equal(blockedLogin.headers.get('ratelimit-limit'), '5');
+        console.log('Verified tenant-scoped authentication, platform/school identity separation, membership revocation, and five-per-minute login throttling through the Express API.');
+      } finally {
+        await new Promise((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+      }
+    } finally {
+      await pool.end();
+    }
+
+    await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments from nextech_tenant_probe');
+    await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
+    await client.query('revoke all on assessments, assessment_sheets, student_class_history, teacher_assignments from nextech_tenant_probe');
+    await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
+    await client.query('revoke all on activity_logs from nextech_tenant_probe');
+    await client.query('revoke all on classes, students, subjects, settings, admission_level_settings, education_level_settings, school_teacher_profiles from nextech_tenant_probe');
+    await client.query('revoke all on school_feature_subscriptions from nextech_tenant_probe');
+    await client.query('revoke all on school_feature_order_events from nextech_tenant_probe');
+    await client.query('revoke all on schools, school_domains, school_registration_applications, platform_audit_logs, school_code_history from nextech_tenant_probe');
+    await client.query('revoke all on all sequences in schema public from nextech_tenant_probe');
+    await client.query('revoke usage on schema public from nextech_tenant_probe');
+    await client.query('drop owned by nextech_tenant_probe');
+    await client.query('drop role nextech_tenant_probe');
+    assert.ok(schoolAId && schoolBId && schoolAId !== schoolBId);
+
+    console.log(
+      'Verified forced RLS on ' + tenantTables.length + ' tenant tables, '
+      + foreignKeys.rows[0].total + ' composite tenant FKs, four tenant-scoped association primary keys, '
+      + 'two-school RLS read/insert isolation, application pooled-connection tenant-context reset, '
+      + 'tenant-isolated subscription expiry (two expired; one future subscription retained), '
+      + 'forced global-identity/membership RLS, school-scoped class/student reads and writes, and two-school/platform authentication with membership revocation through Express.',
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((error) => {
+  console.error('Disposable PostgreSQL tenant migration test failed:', error);
+  process.exitCode = 1;
+});

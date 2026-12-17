@@ -1,0 +1,115 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, testing, testing-environment]
+  pull_request:
+    branches: [main, testing, testing-environment]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-and-syntax:
+    name: Install and JavaScript syntax validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Report dependency audit findings
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > /tmp/nextech-npm-audit.json
+          set -e
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const report = JSON.parse(readFileSync("/tmp/nextech-npm-audit.json", "utf8"));
+            for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+              const advisories = (item.via || []).filter((entry) => typeof entry === "object").map((entry) => ({
+                title: entry.title,
+                url: entry.url,
+                range: entry.range,
+              }));
+              console.log(JSON.stringify({
+                name,
+                severity: item.severity,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                advisories,
+              }));
+            }
+            console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
+          '
+      - name: Check application JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find src test scripts -type f -name '*.js' -print | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No JavaScript files found in src/."
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+      - name: Run automated tests without a database connection
+        env:
+          DATABASE_URL: postgresql://nextech-ci:ci-only@127.0.0.1:5432/nextech_test
+          JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
+        run: npm test
+  postgres-tenant-migrations:
+    name: Disposable PostgreSQL tenant migration integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nextech_ci
+          POSTGRES_PASSWORD: nextech_ci_only
+          POSTGRES_DB: nextech_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nextech_ci -d nextech_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply tenant migrations and verify PostgreSQL constraints/RLS
+        env:
+          NEXTECH_TEST_DATABASE_URL: postgresql://nextech_ci:nextech_ci_only@127.0.0.1:5432/nextech_test
+          DATABASE_URL: postgresql://nextech_tenant_probe:nextech_probe_only@127.0.0.1:5432/nextech_test
+          JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
+        run: npm run test:postgres-tenant
+
+  cloudflare-worker-build:
+    name: Cloudflare Worker bundle validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Bundle Worker without deploying
+        run: npx wrangler@4 deploy --dry-run --outdir /tmp/nextech-worker-build

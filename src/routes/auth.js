@@ -1,0 +1,423 @@
+import { Router } from 'express';
+import { createHash, randomBytes } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
+import { clientIpKeyGenerator } from '../utils/clientIp.js';
+import { z } from 'zod';
+import { config } from '../config.js';
+import { query, queryOne, transaction, runWithTenantContext, runWithPlatformContext } from '../db.js';
+import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
+import { authenticate } from '../middleware/auth.js';
+import { httpError } from '../middleware/errors.js';
+import { logActivity } from '../utils/activity.js';
+import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
+import { sendBlock, isEmailConfigured } from '../services/email.js';
+
+const router = Router();
+
+export const LOGIN_RATE_LIMIT = Object.freeze({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const loginLimiter = rateLimit({
+  ...LOGIN_RATE_LIMIT,
+  keyGenerator: clientIpKeyGenerator,
+  message: { error: 'Too many login attempts. Try again in one minute.' },
+});
+
+const loginSchema = z.object({
+  schoolCode: z.string().trim().optional(),
+  email: z.string().trim().email().transform((email) => email.toLowerCase()),
+  password: z.string().min(1),
+});
+
+const platformLoginSchema = z.object({
+  email: z.string().trim().email().transform((email) => email.toLowerCase()),
+  password: z.string().min(1),
+});
+
+const languageSchema = z.object({ preferredLanguage: z.enum(['en', 'ar']) });
+const profileSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(150),
+  phone: z.string().trim().max(40).default(''),
+});
+const passwordSchema = z.object({
+  currentPassword: z.string(),
+  newPassword: z.string().min(8, 'Use at least 8 characters'),
+});
+const forgotPlatformPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const resetPlatformPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const forgotPlatformPasswordSchema = z.object({ email: z.string().trim().email().transform((email) => email.toLowerCase()) });
+const resetPlatformPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
+const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
+const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
+const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
+
+export function requireNonParentAccount(req, _res, next) {
+  if (req.user?.isParent) {
+    return next(httpError(403, 'Parent accounts must use Parent Portal account settings.'));
+  }
+  return next();
+}
+const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
+
+router.post('/login', loginLimiter, async (req, res) => {
+  const { schoolCode: suppliedSchoolCode, email, password } = loginSchema.parse(req.body);
+  const normalizedCode = normalizeSchoolCode(suppliedSchoolCode || '');
+  let school = null;
+
+  if (suppliedSchoolCode) {
+    if (isValidSchoolCode(normalizedCode)) {
+      school = await runWithPlatformContext(() => queryOne(
+        "select id, school_code from schools where upper(school_code) = $1 and status = 'active'",
+        [normalizedCode]
+      ));
+    }
+  } else {
+    // Verified school domains remain supported as an optional routing method.
+    const hostname = hostnameFromOrigin(req.get('origin'));
+    school = hostname ? await resolveSchoolByHostname(hostname) : null;
+  }
+
+  if (!school) {
+    await bcrypt.compare(password, DUMMY_HASH);
+    throw httpError(401, 'Invalid school code, email or password.');
+  }
+
+  const account = await runWithTenantContext(school.id, () => queryOne(
+    `select u.id, u.name, u.email, u.password_hash, u.status,
+            u.preferred_language, sm.id as membership_id,
+            sm.role as membership_role, sm.status as membership_status,
+            s.id as school_id, s.school_code, s.name as school_name,
+            s.status as school_status
+       from schools s
+       join school_memberships sm on sm.school_id = s.id
+       join users u on u.id = sm.user_id
+      where s.id = $1 and lower(u.email) = $2
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [school.id, email]
+  ));
+
+  const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
+  if (!account || !passwordMatches || account.status !== 'active' ||
+      account.membership_status !== 'active' || account.school_status !== 'active') {
+    throw httpError(401, 'Invalid school code, email or password.');
+  }
+
+  const role = account.membership_role === 'school_admin' ? 'admin' : account.membership_role;
+  const user = {
+    id: account.id,
+    name: account.name,
+    role,
+    membershipRole: account.membership_role,
+    membershipId: account.membership_id,
+    schoolId: account.school_id,
+    schoolCode: account.school_code,
+    schoolName: account.school_name,
+    email: account.email,
+    preferredLanguage: account.preferred_language || 'en',
+    isPlatformAdmin: false,
+  };
+
+  await runWithTenantContext(account.school_id, async () => {
+    await logActivity(user, 'Login', 'Signed in');
+  });
+
+  const token = jwt.sign(
+    {
+      sub: account.id,
+      role,
+      schoolId: account.school_id,
+      membershipId: account.membership_id,
+      kind: 'school_member',
+    },
+    config.jwtSecret,
+    { expiresIn: config.jwtExpires }
+  );
+
+  res.json({ token, user });
+});
+
+/**
+ * Platform operators authenticate independently from school memberships.
+ * This endpoint intentionally does not accept a school code.
+ */
+router.post('/platform-login', loginLimiter, async (req, res) => {
+  const { email, password } = platformLoginSchema.parse(req.body);
+  const account = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.name, u.email, u.password_hash, u.status,
+            pa.status as platform_status
+       from users u
+       join platform_admins pa on pa.user_id = u.id
+      where lower(u.email) = $1
+      limit 1`,
+    [email]
+  ));
+
+  const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
+  if (!account || !passwordMatches || account.status !== 'active' || account.platform_status !== 'active') {
+    throw httpError(401, 'Invalid platform administrator credentials.');
+  }
+
+  const user = {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    role: 'platform_admin',
+    isPlatformAdmin: true,
+  };
+  const token = jwt.sign(
+    { sub: account.id, role: 'platform_admin', kind: 'platform_admin' },
+    config.jwtSecret,
+    { expiresIn: config.jwtExpires }
+  );
+
+  res.json({ token, user });
+});
+
+
+/** Platform-admin recovery uses a random one-time token; only its SHA-256 digest is stored. */
+router.post('/forgot-platform-password', forgotPlatformPasswordLimiter, async (req, res) => {
+  const { email } = forgotPlatformPasswordSchema.parse(req.body);
+  const genericMessage = 'If an active platform administrator account matches that email, a password reset link will be sent shortly.';
+  if (!isEmailConfigured() || !config.frontendUrl) {
+    console.error('Platform password recovery unavailable: email provider or FRONTEND_URL is not configured.');
+    return res.json({ message: genericMessage });
+  }
+
+  const account = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.email from users u
+       join platform_admins pa on pa.user_id = u.id
+      where lower(u.email) = $1 and u.status = 'active' and pa.status = 'active'
+      limit 1`, [email]
+  ));
+
+  if (account) {
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = hashResetToken(token);
+    await runWithPlatformContext(() => transaction(async (client) => {
+      await client.query(
+        "update platform_admin_password_resets set used_at = now() where user_id = $1 and used_at is null",
+        [account.id]
+      );
+      await client.query(
+        "insert into platform_admin_password_resets (user_id, token_hash, expires_at) values ($1, $2, now() + interval '30 minutes')",
+        [account.id, tokenHash]
+      );
+    }));
+
+    const resetUrl = new URL('/platform/reset-password', config.frontendUrl);
+    resetUrl.searchParams.set('token', token);
+    try {
+      const result = await sendBlock({
+        fromName: 'Nextech SMS',
+        subject: 'Reset your Nextech Platform Admin password',
+        text: 'A password reset was requested for your Nextech SMS Platform Admin account. Use this one-time link within 30 minutes:\n\n' + resetUrl.toString() + '\n\nIf you did not request this, ignore this email.',
+        html: '<p>A password reset was requested for your Nextech SMS Platform Admin account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
+        recipients: [account.email],
+      });
+      if (result.failures?.length || result.rejected?.length) throw new Error('Reset email delivery failed.');
+    } catch (error) {
+      console.error('Platform password reset email delivery failed:', error.message);
+      await runWithPlatformContext(() => query(
+        'update platform_admin_password_resets set used_at = now() where token_hash = $1 and used_at is null',
+        [tokenHash]
+      ));
+    }
+  }
+  res.json({ message: genericMessage });
+});
+
+router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req, res) => {
+  const { token, newPassword } = resetPlatformPasswordSchema.parse(req.body);
+  const tokenHash = hashResetToken(token);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const changed = await runWithPlatformContext(() => transaction(async (client) => {
+    const reset = (await client.query(
+      `update platform_admin_password_resets set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id`, [tokenHash]
+    )).rows[0];
+    if (!reset) return false;
+
+    const updated = await client.query(
+      `update users u set password_hash = $1
+        where u.id = $2 and u.status = 'active'
+          and exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')`,
+      [passwordHash, reset.user_id]
+    );
+    if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+    await client.query(
+      'update platform_admin_password_resets set used_at = now() where user_id = $1 and used_at is null',
+      [reset.user_id]
+    );
+    return true;
+  }));
+  if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+  res.json({ message: 'Your Platform Admin password has been reset. You can now sign in.' });
+});
+
+
+/** School-member recovery is scoped to the supplied active school code and membership. */
+router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, res) => {
+  const { schoolCode: suppliedCode, email } = forgotSchoolPasswordSchema.parse(req.body);
+  const genericMessage = 'If an active school account matches those details, a password reset link will be sent shortly.';
+  const schoolCode = normalizeSchoolCode(suppliedCode);
+  if (!isValidSchoolCode(schoolCode)) return res.json({ message: genericMessage });
+  if (!isEmailConfigured() || !config.frontendUrl) {
+    console.error('School password recovery unavailable: email provider or FRONTEND_URL is not configured.');
+    return res.json({ message: genericMessage });
+  }
+
+  const school = await runWithPlatformContext(() => queryOne(
+    "select id, school_code from schools where upper(school_code) = $1 and status = 'active' limit 1",
+    [schoolCode]
+  ));
+  if (!school) return res.json({ message: genericMessage });
+
+  const account = await runWithTenantContext(school.id, () => queryOne(
+    `select u.id, u.email
+       from users u
+       join school_memberships sm on sm.user_id = u.id
+      where sm.school_id = $1 and lower(u.email) = $2
+        and u.status = 'active' and sm.status = 'active'
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [school.id, email]
+  ));
+  if (!account) return res.json({ message: genericMessage });
+
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashResetToken(token);
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      "update school_password_resets set used_at = now() where user_id = $1 and school_id = $2 and used_at is null",
+      [account.id, school.id]
+    );
+    await client.query(
+      "insert into school_password_resets (user_id, school_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '30 minutes')",
+      [account.id, school.id, tokenHash]
+    );
+  }));
+
+  const resetUrl = new URL('/reset-password', config.frontendUrl);
+  resetUrl.searchParams.set('token', token);
+  try {
+    const result = await sendBlock({
+      fromName: 'Nextech SMS',
+      subject: 'Reset your Nextech SMS school account password',
+      text: 'A password reset was requested for your Nextech SMS school account. Use this one-time link within 30 minutes:\n\n' + resetUrl.toString() + '\n\nIf you did not request this, ignore this email.',
+      html: '<p>A password reset was requested for your Nextech SMS school account.</p><p><a href="' + resetUrl.toString() + '">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>',
+      recipients: [account.email],
+    });
+    if (!result.accepted || result.failures?.length || result.rejected?.length) {
+      throw new Error('Brevo did not accept the password reset email.');
+    }
+  } catch (error) {
+    console.error('School password reset email delivery failed:', error.message);
+    await runWithPlatformContext(() => query(
+      'update school_password_resets set used_at = now() where token_hash = $1 and used_at is null',
+      [tokenHash]
+    ));
+    throw httpError(502, 'We could not confirm that the reset email was accepted by the email provider. Please try again later.');
+  }
+  return res.json({ message: 'Password reset email accepted by the email provider.', deliveryAccepted: true, provider: config.email.provider });
+});
+
+router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, res) => {
+  const { token, newPassword } = resetSchoolPasswordSchema.parse(req.body);
+  const tokenHash = hashResetToken(token);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const changed = await runWithPlatformContext(() => transaction(async (client) => {
+    const reset = (await client.query(
+      `update school_password_resets set used_at = now()
+        where token_hash = $1 and used_at is null and expires_at > now()
+        returning user_id, school_id`, [tokenHash]
+    )).rows[0];
+    if (!reset) return false;
+
+    const updated = await client.query(
+      `update users u set password_hash = $1
+        where u.id = $2 and u.status = 'active'
+          and exists (
+            select 1 from school_memberships sm
+            join schools s on s.id = sm.school_id
+            where sm.user_id = u.id and sm.school_id = $3
+              and sm.status = 'active' and s.status = 'active'
+          )
+          and not exists (
+            select 1 from platform_admins pa
+            where pa.user_id = u.id and pa.status = 'active'
+          )`,
+      [passwordHash, reset.user_id, reset.school_id]
+    );
+    if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+
+    // Passwords belong to the global user identity, so invalidate every outstanding
+    // school reset token for this user after a successful password change.
+    await client.query(
+      'update school_password_resets set used_at = now() where user_id = $1 and used_at is null',
+      [reset.user_id]
+    );
+    return true;
+  }));
+  if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+  res.json({ message: 'Your school account password has been reset. You can now sign in.' });
+});
+
+router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
+
+router.patch('/profile', authenticate, requireNonParentAccount, async (req, res) => {
+  const { name, phone } = profileSchema.parse(req.body);
+  const profile = await queryOne(
+    `update users
+        set name = $1, phone = $2
+      where id = $3
+      returning id, name, email, phone, preferred_language as "preferredLanguage"`,
+    [name, phone, req.user.id]
+  );
+  if (!profile) throw httpError(404, 'Account not found.');
+  if (!req.user.isPlatformAdmin) {
+    await logActivity(req.user, 'Profile updated', 'Updated account name or phone');
+  }
+  res.json({ user: profile });
+});
+
+router.patch('/language', authenticate, requireNonParentAccount, async (req, res) => {
+  if (req.user.isPlatformAdmin) throw httpError(403, 'Platform accounts do not have school language settings.');
+  const { preferredLanguage } = languageSchema.parse(req.body);
+  await query('update users set preferred_language = $1 where id = $2', [preferredLanguage, req.user.id]);
+  res.json({ preferredLanguage });
+});
+
+router.post('/logout', authenticate, async (req, res) => {
+  if (!req.user.isPlatformAdmin) await logActivity(req.user, 'Logout', 'Signed out');
+  res.json({ ok: true });
+});
+
+router.post('/change-password', authenticate, requireNonParentAccount, async (req, res) => {
+  const { currentPassword, newPassword } = passwordSchema.parse(req.body);
+  const account = await queryOne('select password_hash from users where id = $1', [req.user.id]);
+  if (!account || !(await bcrypt.compare(currentPassword, account.password_hash))) {
+    throw httpError(400, 'Current password is incorrect.');
+  }
+  const newHash = await bcrypt.hash(newPassword, 10);
+  await query('update users set password_hash = $1 where id = $2', [newHash, req.user.id]);
+  if (!req.user.isPlatformAdmin) await logActivity(req.user, 'Password changed');
+  res.json({ ok: true });
+});
+
+export default router;
