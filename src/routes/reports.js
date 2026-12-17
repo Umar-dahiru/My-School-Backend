@@ -750,8 +750,9 @@ function selectedPdfTemplate(req, report) {
   const requested = typeof req.query.template === 'string' ? req.query.template : '';
   const level = String(report.class?.level || '').toLowerCase();
   const defaultTemplate = /nursery|primary/.test(level) ? 'compact' : 'classic';
-  const savedTemplate = report.extras?.layout?.template;
-  const template = requested || savedTemplate || defaultTemplate;
+  const configuredTemplate = report.extras?.layout?.template;
+  const savedTemplate = pdfTemplates[configuredTemplate] ? configuredTemplate : defaultTemplate;
+  const template = requested || savedTemplate;
   if (!pdfTemplates[template]) {
     throw httpError(400, 'The selected report-card template is not supported. Re-save the section layout in Report-card Settings.');
   }
