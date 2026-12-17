@@ -54,3 +54,37 @@ test('500 responses hide database internals while logging safe correlation metad
   assert.equal(JSON.stringify(response).includes('private_column'), false);
   assert.equal(JSON.stringify(response).includes('sensitive database detail'), false);
 });
+
+
+test('500 diagnostics include a bounded JavaScript exception message and stack frames', () => {
+  const originalError = console.error;
+  const logged = [];
+  console.error = entry => logged.push(String(entry));
+  const req = { method: 'GET', path: '/api/reports/class/:id/students', get: () => null };
+  const res = { status() { return this; }, json(body) { return body; } };
+  try {
+    errorHandler(new ReferenceError('reportTemplateMap is not defined'), req, res, () => {});
+  } finally {
+    console.error = originalError;
+  }
+  const diagnostic = JSON.parse(logged[0]);
+  assert.equal(diagnostic.errorClass, 'ReferenceError');
+  assert.equal(diagnostic.diagnosticMessage, 'reportTemplateMap is not defined');
+  assert.ok(Array.isArray(diagnostic.stackFrames));
+});
+
+
+test('diagnostic messages redact credentials and database connection strings', () => {
+  const originalError = console.error;
+  const logged = [];
+  console.error = entry => logged.push(String(entry));
+  const req = { method: 'GET', path: '/api/reports/student/:id/pdf', get: () => null };
+  const res = { status() { return this; }, json(body) { return body; } };
+  try {
+    errorHandler(new Error('request failed for postgres://user:secret@db.example/db Bearer abc123 password=hunter2'), req, res, () => {});
+  } finally {
+    console.error = originalError;
+  }
+  const diagnostic = JSON.parse(logged[0]);
+  assert.doesNotMatch(diagnostic.diagnosticMessage, /secret|abc123|hunter2|postgres:\/\//i);
+});

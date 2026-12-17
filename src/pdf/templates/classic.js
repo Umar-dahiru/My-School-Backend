@@ -3,6 +3,7 @@ import { box, cell, sectionTitle, table, ensureSpace, COLORS } from '../helpers.
 const M = 36;
 const PAGE_WIDTH = 595.28;
 const CONTENT_WIDTH = PAGE_WIDTH - M * 2;
+const colors = doc => doc._reportTheme || COLORS;
 const dash = value => value === null || value === undefined || value === '' ? '—' : String(value);
 const dateText = value => {
   const date = value ? new Date(value) : new Date();
@@ -23,19 +24,19 @@ function drawHeader(doc, data, compact) {
   const name = data.school.name || 'School';
   const nameX = M + logoWidth;
   const nameWidth = CONTENT_WIDTH - logoWidth;
-  doc.font('Helvetica-Bold').fontSize(compact ? 13 : 15).fillColor(COLORS.ink);
+  doc.font('Helvetica-Bold').fontSize(compact ? 13 : 15).fillColor(colors(doc).ink);
   const nameHeight = doc.heightOfString(name, { width: nameWidth - 8, align: 'center', lineGap: 1 });
   doc.text(name, nameX, top, { width: nameWidth, height: 40, align: 'center', lineGap: 1, ellipsis: true });
   const subtitleY = top + Math.max(30, Math.min(42, nameHeight + 2));
-  doc.font('Helvetica').fontSize(8).fillColor(COLORS.muted)
+  doc.font('Helvetica').fontSize(8).fillColor(colors(doc).muted)
     .text('Nigerian Yola', nameX, subtitleY, { width: nameWidth, align: 'center' });
-  doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted)
+  doc.font('Helvetica').fontSize(7).fillColor(colors(doc).muted)
     .text(data.school.address || '', nameX, subtitleY + 11, { width: nameWidth, align: 'center', height: 14, ellipsis: true });
   let y = Math.max(top + 55, subtitleY + 25);
-  box(doc, M, y, CONTENT_WIDTH, compact ? 34 : 38, COLORS.header, COLORS.border);
-  doc.font('Helvetica-Bold').fontSize(compact ? 11 : 12).fillColor(COLORS.ink)
+  box(doc, M, y, CONTENT_WIDTH, compact ? 34 : 38, colors(doc).header, colors(doc).border);
+  doc.font('Helvetica-Bold').fontSize(compact ? 11 : 12).fillColor(colors(doc).ink)
     .text('STUDENT REPORT CARD', M + 6, y + 5, { width: CONTENT_WIDTH - 12, align: 'center' });
-  doc.font('Helvetica').fontSize(8).fillColor(COLORS.muted)
+  doc.font('Helvetica').fontSize(8).fillColor(colors(doc).muted)
     .text(`${data.term} · ${data.session} Session`, M + 6, y + 21, { width: CONTENT_WIDTH - 12, align: 'center' });
   doc._reportCursorY = y + (compact ? 42 : 46);
 }
@@ -55,16 +56,16 @@ function drawStudentInfo(doc, data, compact) {
     const col = index % 4;
     const x = M + col * colWidth;
     const yy = y + row * rowHeight;
-    box(doc, x, yy, colWidth, rowHeight, row % 2 === 0 ? '#f8fafc' : COLORS.white, COLORS.border);
-    doc.font('Helvetica').fontSize(compact ? 5.8 : 6.3).fillColor(COLORS.muted)
+    box(doc, x, yy, colWidth, rowHeight, row % 2 === 0 ? '#f8fafc' : colors(doc).white, colors(doc).border);
+    doc.font('Helvetica').fontSize(compact ? 5.8 : 6.3).fillColor(colors(doc).muted)
       .text(label, x + 4, yy + 4, { width: colWidth - 8, height: 8, ellipsis: true });
-    doc.font('Helvetica-Bold').fontSize(compact ? 6.4 : 7.2).fillColor(COLORS.ink)
+    doc.font('Helvetica-Bold').fontSize(compact ? 6.4 : 7.2).fillColor(colors(doc).ink)
       .text(dash(value), x + 4, yy + 13, { width: colWidth - 8, height: rowHeight - 15, ellipsis: true });
   });
   doc._reportCursorY = y + rowHeight * 2 + (compact ? 5 : 7);
 }
 
-function drawAttendanceAndGrades(doc, data, compact) {
+function drawAttendanceAndGrades(doc, data, compact, layout = {}) {
   const gap = 8;
   const colWidth = (CONTENT_WIDTH - gap) / 2;
   let y = ensureSpace(doc, 120, { continuedTitle: 'REPORT SUMMARY' });
@@ -73,12 +74,13 @@ function drawAttendanceAndGrades(doc, data, compact) {
   const headingH = sectionTitle(doc, 'Attendance Summary', leftX, y, colWidth, compact);
   sectionTitle(doc, 'Key to Grades', rightX, y, colWidth, compact);
   const attendance = data.attendance || {};
-  const attendanceRows = [
+  const attendanceRows = layout.attendanceSummary === false ? [] : [
     ['Days school opened', attendance.opened], ['Present', attendance.present], ['Late', attendance.late],
     ['Absent', attendance.absent], ['Attendance %', attendance.percent == null ? '—' : `${attendance.percent}%`],
     ['Status', attendance.status]
   ];
-  const gradeRows = data.gradeKey || [];
+  const gradeRows = layout.gradeKey === false ? [] : (data.gradeKey || []);
+  if (!attendanceRows.length && !gradeRows.length) return;
   const rowHeight = compact ? 13 : 15;
   const rowCount = Math.max(attendanceRows.length, gradeRows.length);
   for (let i = 0; i < rowCount; i += 1) {
@@ -109,7 +111,7 @@ function drawPerformance(doc, data, compact) {
     const col = index < 4 ? 0 : 1;
     const x = M + col * (CONTENT_WIDTH / 2);
     const yy = y + row * rowHeight;
-    cell(doc, label, x, yy, leftW, rowHeight, { fill: COLORS.header, size: compact ? 5.8 : 6.2, padding: 3 });
+    cell(doc, label, x, yy, leftW, rowHeight, { fill: colors(doc).header, size: compact ? 5.8 : 6.2, padding: 3 });
     cell(doc, dash(value), x + leftW, yy, CONTENT_WIDTH / 2 - leftW, rowHeight, { bold: true, size: compact ? 5.8 : 6.2, padding: 3 });
   });
   doc._reportCursorY = y + 4 * rowHeight + (compact ? 5 : 7);
@@ -122,11 +124,11 @@ function drawComments(doc, data, compact) {
   const headerY = sectionTitle(doc, 'Class Teacher’s Comment', M, y, colWidth, compact);
   sectionTitle(doc, 'Principal’s Comment', M + colWidth + gap, y, colWidth, compact);
   const boxHeight = compact ? 58 : 64;
-  box(doc, M, headerY, colWidth, boxHeight, COLORS.white, COLORS.border);
-  box(doc, M + colWidth + gap, headerY, colWidth, boxHeight, COLORS.white, COLORS.border);
-  doc.font('Helvetica').fontSize(compact ? 6 : 6.8).fillColor(COLORS.ink)
+  box(doc, M, headerY, colWidth, boxHeight, colors(doc).white, colors(doc).border);
+  box(doc, M + colWidth + gap, headerY, colWidth, boxHeight, colors(doc).white, colors(doc).border);
+  doc.font('Helvetica').fontSize(compact ? 6 : 6.8).fillColor(colors(doc).ink)
     .text(dash(data.teacherComment), M + 5, headerY + 5, { width: colWidth - 10, height: 22, ellipsis: true });
-  doc.font('Helvetica').fontSize(compact ? 6 : 6.8).fillColor(COLORS.ink)
+  doc.font('Helvetica').fontSize(compact ? 6 : 6.8).fillColor(colors(doc).ink)
     .text(dash(data.principalComment), M + colWidth + gap + 5, headerY + 5, { width: colWidth - 10, height: 22, ellipsis: true });
   const signY = headerY + boxHeight - 24;
   const drawSignature = (source, x) => {
@@ -135,9 +137,9 @@ function drawComments(doc, data, compact) {
   };
   drawSignature(data.teacherSignature, M + 5);
   drawSignature(data.principalSignature, M + colWidth + gap + 5);
-  doc.moveTo(M + 5, signY + 12).lineTo(M + colWidth - 5, signY + 12).lineWidth(0.6).strokeColor(COLORS.border).stroke();
-  doc.moveTo(M + colWidth + gap + 5, signY + 12).lineTo(M + 2 * colWidth + gap - 5, signY + 12).lineWidth(0.6).strokeColor(COLORS.border).stroke();
-  doc.font('Helvetica').fontSize(5.8).fillColor(COLORS.muted)
+  doc.moveTo(M + 5, signY + 12).lineTo(M + colWidth - 5, signY + 12).lineWidth(0.6).strokeColor(colors(doc).border).stroke();
+  doc.moveTo(M + colWidth + gap + 5, signY + 12).lineTo(M + 2 * colWidth + gap - 5, signY + 12).lineWidth(0.6).strokeColor(colors(doc).border).stroke();
+  doc.font('Helvetica').fontSize(5.8).fillColor(colors(doc).muted)
     .text('Class Teacher Signature', M + 5, signY + 14, { width: colWidth - 10, align: 'left' })
     .text(`Date: ${dateText(data.dateIssued)}`, M + 5, signY + 14, { width: colWidth - 10, align: 'right' })
     .text('Principal Signature', M + colWidth + gap + 5, signY + 14, { width: colWidth - 10, align: 'left' })
@@ -146,10 +148,14 @@ function drawComments(doc, data, compact) {
 }
 
 export default function drawClassic(doc, data, options = {}) {
-  const compact = Boolean(options.compact);
+  const layout = options.layout || {};
+  const density = options.density || layout.density || 'comfortable';
+  const compact = Boolean(options.compact || density === 'compact' || density === 'condensed');
+  if (options.theme) doc._reportTheme = options.theme;
   if (!doc._reportCursorY) doc._reportCursorY = M;
-  drawHeader(doc, data, compact);
-  drawStudentInfo(doc, data, compact);
+  if (layout.header !== false) drawHeader(doc, data, compact);
+  if (layout.studentInfo !== false) drawStudentInfo(doc, data, compact);
+  if (layout.subjectResults !== false) {
   let y = ensureSpace(doc, 50, { continuedTitle: 'SUBJECT RESULTS' });
   y = sectionTitle(doc, 'Subject Results', M, y, CONTENT_WIDTH, compact);
   const columns = [
@@ -169,11 +175,18 @@ export default function drawClassic(doc, data, options = {}) {
   }));
   y = table(doc, columns, rows, M, y, { width: CONTENT_WIDTH, rowHeight: compact ? 15 : 18, headerHeight: compact ? 18 : 21, compact });
   doc._reportCursorY = y + 7;
-  drawAttendanceAndGrades(doc, data, compact);
-  drawPerformance(doc, data, compact);
-  drawComments(doc, data, compact);
+  }
+  drawAttendanceAndGrades(doc, data, compact, layout);
+  if (layout.subjectSummary !== false) drawPerformance(doc, data, compact);
+  if (layout.classTeacherComment !== false || layout.principalComment !== false || layout.principalSignature !== false) {
+    const comments = { ...data };
+    if (layout.classTeacherComment === false) comments.teacherComment = '';
+    if (layout.principalComment === false) comments.principalComment = '';
+    if (layout.principalSignature === false) comments.principalSignature = null;
+    drawComments(doc, comments, compact);
+  }
   const footerY = Math.min(doc.page.height - 28, doc._reportCursorY + 4);
-  doc.moveTo(M, footerY).lineTo(PAGE_WIDTH - M, footerY).lineWidth(1.2).strokeColor(COLORS.green).stroke();
-  doc.font('Helvetica-Oblique').fontSize(7).fillColor(COLORS.muted)
+  doc.moveTo(M, footerY).lineTo(PAGE_WIDTH - M, footerY).lineWidth(1.2).strokeColor(colors(doc).green).stroke();
+  doc.font('Helvetica-Oblique').fontSize(7).fillColor(colors(doc).muted)
     .text('Together for a Brighter Future', M, footerY + 5, { width: CONTENT_WIDTH, align: 'center' });
 }

@@ -5,7 +5,6 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
-import { streamReportPdf as streamLegacyReportPdf } from '../utils/reportPdf.js';
 import { streamTemplateReportPdf } from '../pdf/render.js';
 import pdfTemplates from '../pdf/templates/index.js';
 import { adminOnly } from '../middleware/auth.js';
@@ -594,7 +593,22 @@ router.get('/class/:classId/students', async (req, res) => {
     throw httpError(403, 'This is not one of your classes.');
   }
 
-  res.json({ data: await findClassStudents(req.params.classId, year, term) });
+  const classRow = await queryOne(
+    'select level from classes where school_id = $1 and id = $2',
+    [currentTenantId(), req.params.classId]
+  );
+  if (!classRow) throw httpError(404, 'Class not found.');
+  const layoutRow = await queryOne(
+    'select sections from report_level_layouts where school_id = $1 and level = $2',
+    [currentTenantId(), canonicalLevel(classRow.level)]
+  );
+  const savedLayout = layoutRow?.sections || {};
+  const template = pdfTemplates[savedLayout.template] ? savedLayout.template : 'classic';
+  const density = ['comfortable', 'compact', 'condensed'].includes(savedLayout.density) ? savedLayout.density : 'comfortable';
+  res.json({
+    data: await findClassStudents(req.params.classId, year, term),
+    layout: { template, density },
+  });
 });
 
 
@@ -736,9 +750,11 @@ function selectedPdfTemplate(req, report) {
   const requested = typeof req.query.template === 'string' ? req.query.template : '';
   const level = String(report.class?.level || '').toLowerCase();
   const defaultTemplate = /nursery|primary/.test(level) ? 'compact' : 'classic';
-  const template = requested || defaultTemplate;
+  const configuredTemplate = report.extras?.layout?.template;
+  const savedTemplate = pdfTemplates[configuredTemplate] ? configuredTemplate : defaultTemplate;
+  const template = requested || savedTemplate;
   if (!pdfTemplates[template]) {
-    throw httpError(400, 'Unknown report-card template. Choose classic or compact.');
+    throw httpError(400, 'The selected report-card template is not supported. Re-save the section layout in Report-card Settings.');
   }
   return template;
 }
@@ -800,8 +816,9 @@ async function cardEntries(school, report, folder = '') {
   const entries = [];
 
   for (const card of report.students) {
+    const template = report.extras?.layout?.template || 'classic';
     const data = await renderToBuffer((out) =>
-      streamLegacyReportPdf(out, { school, report, cards: [card], fileName: card.student.name })
+      streamTemplateReportPdf(out, { school, report, cards: [card], template, fileName: card.student.name })
     );
 
     entries.push({
