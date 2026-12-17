@@ -7,6 +7,7 @@ import { canViewClass } from '../utils/access.js';
 import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
 import { streamReportPdf as streamLegacyReportPdf } from '../utils/reportPdf.js';
 import { streamTemplateReportPdf } from '../pdf/render.js';
+import pdfTemplates from '../pdf/templates/index.js';
 import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
@@ -736,7 +737,7 @@ function selectedPdfTemplate(req, report) {
   const level = String(report.class?.level || '').toLowerCase();
   const defaultTemplate = /nursery|primary/.test(level) ? 'compact' : 'classic';
   const template = requested || defaultTemplate;
-  if (!['classic', 'compact'].includes(template)) {
+  if (!pdfTemplates[template]) {
     throw httpError(400, 'Unknown report-card template. Choose classic or compact.');
   }
   return template;
