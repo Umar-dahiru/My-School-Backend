@@ -94,6 +94,7 @@ function pageCount(buffer) {
 test('14-subject report with three missing results counts only recorded scores and fits one page', async () => {
   const { school, report, card } = fixture(14, [1, 5, 10]);
   const data = buildStudentReportData(school, report, card);
+  assert.equal(data.school.address, 'Nigerian Yola');
   assert.equal(data.summary.totalSubjects, 14);
   assert.equal(data.summary.withResults, 11);
   assert.equal(data.summary.passed + data.summary.failed, 11);
