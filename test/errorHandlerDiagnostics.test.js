@@ -72,3 +72,19 @@ test('500 diagnostics include a bounded JavaScript exception message and stack f
   assert.equal(diagnostic.diagnosticMessage, 'reportTemplateMap is not defined');
   assert.ok(Array.isArray(diagnostic.stackFrames));
 });
+
+
+test('diagnostic messages redact credentials and database connection strings', () => {
+  const originalError = console.error;
+  const logged = [];
+  console.error = entry => logged.push(String(entry));
+  const req = { method: 'GET', path: '/api/reports/student/:id/pdf', get: () => null };
+  const res = { status() { return this; }, json(body) { return body; } };
+  try {
+    errorHandler(new Error('request failed for postgres://user:secret@db.example/db Bearer abc123 password=hunter2'), req, res, () => {});
+  } finally {
+    console.error = originalError;
+  }
+  const diagnostic = JSON.parse(logged[0]);
+  assert.doesNotMatch(diagnostic.diagnosticMessage, /secret|abc123|hunter2|postgres:\/\//i);
+});

@@ -5,7 +5,6 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
-import { streamReportPdf as streamLegacyReportPdf } from '../utils/reportPdf.js';
 import { streamTemplateReportPdf } from '../pdf/render.js';
 import pdfTemplates from '../pdf/templates/index.js';
 import { adminOnly } from '../middleware/auth.js';

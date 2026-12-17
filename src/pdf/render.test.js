@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { buildStudentReportData, streamTemplateReportPdf } from './render.js';
+import templates from './templates/index.js';
 
 const gradingConfig = {
   caCount: 3,
@@ -108,4 +109,24 @@ test('rejects an unknown template before streaming', () => {
   assert.throws(() => streamTemplateReportPdf(sink, {
     school, report, cards: [fixture()], template: '../classic', fileName: 'invalid'
   }), /Unknown report-card template/);
+});
+
+
+test('registers and renders all seven section-configurable report templates', async () => {
+  assert.deepEqual(Object.keys(templates).sort(), [
+    'classic', 'compact', 'heritage', 'ledger', 'minimal', 'modern', 'nursery'
+  ]);
+  for (const template of Object.keys(templates)) {
+    const sink = new PassThrough();
+    sink.setHeader = () => {};
+    const chunks = [];
+    sink.on('data', chunk => chunks.push(chunk));
+    const ended = new Promise((resolve, reject) => { sink.once('end', resolve); sink.once('error', reject); });
+    streamTemplateReportPdf(sink, {
+      school, report: { ...report, extras: { signature: { image: null }, layout: { template, density: 'comfortable' } } },
+      cards: [fixture(10, false)], template, fileName: template
+    });
+    await ended;
+    assert.ok(Buffer.concat(chunks).toString('latin1').startsWith('%PDF-'), template);
+  }
 });

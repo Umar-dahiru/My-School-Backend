@@ -149,7 +149,8 @@ function drawComments(doc, data, compact) {
 
 export default function drawClassic(doc, data, options = {}) {
   const layout = options.layout || {};
-  const compact = Boolean(options.compact || options.density === 'compact' || options.density === 'condensed');
+  const density = options.density || layout.density || 'comfortable';
+  const compact = Boolean(options.compact || density === 'compact' || density === 'condensed');
   if (options.theme) doc._reportTheme = options.theme;
   if (!doc._reportCursorY) doc._reportCursorY = M;
   if (layout.header !== false) drawHeader(doc, data, compact);
