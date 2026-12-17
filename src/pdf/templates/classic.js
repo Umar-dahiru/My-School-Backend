@@ -118,7 +118,7 @@ function drawHeader(doc, data) {
   return titleY + 32;
 }
 
-function infoCell(doc, label, value, x, y, width, height) {
+function infoCell(doc, label, value, x, y, width, height, options = {}) {
   box(doc, x, y, width, height, colors(doc).white, colors(doc).border);
   drawText(doc, label, x + 5, y + 2, width - 10, 9, {
     size: 8.5,
@@ -127,37 +127,35 @@ function infoCell(doc, label, value, x, y, width, height) {
   drawText(doc, dash(value), x + 5, y + 11, width - 10, height - 12, {
     size: 10.5,
     bold: true,
-    ellipsis: true,
+    ellipsis: options.ellipsis !== false,
+    lineBreak: Boolean(options.lineBreak),
   });
 }
 
 function drawStudentInfo(doc, data, y) {
   y = sectionTitle(doc, 'Student Information', M, y, CONTENT_WIDTH, SECTION_H);
-  const col = CONTENT_WIDTH / 4;
-  const rowH = 22;
   const student = data.student || {};
-  const position = data.classPosition || 'Pending';
-  const fields = [
-    { label: 'Student Name', value: student.name || '—', row: 0, col: 0, span: 2 },
-    { label: 'Admission No.', value: student.admissionNo, row: 0, col: 2, span: 1 },
-    { label: 'Gender', value: student.gender, row: 0, col: 3, span: 1 },
-    { label: 'Class / Section', value: student.className, row: 1, col: 0, span: 1 },
-    { label: 'Education Level', value: student.level, row: 1, col: 1, span: 1 },
-    { label: 'Class Position', value: position, row: 1, col: 2, span: 1 },
-    { label: 'Promotion', value: data.promotion, row: 1, col: 3, span: 1 },
-  ];
-  fields.forEach((field) => {
-    infoCell(
-      doc,
-      field.label,
-      field.value,
-      M + field.col * col,
-      y + field.row * rowH,
-      col * field.span,
-      rowH,
-    );
+  const nameHeight = 28;
+  const detailHeight = 22;
+  infoCell(doc, 'Student Name', student.name || '—', M, y, CONTENT_WIDTH, nameHeight, {
+    ellipsis: false,
+    lineBreak: true,
   });
-  return y + rowH * 2 + 4;
+
+  const columns = [
+    { label: 'Admission No.', value: student.admissionNo, ratio: 0.24 },
+    { label: 'Gender', value: student.gender, ratio: 0.14 },
+    { label: 'Class / Level', value: [student.className, student.level].filter(Boolean).join(' · '), ratio: 0.23 },
+    { label: 'Class Position', value: data.classPosition || 'Pending', ratio: 0.16 },
+    { label: 'Promotion', value: data.promotion, ratio: 0.23 },
+  ];
+  let x = M;
+  columns.forEach((column) => {
+    const width = CONTENT_WIDTH * column.ratio;
+    infoCell(doc, column.label, column.value, x, y + nameHeight, width, detailHeight);
+    x += width;
+  });
+  return y + nameHeight + detailHeight + 4;
 }
 
 function attendanceRows(data) {
