@@ -56,10 +56,10 @@ test('normalizes each enrolled subject, including a blank Geography result', () 
   assert.equal(data.summary.totalSubjects, 12);
   assert.equal(data.summary.passed, 11);
   assert.equal(data.summary.failed, 0);
-  assert.equal(data.summary.overallTotal, 'Pending — incomplete results');
-  assert.equal(data.summary.average, 'Pending — incomplete results');
-  assert.equal(data.summary.grade, 'Pending — incomplete results');
-  assert.equal(data.summary.position, 'Pending — incomplete results');
+  assert.equal(data.summary.overallTotal, 'Pending');
+  assert.equal(data.summary.average, 'Pending');
+  assert.equal(data.summary.grade, 'Pending');
+  assert.equal(data.summary.position, 'Pending');
 });
 
 test('uses the student subject count and computes complete result summaries', () => {
