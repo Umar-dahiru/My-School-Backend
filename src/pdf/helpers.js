@@ -32,6 +32,7 @@ export function cell(doc, value, x, y, width, height, options = {}) {
     padding = 4,
     border = theme.border,
     font = null,
+    ellipsis = true,
   } = options;
 
   // Draw the complete cell before drawing any text. A single fillAndStroke
@@ -53,7 +54,7 @@ export function cell(doc, value, x, y, width, height, options = {}) {
     height: height,
     align,
     lineBreak: false,
-    ellipsis: true,
+    ellipsis,
   });
   doc.restore();
 }
