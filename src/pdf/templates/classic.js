@@ -480,7 +480,6 @@ export default function drawClassic(doc, data = {}, options = {}) {
     if (showSubjects) {
       const rowHeight = calculateRowHeight(data, layout, y, chunks[0].length, true);
       y = drawSubjectPage(doc, data, chunks[0], y, rowHeight, false);
-      y += 4;
     }
     y = drawSummaryAndComments(doc, data, layout, y);
     doc._reportCursorY = y;
@@ -500,7 +499,6 @@ export default function drawClassic(doc, data = {}, options = {}) {
     const measuredStartY = continuation ? y + 32 : y;
     const rowHeight = calculateRowHeight(data, layout, measuredStartY, chunk.length, finalChunk);
     y = drawSubjectPage(doc, data, chunk, y, rowHeight, continuation);
-    y += 4;
     if (finalChunk) y = drawSummaryAndComments(doc, data, layout, y);
     doc._reportCursorY = y;
     drawFooter(doc);
