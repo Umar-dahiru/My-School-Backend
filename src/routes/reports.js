@@ -674,58 +674,6 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
 
 
 // ---------------------------------------------------------------
-// Browser-rendered report cards.
-// These endpoints return the same tenant-scoped, approval-aware report data
-// used by the PDF renderer, including every setting needed by the print sheet.
-// ---------------------------------------------------------------
-router.get('/class/:classId/print-data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  if (!(await canViewClass(req.user, req.params.classId))) {
-    throw httpError(403, 'This is not one of your classes.');
-  }
-
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, {
-    onlyApproved,
-    withExtras: true,
-  });
-  if (report.students.length === 0) {
-    throw httpError(404, 'This class has no students for that session.');
-  }
-  assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report data prepared for browser printing', `${report.class.name} (class), ${term} ${year}`);
-  res.json({ school: await loadSchool(true), report });
-});
-
-router.get('/student/:id/print-data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  const student = await queryOne(
-    'select class_id from students where school_id = $1 and id = $2',
-    [currentTenantId(), req.params.id]
-  );
-  if (!student) throw httpError(404, 'Student not found.');
-
-  const classId = req.query.classId || student.class_id;
-  if (!(await canViewClass(req.user, classId))) {
-    throw httpError(403, 'This student is not in one of your assigned classes.');
-  }
-
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(classId, year, term, {
-    onlyApproved,
-    withExtras: true,
-  });
-  const card = report.students.find((row) => row.student.id === req.params.id);
-  if (!card) throw httpError(404, 'This student has no report for that class and period.');
-  assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report data prepared for browser printing', `${card.student.name} (student), ${term} ${year}`);
-  res.json({ school: await loadSchool(true), report: { ...report, students: [card] } });
-});
-
-
-// ---------------------------------------------------------------
 // JSON reports (used by the "Check missing scores" screen)
 // ---------------------------------------------------------------
 router.get('/class/:classId', async (req, res) => {
