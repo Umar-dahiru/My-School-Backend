@@ -371,8 +371,6 @@ function drawComments(doc, data, layout, y) {
 
 function drawFooter(doc) {
   const y = doc.page.height - M - 16;
-  doc.save().lineWidth(0.8).strokeColor(colors(doc).green)
-    .moveTo(M, y - 4).lineTo(doc.page.width - M, y - 4).stroke().restore();
   drawText(doc, 'Together for a Brighter Future', M, y, CONTENT_WIDTH, 12, {
     size: 8.5,
     color: colors(doc).muted,
