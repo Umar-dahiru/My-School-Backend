@@ -6,7 +6,7 @@ const CONTENT_WIDTH = PAGE_WIDTH - M * 2;
 const dash = value => value === null || value === undefined || value === '' ? '—' : String(value);
 const dateText = value => {
   const date = value ? new Date(value) : new Date();
-  return Number.isNaN(date.getTime()) ? new Date().toLocaleDateString('en-GB') : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? new Date().toLocaleDateString('en-GB') : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 };
 const ordinal = value => {
   const n = Number(value);
