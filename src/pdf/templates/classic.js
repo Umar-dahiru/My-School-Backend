@@ -347,7 +347,7 @@ function drawComments(doc, data, layout, y) {
   if (showTeacher) {
     drawCommentColumn(doc, {
       title: 'Class Teacher’s Comment',
-      comment: data.teacherComment,
+      comment: data.teacherComment || (layout.headTeacherComment !== false ? data.headTeacherComment : ''),
       signature: data.teacherSignatureBuffer,
       x: M,
       y,
