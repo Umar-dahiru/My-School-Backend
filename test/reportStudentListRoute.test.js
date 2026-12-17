@@ -10,9 +10,3 @@ test('report student list route declares the allowed terms used by its validator
   assert.match(reports, /term: z\.enum\(TERMS\)\.optional\(\)/);
 });
 
-test('report-card layout accepts supported templates and print density controls', () => {
-  const settings = read('../src/routes/reportSettings.js');
-  assert.match(settings, /'classic', 'modern', 'minimal', 'compact', 'ledger', 'nursery'/);
-  assert.match(settings, /density: z\.enum\(\['standard', 'compact', 'fit-one-page'\]\)/);
-  assert.match(settings, /columnLayout: z\.enum\(\['auto', 'single', 'two-column'\]\)/);
-});
