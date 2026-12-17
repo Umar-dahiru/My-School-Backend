@@ -99,7 +99,7 @@ function drawAttendanceAndGrades(doc, data, compact) {
 }
 
 function drawPerformance(doc, data, compact) {
-  let y = ensureSpace(doc, 78, { continuedTitle: 'SUBJECT PERFORMANCE SUMMARY' });
+  let y = ensureSpace(doc, 90, { continuedTitle: 'SUBJECT PERFORMANCE SUMMARY' });
   y = sectionTitle(doc, 'Subject Performance Summary', M, y, CONTENT_WIDTH, compact);
   const summary = data.summary || {};
   const rows = [
