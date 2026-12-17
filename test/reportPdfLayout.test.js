@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import PDFDocument from 'pdfkit';
+import { PassThrough } from 'node:stream';
 import drawClassic from '../src/pdf/templates/classic.js';
-import { buildStudentReportData } from '../src/pdf/render.js';
+import { buildStudentReportData, streamTemplateReportPdf } from '../src/pdf/render.js';
 
 const LAYOUT = {
   header: true,
@@ -137,4 +138,49 @@ test('report data builder safely handles missing student records and attendance'
   assert.equal(data.summary.withResults, 0);
   assert.equal(data.summary.passed + data.summary.failed, 0);
   assert.equal(data.attendance.status, 'Not available');
+});
+
+
+test('42-student class PDF streams all pages and reports elapsed time and file size', async () => {
+  const { school, report, card } = fixture(10);
+  const cards = Array.from({ length: 42 }, (_, index) => ({
+    ...card,
+    student: {
+      ...card.student,
+      id: 'student-' + index,
+      name: 'Student ' + String(index + 1).padStart(2, '0'),
+    },
+  }));
+  report.students = cards;
+
+  const response = new PassThrough();
+  response.headers = {};
+  response.setHeader = (name, value) => { response.headers[name] = value; };
+  const chunks = [];
+  const output = new Promise((resolve, reject) => {
+    response.on('data', (chunk) => chunks.push(chunk));
+    response.on('end', () => resolve(Buffer.concat(chunks)));
+    response.on('error', reject);
+  });
+
+  const started = performance.now();
+  streamTemplateReportPdf(response, {
+    school,
+    report,
+    cards,
+    template: 'classic',
+    fileName: 'SS1B-First-Term-2026-2027',
+  });
+  const buffer = await output;
+  const durationMs = Math.round(performance.now() - started);
+  const pages = pageCount(buffer);
+
+  console.info('Synthetic 42-student report PDF benchmark', {
+    durationMs,
+    fileSizeBytes: buffer.length,
+    pages,
+  });
+  assert.equal(pages, 42);
+  assert.ok(buffer.length > 1000);
+  assert.equal(response.headers['X-Report-Card-Count'], '42');
 });
