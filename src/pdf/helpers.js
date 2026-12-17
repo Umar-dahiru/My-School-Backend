@@ -1,4 +1,5 @@
 const COLORS = { ink: '#172033', muted: '#647082', border: '#cbd5e1', header: '#e8eef5', green: '#2f7a5f', white: '#ffffff' };
+const palette = doc => doc._reportTheme || COLORS;
 
 export function box(doc, x, y, width, height, fill = null, stroke = COLORS.border) {
   if (fill) doc.save().fillColor(fill).rect(x, y, width, height).fill().restore();
@@ -6,7 +7,8 @@ export function box(doc, x, y, width, height, fill = null, stroke = COLORS.borde
 }
 
 export function cell(doc, value, x, y, width, height, options = {}) {
-  const { fill = null, color = COLORS.ink, bold = false, align = 'left', size = 7.5, padding = 4, border = COLORS.border } = options;
+  const theme = palette(doc);
+  const { fill = null, color = theme.ink, bold = false, align = 'left', size = 7.5, padding = 4, border = theme.border } = options;
   box(doc, x, y, width, height, fill, border);
   doc.save().font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color)
     .text(String(value ?? '—'), x + padding, y + 2, {
@@ -17,9 +19,10 @@ export function cell(doc, value, x, y, width, height, options = {}) {
 }
 
 export function sectionTitle(doc, title, x, y, width, compact = false) {
+  const theme = palette(doc);
   const height = compact ? 17 : 19;
-  doc.save().fillColor(COLORS.green).rect(x, y, width, height).fill()
-    .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(COLORS.white)
+  doc.save().fillColor(theme.green).rect(x, y, width, height).fill()
+    .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.white)
     .text(String(title).toUpperCase(), x + 6, y + 4, { width: width - 12, height: height - 6, ellipsis: true, lineBreak: false })
     .restore();
   return y + height;
@@ -33,13 +36,14 @@ export function ensureSpace(doc, needed, options = {}) {
   doc.addPage({ size: 'A4', margin: 36 });
   doc._reportCursorY = top;
   if (options.continuedTitle) {
-    doc.save().font('Helvetica-Bold').fontSize(7).fillColor(COLORS.muted)
+    doc.save().font('Helvetica-Bold').fontSize(7).fillColor(palette(doc).muted)
       .text(options.continuedTitle, 36, 20, { width: doc.page.width - 72, align: 'right' }).restore();
   }
   return top;
 }
 
 export function table(doc, columns, rows, x, y, options = {}) {
+  const theme = palette(doc);
   const width = options.width ?? doc.page.width - x - 36;
   const rowHeight = options.rowHeight ?? 18;
   const headerHeight = options.headerHeight ?? 21;
@@ -49,8 +53,8 @@ export function table(doc, columns, rows, x, y, options = {}) {
     let xx = x;
     columns.forEach((column, index) => {
       cell(doc, column.label, xx, y, widths[index], headerHeight, {
-        fill: COLORS.green, color: COLORS.white, bold: true, align: column.align || 'center',
-        size: compact ? 6.4 : 7, padding: 2, border: COLORS.green
+        fill: theme.green, color: theme.white, bold: true, align: column.align || 'center',
+        size: compact ? 6.4 : 7, padding: 2, border: theme.green
       });
       xx += widths[index];
     });
@@ -62,7 +66,7 @@ export function table(doc, columns, rows, x, y, options = {}) {
       doc.addPage({ size: 'A4', margin: 36 });
       y = 36;
       doc._reportCursorY = y;
-      doc.save().font('Helvetica-Bold').fontSize(7).fillColor(COLORS.muted)
+      doc.save().font('Helvetica-Bold').fontSize(7).fillColor(theme.muted)
         .text('SUBJECT RESULTS — CONTINUED', x, 20, { width, align: 'right' }).restore();
       drawHeader();
     }
@@ -70,7 +74,7 @@ export function table(doc, columns, rows, x, y, options = {}) {
     columns.forEach((column, index) => {
       const value = Array.isArray(row) ? row[index] : row[column.key];
       cell(doc, value, xx, y, widths[index], rowHeight, {
-        fill: rowIndex % 2 === 0 ? '#f8fafc' : COLORS.white,
+        fill: rowIndex % 2 === 0 ? '#f8fafc' : theme.white,
         bold: Boolean(column.bold), align: column.align || 'left',
         size: compact ? 6.2 : (index === columns.length - 1 ? 6.4 : 7), padding: 2
       });

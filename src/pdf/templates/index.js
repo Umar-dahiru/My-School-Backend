@@ -1,6 +1,12 @@
-// Template registry: add a new template by creating a file in this folder and adding one import entry here.
-// Template keys are fixed server-side; never derive module paths from request parameters.
-import classic from './classic.js';
-import compact from './compact.js';
+// Fixed report-card template registry. Each design shares the normalized report data contract.
+import drawClassic from './classic.js';
 
-export default Object.freeze({ classic, compact });
+export default Object.freeze({
+  classic: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#172033","muted":"#647082","border":"#cbd5e1","header":"#e8eef5","green":"#2f7a5f","white":"#ffffff"}, compact: false }),
+  modern: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#14213d","muted":"#52647c","border":"#c8d7ea","header":"#e7f0ff","green":"#1d4ed8","white":"#ffffff"}, compact: false }),
+  minimal: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#111827","muted":"#6b7280","border":"#d1d5db","header":"#f3f4f6","green":"#374151","white":"#ffffff"}, compact: false }),
+  compact: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#172033","muted":"#647082","border":"#cbd5e1","header":"#e8eef5","green":"#2f7a5f","white":"#ffffff"}, compact: true }),
+  ledger: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#111827","muted":"#4b5563","border":"#6b7280","header":"#e5e7eb","green":"#1f2937","white":"#ffffff"}, compact: false }),
+  heritage: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#172033","muted":"#596579","border":"#c9b77a","header":"#f4efdf","green":"#142b4a","white":"#ffffff"}, compact: false }),
+  nursery: (doc, data, options = {}) => drawClassic(doc, data, { ...options, theme: {"ink":"#253047","muted":"#667085","border":"#d8dbe8","header":"#fff0e6","green":"#8b6bb1","white":"#ffffff"}, compact: false }),
+});

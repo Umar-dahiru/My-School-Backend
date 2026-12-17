@@ -32,6 +32,25 @@ const DUPLICATE_MESSAGES = {
 /**
  * One place that turns every error into a clean JSON response.
  */
+function safeDiagnosticMessage(error) {
+  let message = String(error?.message || '');
+  message = message
+    .replace(/postgres(?:ql)?:\\/\\/[^\\s]+/gi, '[redacted database URL]')
+    .replace(/bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
+    .replace(/(password|token|secret|authorization)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
+    .replace(/\\s+/g, ' ')
+    .trim();
+  if (error?.code && /\\b(select|insert|update|delete|alter|create|drop)\\b/i.test(message)) {
+    return 'Database operation failed.';
+  }
+  return message.slice(0, 240);
+}
+
+function safeStackFrames(error) {
+  return String(error?.stack || '').split('\\n').slice(1, 5)
+    .map(line => line.trim().replace(/\\s+/g, ' ').slice(0, 180));
+}
+
 function classifyServerError(error) {
   const message = String(error?.message || '').toLowerCase();
   if (/invalid input syntax.*uuid/.test(message)) return 'invalid_tenant_identifier';
@@ -98,6 +117,8 @@ export function errorHandler(error, req, res, _next) {
       constraint: error.constraint || null,
       errorClass: error.name || 'Error',
       messageCategory: classifyServerError(error),
+      diagnosticMessage: safeDiagnosticMessage(error),
+      stackFrames: safeStackFrames(error),
     }));
   }
 

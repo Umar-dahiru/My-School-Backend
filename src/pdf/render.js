@@ -84,7 +84,7 @@ export function streamTemplateReportPdf(res, { school, report, cards, template =
       doc.addPage({ size: 'A4', margin: 36 });
       doc._reportCursorY = 36;
     }
-    draw(doc, card);
+    draw(doc, card, { layout: report.extras?.layout || {} });
   });
   doc.end();
   return doc;
