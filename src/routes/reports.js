@@ -5,7 +5,9 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
-import { streamReportPdf } from '../utils/reportPdf.js';
+import { streamReportPdf as streamLegacyReportPdf } from '../utils/reportPdf.js';
+import { streamTemplateReportPdf } from '../pdf/render.js';
+import pdfTemplates from '../pdf/templates/index.js';
 import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { createZip } from '../utils/zipWriter.js';
@@ -255,6 +257,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       student,
       totalStudents: students.length,
       records,
+      enrolledSubjects: [...enrolled.entries()].map(([subjectId, subject]) => ({ subjectId, subject })),
       subjectsCount: enrolled.size,
       total,
       average: roundedAverage,
@@ -672,58 +675,6 @@ router.put('/class/:classId/head-teacher', adminOnly, async (req, res) => {
 
 
 // ---------------------------------------------------------------
-// Browser-rendered report cards.
-// These endpoints return the same tenant-scoped, approval-aware report data
-// used by the PDF renderer, including every setting needed by the print sheet.
-// ---------------------------------------------------------------
-router.get('/class/:classId/print-data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  if (!(await canViewClass(req.user, req.params.classId))) {
-    throw httpError(403, 'This is not one of your classes.');
-  }
-
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, {
-    onlyApproved,
-    withExtras: true,
-  });
-  if (report.students.length === 0) {
-    throw httpError(404, 'This class has no students for that session.');
-  }
-  assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report data prepared for browser printing', `${report.class.name} (class), ${term} ${year}`);
-  res.json({ school: await loadSchool(true), report });
-});
-
-router.get('/student/:id/print-data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  const student = await queryOne(
-    'select class_id from students where school_id = $1 and id = $2',
-    [currentTenantId(), req.params.id]
-  );
-  if (!student) throw httpError(404, 'Student not found.');
-
-  const classId = req.query.classId || student.class_id;
-  if (!(await canViewClass(req.user, classId))) {
-    throw httpError(403, 'This student is not in one of your assigned classes.');
-  }
-
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(classId, year, term, {
-    onlyApproved,
-    withExtras: true,
-  });
-  const card = report.students.find((row) => row.student.id === req.params.id);
-  if (!card) throw httpError(404, 'This student has no report for that class and period.');
-  assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report data prepared for browser printing', `${card.student.name} (student), ${term} ${year}`);
-  res.json({ school: await loadSchool(true), report: { ...report, students: [card] } });
-});
-
-
-// ---------------------------------------------------------------
 // JSON reports (used by the "Check missing scores" screen)
 // ---------------------------------------------------------------
 router.get('/class/:classId', async (req, res) => {
@@ -778,70 +729,64 @@ router.get('/student/:id', async (req, res) => {
 
 
 // ---------------------------------------------------------------
-// PDF reports (used for preview, print and download)
+// Server-generated report-card PDFs. The selected template is resolved
+// from a fixed registry; request values are never used as file paths.
 // ---------------------------------------------------------------
+function selectedPdfTemplate(req, report) {
+  const requested = typeof req.query.template === 'string' ? req.query.template : '';
+  const level = String(report.class?.level || '').toLowerCase();
+  const defaultTemplate = /nursery|primary/.test(level) ? 'compact' : 'classic';
+  const template = requested || defaultTemplate;
+  if (!pdfTemplates[template]) {
+    throw httpError(400, 'Unknown report-card template. Choose classic or compact.');
+  }
+  return template;
+}
 
-// Every student in the class, one per page.
+// Every student in the class, with one PDF page per student when the subject
+// table fits. Exceptionally long tables continue on a new page with headings.
 router.get('/class/:classId/pdf', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
-
   if (!(await canViewClass(req.user, req.params.classId))) {
     throw httpError(403, 'This is not one of your classes.');
   }
-
   const onlyApproved = await approvalRequired();
   const report = await buildClassReport(req.params.classId, year, term, { onlyApproved, withExtras: true });
-
-  if (report.students.length === 0) {
-    throw httpError(404, 'This class has no students for that session.');
-  }
-
+  if (!report.students.length) throw httpError(404, 'This class has no students for that session.');
   assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report generated', `${report.class.name} (class PDF), ${term} ${year}`);
-
-  streamReportPdf(res, {
-    school: await loadSchool(true),
-    report,
-    cards: report.students,
-    fileName: `${report.class.name} ${term} ${year}`,
+  const template = selectedPdfTemplate(req, report);
+  const school = await loadSchool(true);
+  await logActivity(req.user, 'Report PDF generated', `${report.class.name} (class PDF), ${term} ${year}, ${template}`);
+  streamTemplateReportPdf(res, {
+    school, report, cards: report.students, template,
+    fileName: `${report.class.name}-${term}-${year}`
   });
 });
 
-
-// One student.
+// One student. Historical class membership remains validated by the existing
+// tenant-scoped report builder and canViewClass permission check.
 router.get('/student/:id/pdf', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
-
-  const student = await queryOne('select class_id from students where school_id = $1 and id = $2', [currentTenantId(), req.params.id]);
-
-  if (!student) {
-    throw httpError(404, 'Student not found.');
-  }
-
+  const student = await queryOne(
+    'select class_id from students where school_id = $1 and id = $2',
+    [currentTenantId(), req.params.id]
+  );
+  if (!student) throw httpError(404, 'Student not found.');
   const classId = req.query.classId || student.class_id;
-
   if (!(await canViewClass(req.user, classId))) {
-    throw httpError(403, 'This student is not in one of your classes.');
+    throw httpError(403, 'This student is not in one of your assigned classes.');
   }
-
   const onlyApproved = await approvalRequired();
   const report = await buildClassReport(classId, year, term, { onlyApproved, withExtras: true });
-  const card = report.students.find((row) => row.student.id === req.params.id);
-
-  if (!card) {
-    throw httpError(404, 'This student has no report for that class and period.');
-  }
-
+  const card = report.students.find(row => row.student.id === req.params.id);
+  if (!card) throw httpError(404, 'This student has no report for that class and period.');
   assertSomethingApproved(report, onlyApproved);
-
-  await logActivity(req.user, 'Report generated', `${card.student.name} (PDF), ${term} ${year}`);
-
-  streamReportPdf(res, {
-    school: await loadSchool(true),
-    report,
-    cards: [card],
-    fileName: `${card.student.name} ${term} ${year}`,
+  const template = selectedPdfTemplate(req, report);
+  const school = await loadSchool(true);
+  await logActivity(req.user, 'Report PDF generated', `${card.student.name} (student PDF), ${term} ${year}, ${template}`);
+  streamTemplateReportPdf(res, {
+    school, report, cards: [card], template,
+    fileName: `${card.student.admissionNo || card.student.name}-${term}-${year}`
   });
 });
 
@@ -856,7 +801,7 @@ async function cardEntries(school, report, folder = '') {
 
   for (const card of report.students) {
     const data = await renderToBuffer((out) =>
-      streamReportPdf(out, { school, report, cards: [card], fileName: card.student.name })
+      streamLegacyReportPdf(out, { school, report, cards: [card], fileName: card.student.name })
     );
 
     entries.push({
