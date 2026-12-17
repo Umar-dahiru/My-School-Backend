@@ -1,4 +1,11 @@
-import PDFDocument from 'pdfkit';
+import PDFDocument, { registerStdFonts } from 'pdfkit';
+import Helvetica from 'pdfkit/standard-fonts/Helvetica';
+import HelveticaBold from 'pdfkit/standard-fonts/HelveticaBold';
+import HelveticaOblique from 'pdfkit/standard-fonts/HelveticaOblique';
+
+// Wrangler bundles the Worker into one module, so register the standard
+// font metrics explicitly instead of relying on package-relative files.
+registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique);
 import templates from './templates/index.js';
 
 const cleanName = value => String(value || 'report').normalize('NFKD')
