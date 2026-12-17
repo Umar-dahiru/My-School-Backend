@@ -406,7 +406,7 @@ function reservedAfterTable(data, layout) {
   let height = 0;
   if (attendance) height += SECTION_H + 85.5 + 2;
   if (performance) height += SECTION_H + 54 + (data.summary?.hasIncompleteResults ? 11 : 0) + 2;
-  if (comments) height += SECTION_H + 48 + 24 + 4;
+  if (comments) height += SECTION_H + 48 + 24 + 2;
   return height;
 }
 
