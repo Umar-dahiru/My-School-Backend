@@ -10,6 +10,8 @@ test('assessment and result upserts target tenant-aware unique keys', () => {
   const store = read('../src/utils/resultsStore.js');
 
   assert.match(results, /on conflict \(school_id, class_id, subject_id, academic_year, term\)/i);
+  assert.match(results, /on conflict \(school_id, sheet_id, student_id\)/i);
+  assert.doesNotMatch(results, /on conflict \(sheet_id, student_id\)/i);
   assert.match(assessments, /on conflict \(school_id, class_id, subject_id, academic_year, term\)/i);
   assert.match(store, /on conflict \(school_id, student_id, subject_id, term, academic_year\)/i);
 });

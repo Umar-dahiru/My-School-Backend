@@ -62,7 +62,7 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     key: FEATURE_KEYS.DOCUMENT_DESIGNER,
     name: 'Document Designer',
     description: 'Create, validate, version, and publish school academic document templates.',
-    routes: Object.freeze(['/api/document-templates', '/api/report-settings/signature', '/api/report-settings/layout', '/api/report-settings/development']),
+    routes: Object.freeze(['/api/document-templates']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.AI_ASSISTANT,

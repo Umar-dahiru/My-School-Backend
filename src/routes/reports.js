@@ -582,13 +582,16 @@ router.put('/class/:classId/development', async (req, res) => {
 // Student list for a class and session (includes students who moved up)
 // ---------------------------------------------------------------
 router.get('/class/:classId/students', async (req, res) => {
-  const { year } = z.object({ year: z.string().min(4) }).parse(req.query);
+  const { year, term } = z.object({
+    year: z.string().min(4),
+    term: z.enum(TERMS).optional(),
+  }).parse(req.query);
 
   if (!(await canViewClass(req.user, req.params.classId))) {
     throw httpError(403, 'This is not one of your classes.');
   }
 
-  res.json({ data: await findClassStudents(req.params.classId, year) });
+  res.json({ data: await findClassStudents(req.params.classId, year, term) });
 });
 
 

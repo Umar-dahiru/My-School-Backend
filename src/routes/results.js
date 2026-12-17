@@ -225,7 +225,7 @@ router.put('/draft', async (req, res) => {
          select $1::uuid, $2::uuid, r.student_id, r.ca1, r.ca2, r.ca3, r.exam, $3::uuid
            from unnest($4::uuid[], $5::int[], $6::int[], $7::int[], $8::int[])
                 as r(student_id, ca1, ca2, ca3, exam)
-         on conflict (sheet_id, student_id)
+         on conflict (school_id, sheet_id, student_id)
          do update set ca1 = excluded.ca1, ca2 = excluded.ca2, ca3 = excluded.ca3,
                        exam = excluded.exam, updated_by = excluded.updated_by, updated_at = now()`,
         [
