@@ -276,6 +276,7 @@ function drawPerformance(doc, data, y) {
       size: 9.5,
       bold: true,
       padding: 4,
+      ellipsis: false,
     });
   });
 
@@ -498,7 +499,8 @@ export default function drawClassic(doc, data = {}, options = {}) {
     }
     const finalChunk = index === chunks.length - 1;
     const continuation = index > 0;
-    const rowHeight = calculateRowHeight(data, layout, y, chunk.length, finalChunk);
+    const measuredStartY = continuation ? y + 32 : y;
+    const rowHeight = calculateRowHeight(data, layout, measuredStartY, chunk.length, finalChunk);
     y = drawSubjectPage(doc, data, chunk, y, rowHeight, continuation);
     y += 4;
     if (finalChunk) y = drawSummaryAndComments(doc, data, layout, y);
