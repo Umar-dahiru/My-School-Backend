@@ -60,8 +60,8 @@ export function buildStudentReportData(school, report, card) {
     },
     gradeKey: gradeKey(report.gradingConfig),
     teacherComment: card.teacherComment || card.classTeacherComment || 'No comment provided.',
-    principalComment: card.principalComment || card.headTeacherComment || 'No comment provided.',
-    teacherSignature: card.classTeacherSignature || card.headTeacherSignature || null,
+    principalComment: card.principalComment || 'No comment provided.',
+    teacherSignature: card.classTeacherSignature || null,
     principalSignature: report.extras?.signature?.image || null,
     dateIssued: new Date().toISOString()
   };
