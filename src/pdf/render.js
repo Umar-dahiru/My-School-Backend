@@ -13,7 +13,7 @@ function gradeKey(config) {
   }));
 }
 
-function studentData(school, report, card) {
+export function buildStudentReportData(school, report, card) {
   const records = new Map((card.records || []).map(record => [record.subjectId, record]));
   const enrolled = Array.isArray(card.enrolledSubjects) ? card.enrolledSubjects : [];
   const subjects = enrolled.map(item => {
@@ -70,7 +70,7 @@ function studentData(school, report, card) {
 export function streamTemplateReportPdf(res, { school, report, cards, template = 'classic', fileName }) {
   const draw = templates[template];
   if (!draw) throw new Error('Unknown report-card template.');
-  const data = cards.map(card => studentData(school, report, card));
+  const data = cards.map(card => buildStudentReportData(school, report, card));
   if (!data.length) throw new Error('No student report data is available.');
   const safeName = cleanName(fileName);
   const doc = new PDFDocument({ size: 'A4', margin: 36, autoFirstPage: true, bufferPages: false, compress: true });
