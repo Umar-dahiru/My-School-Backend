@@ -35,7 +35,7 @@ const DUPLICATE_MESSAGES = {
 function safeDiagnosticMessage(error) {
   let message = String(error?.message || '');
   message = message
-    .replace(/postgres(?:ql)?:\\/\\/[^\\s]+/gi, '[redacted database URL]')
+    .replace(new RegExp('postgres(?:ql)?:[/]{2}[^\\s]+', 'gi'), '[redacted database URL]')
     .replace(/bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
     .replace(/(password|token|secret|authorization)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
     .replace(/\\s+/g, ' ')
