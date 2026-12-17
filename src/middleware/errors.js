@@ -35,20 +35,20 @@ const DUPLICATE_MESSAGES = {
 function safeDiagnosticMessage(error) {
   let message = String(error?.message || '');
   message = message
-    .replace(new RegExp('postgres(?:ql)?:[/]{2}[^\\s]+', 'gi'), '[redacted database URL]')
-    .replace(/bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
-    .replace(/(password|token|secret|authorization)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
-    .replace(/\\s+/g, ' ')
+    .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, '[redacted database URL]')
+    .replace(/bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+    .replace(/(password|token|secret|authorization)\s*[:=]\s*[^,\s]+/gi, '$1=[redacted]')
+    .replace(/\s+/g, ' ')
     .trim();
-  if (error?.code && /\\b(select|insert|update|delete|alter|create|drop)\\b/i.test(message)) {
+  if (error?.code && /\b(select|insert|update|delete|alter|create|drop)\b/i.test(message)) {
     return 'Database operation failed.';
   }
   return message.slice(0, 240);
 }
 
 function safeStackFrames(error) {
-  return String(error?.stack || '').split('\\n').slice(1, 5)
-    .map(line => line.trim().replace(/\\s+/g, ' ').slice(0, 180));
+  return String(error?.stack || '').split('\n').slice(1, 5)
+    .map(line => line.trim().replace(/\s+/g, ' ').slice(0, 180));
 }
 
 function classifyServerError(error) {
