@@ -136,10 +136,10 @@ export function buildStudentReportData(schoolInput, reportInput, cardInput) {
       hasIncompleteResults: withResults.length < subjects.length,
     },
     gradeKey: gradeKey(),
-    teacherComment: card.teacherComment || card.classTeacherComment
-      || card.development?.teacherComment || card.headTeacherComment || '',
+    teacherComment: card.teacherComment || card.classTeacherComment || '',
+    headTeacherComment: card.headTeacherComment || '',
     principalComment: card.principalComment || '',
-    teacherSignatureBuffer: imageBuffer(card.classTeacherSignature || card.teacherSignature || null),
+    teacherSignatureBuffer: imageBuffer(card.headTeacherSignature || card.classTeacherSignature || card.teacherSignature || null),
     principalSignatureBuffer: imageBuffer(extras.signature?.image || null),
     dateIssued: new Date().toISOString(),
   };
