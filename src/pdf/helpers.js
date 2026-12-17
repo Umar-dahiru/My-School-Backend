@@ -21,10 +21,26 @@ export function cell(doc, value, x, y, width, height, options = {}) {
 export function sectionTitle(doc, title, x, y, width, compact = false) {
   const theme = palette(doc);
   const height = compact ? 17 : 19;
-  doc.save().fillColor(theme.green).rect(x, y, width, height).fill()
-    .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.white)
-    .text(String(title).toUpperCase(), x + 6, y + 4, { width: width - 12, height: height - 6, ellipsis: true, lineBreak: false })
-    .restore();
+  const style = theme.style || 'classic';
+  const label = String(title).toUpperCase();
+  if (style === 'minimal') {
+    doc.save().strokeColor(theme.green).lineWidth(0.8).moveTo(x, y + height - 1).lineTo(x + width, y + height - 1).stroke()
+      .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.ink)
+      .text(label, x + 2, y + 4, { width: width - 4, height: height - 6, ellipsis: true, lineBreak: false }).restore();
+  } else if (style === 'ledger') {
+    doc.save().fillColor(theme.header).strokeColor(theme.green).lineWidth(0.9).rect(x, y, width, height).fillAndStroke()
+      .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.ink)
+      .text(label, x + 6, y + 4, { width: width - 12, height: height - 6, ellipsis: true, lineBreak: false }).restore();
+  } else if (style === 'nursery') {
+    doc.save().fillColor(theme.header).roundedRect(x, y, width, height, 5).fill()
+      .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.green)
+      .text(label, x + 7, y + 4, { width: width - 14, height: height - 6, ellipsis: true, lineBreak: false }).restore();
+  } else {
+    doc.save().fillColor(theme.green).rect(x, y, width, height).fill()
+      .font('Helvetica-Bold').fontSize(compact ? 7.2 : 8).fillColor(theme.white)
+      .text(label, x + 6, y + 4, { width: width - 12, height: height - 6, ellipsis: true, lineBreak: false })
+      .restore();
+  }
   return y + height;
 }
 
