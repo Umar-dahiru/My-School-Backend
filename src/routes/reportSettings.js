@@ -347,6 +347,7 @@ export const layoutSchema = z.object({
   ...Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])),
   template: z.enum(['classic', 'modern', 'minimal', 'compact', 'ledger', 'nursery']).optional(),
   density: z.enum(['standard', 'compact', 'fit-one-page']).optional(),
+  columnLayout: z.enum(['auto', 'single', 'two-column']).optional(),
   customFields: z.array(customFieldSchema).max(8, 'A report card can contain up to 8 additional fields').optional(),
   staffTitle: z.string().trim().min(2).max(50).optional(),
 }).strict();
