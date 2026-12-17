@@ -8,11 +8,6 @@ const dateText = value => {
   const date = value ? new Date(value) : new Date();
   return Number.isNaN(date.getTime()) ? new Date().toLocaleDateString('en-GB') : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 };
-const ordinal = value => {
-  const n = Number(value);
-  const mod = n % 100;
-  return `${n}${(['th','st','nd','rd'][(mod - 20) % 10] || ['th','st','nd','rd'][mod] || 'th')}`;
-};
 
 function drawHeader(doc, data, compact) {
   const top = doc._reportCursorY || M;
