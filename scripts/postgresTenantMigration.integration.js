@@ -525,13 +525,13 @@ async function main() {
       'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant A template\',true,1,$2) returning id',
       [schoolAId, reportTemplateJson],
     );
-    await client.query(
-      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant B template\',true,1,$2)',
+    const reportTemplateB = await client.query(
+      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant B template\',true,1,$2) returning id',
       [schoolBId, reportTemplateJson],
     );
     await client.query(
-      'insert into report_template_versions (school_id,template_id,version,json) values ($1,$2,1,$3)',
-      [schoolAId, reportTemplateA.rows[0].id, reportTemplateJson],
+      'insert into report_template_versions (school_id,template_id,version,json) values ($1,$2,1,$3),($4,$5,1,$3)',
+      [schoolAId, reportTemplateA.rows[0].id, reportTemplateJson, schoolBId, reportTemplateB.rows[0].id],
     );
 
     // Seed one row per tenant as the privileged migration-test owner, then
