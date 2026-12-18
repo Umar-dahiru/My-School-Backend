@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
@@ -838,7 +839,7 @@ export function reportCardData(report, card, school) {
   };
 }
 
-async function buildBrowserReportPayload(classId, year, term) {
+async function buildBrowserReportPayload(classId, year, term, { includeVerification = false, verifyBaseUrl = '' } = {}) {
   const onlyApproved = await approvalRequired();
   const report = await buildClassReport(classId, year, term, {
     onlyApproved,
@@ -865,7 +866,29 @@ async function buildBrowserReportPayload(classId, year, term) {
     class: report.class,
     nextTermBegins: report.nextTermBegins || null,
   };
-  return { students: report.students.map(card => reportCardData(report, card, school)), meta };
+  const students = await Promise.all(report.students.map(async card => {
+    const item=reportCardData(report,card,school);
+    if(includeVerification) {
+      const token=createHmac('sha256',process.env.JWT_SECRET)
+        .update([currentTenantId(),card.student.id,report.class.id,year,term].join(':'))
+        .digest('base64url');
+      const tokenHash=createHash('sha256').update(token).digest('hex');
+      await query(
+        `insert into report_card_verification_tokens
+          (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name,average)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         on conflict (school_id,student_id,class_id,academic_year,term)
+         do update set token_hash=excluded.token_hash,school_name=excluded.school_name,
+           student_name=excluded.student_name,class_name=excluded.class_name,average=excluded.average,issued_at=now()`,
+        [currentTenantId(),card.student.id,report.class.id,year,term,tokenHash,
+          school?.schoolName||school?.shortName||'School',card.student.name||'Student',report.class.name,
+          typeof item.summary?.average==='number'?item.summary.average:null]
+      );
+      item.verifyUrl=`${verifyBaseUrl.replace(/\/$/,'')}/verify/${token}`;
+    }
+    return item;
+  }));
+  return { students, meta };
 }
 
 // JSON-only report data for browser-side PDF generation. Class access is checked
@@ -873,7 +896,7 @@ async function buildBrowserReportPayload(classId, year, term) {
 router.get('/class/:classId/data', async (req, res) => {
   const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
   if (!(await canViewClass(req.user, req.params.classId))) throw httpError(403, 'This is not one of your classes.');
-  const payload = await buildBrowserReportPayload(req.params.classId, year, term);
+  const payload = await buildBrowserReportPayload(req.params.classId, year, term, { includeVerification:req.query.verify==='1', verifyBaseUrl:`${req.protocol}://${req.get('host')}` });
   const offset = Math.max(0, Number.parseInt(req.query.offset || '0', 10) || 0);
   const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit || '50', 10) || 50));
   res.json({
@@ -891,7 +914,7 @@ router.get('/student/:id/data', async (req, res) => {
   // whether this student actually belonged to it for the requested year/term.
   const classId = req.query.classId || student.classId;
   if (!(await canViewClass(req.user, classId))) throw httpError(403, 'This is not one of your classes.');
-  const payload = await buildBrowserReportPayload(classId, year, term);
+  const payload = await buildBrowserReportPayload(classId, year, term, { includeVerification:req.query.verify==='1', verifyBaseUrl:`${req.protocol}://${req.get('host')}` });
   const item = payload.students.find(row => row.student.id === req.params.id);
   if (!item) throw httpError(404, 'No report data exists for this student and academic period.');
   res.json({ students:[item], meta:payload.meta });
