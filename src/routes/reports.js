@@ -854,7 +854,7 @@ async function buildBrowserReportPayload(classId, year, term) {
     reportTitle: report.extras?.header?.title || 'STUDENT REPORT CARD',
     term: report.term,
     session: report.year,
-    dateIssued: new Date().toISOString().slice(0, 10),
+    dateIssued: new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Lagos' }),
     gradeKey: gradeKeyForConfig(gradingConfig).map(item => ({
       range:item.range,
       grade:item.grade,
