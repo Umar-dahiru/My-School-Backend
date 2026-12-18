@@ -808,6 +808,7 @@ export function reportCardData(report, card, school) {
     promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
     classSize: report.students.length,
     subjects,
+    development: card.development ? { ratings:card.development.ratings || {}, teacherComment:card.development.teacherComment || '', settingsSnapshot:card.development.settingsSnapshot || null } : null,
     attendance: {
       opened: attendance.opened ?? null,
       present: attendance.present ?? null,
@@ -858,6 +859,9 @@ async function buildBrowserReportPayload(classId, year, term, { includeVerificat
     term: report.term,
     session: report.year,
     dateIssued: new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Lagos' }),
+    reportSettings: report.extras || {},
+    gradingConfig: report.gradingConfig,
+    pendingSubjects: report.pendingSubjects || [],
     gradeKey: gradeKeyForConfig(gradingConfig).map(item => ({
       range:item.range,
       grade:item.grade,
