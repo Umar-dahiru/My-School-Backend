@@ -43,7 +43,7 @@ export const templateSchema = z.object({
   }
   for (const section of flat) {
     const optionText = Object.values(section.options || {}).filter(item => typeof item === 'string');
-    if (optionText.some(item => item.length > 500 || /<\\/?[a-z][^>]*>|javascript:|<script/i.test(item))) {
+    if (optionText.some(item => item.length > 500 || /<\/?[a-z][^>]*>|javascript:|<script/i.test(item))) {
       ctx.addIssue({ code:'custom', path:['sections'], message:'Custom text must be 500 characters or fewer and cannot contain HTML or scripts.' });
     }
   }
