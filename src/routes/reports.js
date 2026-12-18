@@ -4,13 +4,9 @@ import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
-import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
-import { streamTemplateReportPdf } from '../pdf/render.js';
-import pdfTemplates from '../pdf/templates/index.js';
+import { getLevelGradingConfig, gradeForConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
-import { createZip } from '../utils/zipWriter.js';
-import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
 import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
@@ -626,7 +622,7 @@ router.get('/class/:classId/students', async (req, res) => {
     [currentTenantId(), canonicalLevel(classRow.level)]
   );
   const savedLayout = layoutRow?.sections || {};
-  const template = pdfTemplates[savedLayout.template] ? savedLayout.template : 'classic';
+  const template = 'classic';
   const density = ['comfortable', 'compact', 'condensed'].includes(savedLayout.density) ? savedLayout.density : 'comfortable';
   res.json({
     data: await findClassStudents(req.params.classId, year, term),
@@ -766,168 +762,143 @@ router.get('/student/:id', async (req, res) => {
 
 
 // ---------------------------------------------------------------
-// Server-generated report-card PDFs. The selected template is resolved
-// from a fixed registry; request values are never used as file paths.
-// ---------------------------------------------------------------
-function selectedPdfTemplate(req, report) {
-  const requested = typeof req.query.template === 'string' ? req.query.template : '';
-  const level = String(report.class?.level || '').toLowerCase();
-  const defaultTemplate = /nursery|primary/.test(level) ? 'compact' : 'classic';
-  const configuredTemplate = report.extras?.layout?.template;
-  const savedTemplate = pdfTemplates[configuredTemplate] ? configuredTemplate : defaultTemplate;
-  const template = requested || savedTemplate;
-  if (!pdfTemplates[template]) {
-    throw httpError(400, 'The selected report-card template is not supported. Re-save the section layout in Report-card Settings.');
-  }
-  return template;
+
+export function reportCardData(report, card, school) {
+  const subjectRecords = new Map((card.records || []).map(record => [record.subjectId, record]));
+  const subjects = (card.enrolledSubjects || []).map((enrolled, index) => {
+    const record = subjectRecords.get(enrolled.subjectId);
+    const numeric = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+    return {
+      no: index + 1,
+      subject: enrolled.subject,
+      ca1: numeric(record?.ca1),
+      ca2: numeric(record?.ca2),
+      ca3: numeric(record?.ca3),
+      exam: numeric(record?.exam),
+      total: numeric(record?.total),
+      grade: record?.grade ?? null,
+      remark: record?.remark ?? null,
+    };
+  });
+  const withResults = subjects.filter(subject => typeof subject.total === 'number' && Number.isFinite(subject.total));
+  const complete = subjects.length > 0 && withResults.length === subjects.length;
+  const passed = withResults.filter(subject => subject.total >= 40).length;
+  const failed = withResults.filter(subject => subject.total < 40).length;
+  const attendance = card.attendance || {};
+  const gradeKey = [
+    { range:'80-100', grade:'A', label:'Excellent' },
+    { range:'70-79', grade:'B', label:'Very Good' },
+    { range:'60-69', grade:'C', label:'Good' },
+    { range:'50-59', grade:'D', label:'Credit' },
+    { range:'40-49', grade:'E', label:'Pass' },
+    { range:'0-39', grade:'F', label:'Fail' },
+  ];
+  return {
+    student: {
+      id: card.student.id,
+      name: card.student.name,
+      admissionNo: card.student.admissionNo,
+      gender: card.student.gender ?? null,
+      className: report.class.name,
+      level: report.class.level,
+      photoUrl: card.student.photoUrl ?? null,
+    },
+    classPosition: complete ? (card.position ?? 'Not ranked') : 'Pending',
+    promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
+    classSize: report.students.length,
+    subjects,
+    attendance: {
+      opened: attendance.opened ?? null,
+      present: attendance.present ?? null,
+      late: attendance.late ?? null,
+      absent: attendance.absent ?? null,
+      percent: attendance.percent ?? null,
+      status: attendance.status || (attendance.percent == null ? 'Not available' : (Number(attendance.percent) >= 75 ? 'Satisfactory' : 'Needs review')),
+    },
+    summary: {
+      subjectsOffered: subjects.length,
+      subjectsWithResults: withResults.length,
+      passed,
+      failed,
+      overallTotal: complete ? withResults.reduce((sum, subject) => sum + subject.total, 0) : 'Pending',
+      average: complete ? card.average : 'Pending',
+      grade: complete ? (card.grade || '—') : 'Pending',
+      position: complete ? (card.position ?? 'Not ranked') : 'Pending',
+    },
+    nextTermBegins: report.nextTermBegins || null,
+    teacherComment: card.teacherComment || card.classTeacherComment || '',
+    headTeacherComment: card.headTeacherComment || '',
+    principalComment: card.principalComment || '',
+    signatures: {
+      teacherName: card.headTeacherName || card.classTeacherName || '',
+      teacherImage: card.headTeacherSignature || card.classTeacherSignature || card.teacherSignature || null,
+      principalName: report.extras?.signature?.name || '',
+      principalImage: report.extras?.signature?.image || null,
+    },
+  };
 }
 
-// Every student in the class, with one PDF page per student when the subject
-// table fits. Exceptionally long tables continue on a new page with headings.
-router.get('/class/:classId/pdf', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  if (!(await canViewClass(req.user, req.params.classId))) {
-    throw httpError(403, 'This is not one of your classes.');
-  }
+async function buildBrowserReportPayload(classId, year, term) {
   const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved, withExtras: true });
-  if (!report.students.length) throw httpError(404, 'This class has no students for that session.');
+  const report = await buildClassReport(classId, year, term, {
+    onlyApproved,
+    withExtras: true,
+  });
   assertSomethingApproved(report, onlyApproved);
-  const template = selectedPdfTemplate(req, report);
   const school = await loadSchool(true);
-  await logActivity(req.user, 'Report PDF generated', `${report.class.name} (class PDF), ${term} ${year}, ${template}`);
-  streamTemplateReportPdf(res, {
-    school, report, cards: report.students, template,
-    fileName: `${report.class.name}-${term}-${year}`
+  const gradingConfig = await getLevelGradingConfig(report.class.level);
+  const meta = {
+    school: {
+      name: school?.schoolName || school?.shortName || 'School',
+      address: school?.address || '',
+      logoUrl: report.extras?.header?.showLogo === false ? null : (school?.logo || null),
+    },
+    reportTitle: report.extras?.header?.title || 'STUDENT REPORT CARD',
+    term: report.term,
+    session: report.year,
+    dateIssued: new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Lagos' }),
+    gradeKey: gradeKeyForConfig(gradingConfig).map(item => ({
+      range:item.range,
+      grade:item.grade,
+      label:item.remark,
+    })),
+    class: report.class,
+    nextTermBegins: report.nextTermBegins || null,
+  };
+  return { students: report.students.map(card => reportCardData(report, card, school)), meta };
+}
+
+// JSON-only report data for browser-side PDF generation. Class access is checked
+// before the shared builder runs; the response contains no PDF bytes or renderer work.
+router.get('/class/:classId/data', async (req, res) => {
+  const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
+  if (!(await canViewClass(req.user, req.params.classId))) throw httpError(403, 'This is not one of your classes.');
+  const payload = await buildBrowserReportPayload(req.params.classId, year, term);
+  const offset = Math.max(0, Number.parseInt(req.query.offset || '0', 10) || 0);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit || '50', 10) || 50));
+  res.json({
+    students: payload.students.slice(offset, offset + limit),
+    meta: { ...payload.meta, totalStudents: payload.students.length, offset, limit, hasMore: offset + limit < payload.students.length },
   });
 });
 
-// One student. Historical class membership remains validated by the existing
-// tenant-scoped report builder and canViewClass permission check.
-router.get('/student/:id/pdf', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-  const student = await queryOne(
-    'select class_id from students where school_id = $1 and id = $2',
-    [currentTenantId(), req.params.id]
-  );
+router.get('/student/:id/data', async (req, res) => {
+  const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
+  const student = await queryOne('select id, class_id as "classId" from students where school_id=$1 and id=$2', [currentTenantId(), req.params.id]);
   if (!student) throw httpError(404, 'Student not found.');
-  const classId = req.query.classId || student.class_id;
-  if (!(await canViewClass(req.user, classId))) {
-    throw httpError(403, 'This student is not in one of your assigned classes.');
-  }
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(classId, year, term, { onlyApproved, withExtras: true });
-  const card = report.students.find(row => row.student.id === req.params.id);
-  if (!card) throw httpError(404, 'This student has no report for that class and period.');
-  assertSomethingApproved(report, onlyApproved);
-  const template = selectedPdfTemplate(req, report);
-  const school = await loadSchool(true);
-  await logActivity(req.user, 'Report PDF generated', `${card.student.name} (student PDF), ${term} ${year}, ${template}`);
-  streamTemplateReportPdf(res, {
-    school, report, cards: [card], template,
-    fileName: `${card.student.admissionNo || card.student.name}-${term}-${year}`
-  });
+  // Historical report cards may belong to a class the student has since left.
+  // Honour the selected class, then let the period-specific report roster prove
+  // whether this student actually belonged to it for the requested year/term.
+  const classId = req.query.classId || student.classId;
+  if (!(await canViewClass(req.user, classId))) throw httpError(403, 'This is not one of your classes.');
+  const payload = await buildBrowserReportPayload(classId, year, term);
+  const item = payload.students.find(row => row.student.id === req.params.id);
+  if (!item) throw httpError(404, 'No report data exists for this student and academic period.');
+  res.json({ students:[item], meta:payload.meta });
 });
 
+// Report-card PDFs are generated by the browser from the JSON data endpoints above.
 
-// ---------------------------------------------------------------
-// ZIP downloads: one PDF per student
-// ---------------------------------------------------------------
-const fileSafe = (text) => String(text).replace(/[\\/]+/g, '-');
-
-async function cardEntries(school, report, folder = '') {
-  const entries = [];
-
-  for (const card of report.students) {
-    const template = report.extras?.layout?.template || 'classic';
-    const data = await renderToBuffer((out) =>
-      streamTemplateReportPdf(out, { school, report, cards: [card], template, fileName: card.student.name })
-    );
-
-    entries.push({
-      name: `${folder}${fileSafe(card.student.name)} - ${fileSafe(card.student.admissionNo)}.pdf`,
-      data,
-    });
-  }
-
-  return entries;
-}
-
-
-// Every student of one class.
-router.get('/class/:classId/zip', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-
-  if (!(await canViewClass(req.user, req.params.classId))) {
-    throw httpError(403, 'This is not one of your classes.');
-  }
-
-  const onlyApproved = await approvalRequired();
-  const report = await buildClassReport(req.params.classId, year, term, { onlyApproved, withExtras: true });
-
-  if (report.students.length === 0) {
-    throw httpError(404, 'This class has no students for that session.');
-  }
-
-  assertSomethingApproved(report, onlyApproved);
-
-  const entries = await cardEntries(await loadSchool(true), report);
-
-  await logActivity(req.user, 'Report cards zipped', `${report.class.name}, ${term} ${year}: ${entries.length} file(s)`);
-
-  sendZip(res, createZip(entries), `${report.class.name} ${term} ${fileSafe(year)}`);
-});
-
-
-// Every class of the school, one folder per class (admin only).
-router.get('/school/zip', adminOnly, async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
-
-  const { rows: classes } = await query(
-    `select id, name
-       from classes
-      where school_id = $1 and status = 'active'
-      order by coalesce((select ss.sort_order from school_sections ss where ss.school_id = classes.school_id and ss.name = classes.level), 9999), name`,
-    [currentTenantId()]
-  );
-
-  const onlyApproved = await approvalRequired();
-  const school = await loadSchool(true);
-  const entries = [];
-  const skipped = [];
-
-  for (const classRow of classes) {
-    const report = await buildClassReport(classRow.id, year, term, { onlyApproved, withExtras: true });
-
-    if (report.students.length === 0) {
-      continue;
-    }
-
-    if (onlyApproved && report.expectedSubjects.length === 0) {
-      skipped.push(`${classRow.name}: ${report.pendingSubjects.length > 0 ? 'results not approved yet' : 'no results'}`);
-      continue;
-    }
-
-    entries.push(...await cardEntries(school, report, `${fileSafe(classRow.name)}/`));
-  }
-
-  if (entries.length === 0) {
-    throw httpError(404, 'There are no report cards to download yet. Check that results are approved.');
-  }
-
-  if (skipped.length > 0) {
-    entries.push({ name: '_Not included.txt', data: Buffer.from(`These classes were left out:\n${skipped.join('\n')}\n`) });
-  }
-
-  await logActivity(req.user, 'Report cards zipped', `All classes, ${term} ${year}: ${entries.length} file(s)`);
-
-  sendZip(res, createZip(entries), `Report cards ${term} ${fileSafe(year)}`);
-});
-
-
-
-
-// ---------------------------------------------------------------
 // Cumulative class broadsheet: combines all three terms in a session.
 // Missing or unapproved term/subject results remain blank and are never
 // treated as zero. Students and subjects are unioned across all terms.

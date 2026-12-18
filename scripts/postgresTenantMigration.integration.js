@@ -55,6 +55,7 @@ const migrationPaths = [
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
+  '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
 ];
@@ -69,6 +70,7 @@ const tenantTables = [
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
+  'report_templates', 'report_template_versions',
   'report_head_teacher_comments', 'report_head_teacher_signatures',
   'report_head_teacher_class_comments', 'grading_level_settings',
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
@@ -458,6 +460,8 @@ async function main() {
     await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
     await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_templates to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_template_versions to nextech_tenant_probe');
     await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
@@ -514,6 +518,20 @@ async function main() {
     await client.query(
       'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
       [schoolAId, schoolBId],
+    );
+
+    const reportTemplateJson = { name:'RLS Probe', page:{size:'A4'}, theme:{}, sections:[] };
+    const reportTemplateA = await client.query(
+      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant A template\',true,1,$2) returning id',
+      [schoolAId, reportTemplateJson],
+    );
+    const reportTemplateB = await client.query(
+      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant B template\',true,1,$2) returning id',
+      [schoolBId, reportTemplateJson],
+    );
+    await client.query(
+      'insert into report_template_versions (school_id,template_id,version,json) values ($1,$2,1,$3),($4,$5,1,$3)',
+      [schoolAId, reportTemplateA.rows[0].id, reportTemplateJson, schoolBId, reportTemplateB.rows[0].id],
     );
 
     // Seed one row per tenant as the privileged migration-test owner, then
@@ -582,6 +600,29 @@ async function main() {
         (error) => error.code === '42501',
       );
       await client.query('rollback to savepoint cross_tenant_section_insert');
+      const visibleReportTemplates = await client.query('select school_id,name from report_templates order by name');
+      assert.deepEqual(visibleReportTemplates.rows.map(row => row.school_id), [schoolAId],
+        'Report templates must be isolated by tenant RLS.');
+      const visibleReportTemplateVersions = await client.query('select school_id from report_template_versions');
+      assert.deepEqual(visibleReportTemplateVersions.rows.map(row => row.school_id), [schoolAId],
+        'Report template version snapshots must be isolated by tenant RLS.');
+      await client.query('savepoint cross_tenant_template_insert');
+      await assert.rejects(
+        client.query(
+          'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Cross-tenant template\',false,1,$2)',
+          [schoolBId, reportTemplateJson],
+        ),
+        error => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_template_insert');
+      await client.query('savepoint immutable_template_version');
+      await assert.rejects(
+        client.query('update report_template_versions set json=$2 where school_id=$1 and template_id=$3 and version=1',
+          [schoolAId, {name:'mutated'}, reportTemplateA.rows[0].id]),
+        error => error.code === '55000',
+      );
+      await client.query('rollback to savepoint immutable_template_version');
+
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
       const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
@@ -1239,7 +1280,7 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
-    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments, report_templates, report_template_versions from nextech_tenant_probe');
     await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
     await client.query('revoke all on assessments, assessment_sheets, student_class_history, teacher_assignments from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
