@@ -307,7 +307,7 @@ router.put('/snapshot', async (req, res) => {
      returning report_settings_version as "settingsVersion",report_design_id as "designId",report_settings_snapshot as "settingsSnapshot"`,
     [req.user.schoolId,input.year,input.term,input.settingsVersion,input.designId,input.settingsSnapshot]
   );
-  await logActivity(req.user,'Report-card settings snapshot saved',input.term+' '+input.year+' · '+input.designId);
+  await logActivity(req.user,'Report-card issued using current settings; no earlier snapshot existed',input.term+' '+input.year+' · version '+input.settingsVersion+' · '+input.designId);
   res.json({saved:true,...row});
 });
 
