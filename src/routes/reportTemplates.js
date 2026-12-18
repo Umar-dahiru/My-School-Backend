@@ -22,6 +22,16 @@ const sectionSchema = z.object({
   columns: z.array(z.object({ id: z.enum(FIELD_IDS), required: z.boolean().optional(), weight: z.number().positive().max(100).optional() }).strict()).max(20).optional(),
   options: z.record(z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).optional(),
 }).strict();
+async function validateLevel(level, schoolId = currentTenantId()) {
+  if (level == null || level === '') return null;
+  const active = await queryOne(
+    "select name from school_sections where school_id=$1 and name=$2 and status='active'",
+    [schoolId, level],
+  );
+  if (!active) throw httpError(400, 'Choose an active class level configured in Class management.');
+  return active.name;
+}
+
 export const templateSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1).max(80),
@@ -114,6 +124,7 @@ router.get('/:id', async (req,res) => {
 router.post('/', adminOnly, async (req,res) => {
   const input=templateSchema.parse(req.body);
   const schoolId=currentTenantId();
+  await validateLevel(input.level, schoolId);
   const row=await transaction(async client=>{
     const inserted=await client.query(
       'insert into report_templates(school_id,name,level,json,created_by,updated_by) values($1,$2,$3,$4,$5,$5) returning id,name,level,is_default as "isDefault",version,json',
@@ -128,6 +139,7 @@ router.post('/', adminOnly, async (req,res) => {
 router.put('/:id', adminOnly, async (req,res) => {
   const input=templateSchema.parse(req.body);
   const schoolId=currentTenantId();
+  await validateLevel(input.level, schoolId);
   const row=await transaction(async client=>{
     const current=(await client.query('select version from report_templates where school_id=$1 and id=$2 and deleted_at is null for update',[schoolId,req.params.id])).rows[0];
     if(!current) throw httpError(404,'Report template not found.');
@@ -158,6 +170,7 @@ router.post('/:id/duplicate', adminOnly, async (req,res) => {
 router.post('/:id/default', adminOnly, async (req,res) => {
   const level=z.string().trim().max(60).nullable().parse(req.body?.level ?? null);
   const schoolId=currentTenantId();
+  await validateLevel(level, schoolId);
   const row=await transaction(async client=>{
     const found=(await client.query('select id from report_templates where school_id=$1 and id=$2 and deleted_at is null',[schoolId,req.params.id])).rows[0];
     if(!found) throw httpError(404,'Report template not found.');
