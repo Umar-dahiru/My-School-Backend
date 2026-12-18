@@ -223,7 +223,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
     [currentTenantId(), classId, year, term]
   );
-  // Index scores once by student and subject. The previous implementation
+  // Pre-index report data before per-student PDF preparation.
+// Index scores once by student and subject. The previous implementation
   // scanned every assessment for every student, then scanned each student's
   // records again for every enrolled subject (O(students × assessments)).
   const scoresByStudent = new Map();
