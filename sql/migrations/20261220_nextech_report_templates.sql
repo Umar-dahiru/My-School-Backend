@@ -69,18 +69,18 @@ where t.name='Classic' and t.version=1
 create or replace function prevent_report_template_version_mutation()
 returns trigger
 language plpgsql
-as $
+as $body$
 begin
   raise exception 'Report template versions are immutable'
     using errcode = '55000';
 end;
-$;
+$body$;
 drop trigger if exists report_template_versions_immutable on report_template_versions;
 create trigger report_template_versions_immutable
 before update or delete on report_template_versions
 for each row execute function prevent_report_template_version_mutation();
 
-do $
+do $policy$
 declare t text;
 begin
   foreach t in array array['report_templates','report_template_versions'] loop
@@ -92,4 +92,4 @@ begin
       t || '_tenant_policy', t
     );
   end loop;
-end $$;
+end $policy$;
