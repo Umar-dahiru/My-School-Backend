@@ -52,8 +52,8 @@ select s.id, 'Classic', null, true, 1,
       jsonb_build_object('id','attendance','type','keyValue','visible',true,'title','Attendance','fields',jsonb_build_array('opened','present','late','absent','percent','status')),
       jsonb_build_object('id','summary','type','keyValue','visible',true,'title','Result Summary','fields',jsonb_build_array('subjectsOffered','subjectsWithResults','passed','failed','total','average','grade','position')),
       jsonb_build_object('id','grade-key','type','gradeKey','visible',true),
-      jsonb_build_object('id','comments','type','comments','visible',true,'fields',jsonb_build_array('teacherComment','principalComment')),
-      jsonb_build_object('id','footer','type','footer','visible',true,'fields',jsonb_build_array('nextTermBegins'))
+      jsonb_build_object('id','comments','type','comments','visible',true,'fields',jsonb_build_array('teacherComment','headTeacherComment','principalComment','teacherSignature','principalSignature')),
+      jsonb_build_object('id','footer','type','footer','visible',true,'fields',jsonb_build_array('nextTermBegins','dateIssued'))
     )
   )
 from schools s
