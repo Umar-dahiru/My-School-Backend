@@ -66,10 +66,28 @@ export const CLASSIC_TEMPLATE = {
 
 router.get('/', async (req,res) => {
   const schoolId=currentTenantId();
-  const { rows }=await query(
+  let { rows }=await query(
     'select id, name, level, is_default as "isDefault", version, json, created_at as "createdAt", updated_at as "updatedAt" from report_templates where school_id=$1 and deleted_at is null order by is_default desc, name',
     [schoolId]
   );
+  // New schools created after the schema migration get their Classic template
+  // lazily on first use, while existing tenants are seeded by the migration.
+  if (!rows.length) {
+    await transaction(async client => {
+      const inserted=(await client.query(
+        'insert into report_templates(school_id,name,level,is_default,version,json,created_by,updated_by) values($1,$2,null,true,1,$3,$4,$4) returning id,json',
+        [schoolId,'Classic',CLASSIC_TEMPLATE,req.user.id]
+      )).rows[0];
+      await client.query(
+        'insert into report_template_versions(school_id,template_id,version,json,created_by) values($1,$2,1,$3,$4)',
+        [schoolId,inserted.id,inserted.json,req.user.id]
+      );
+    });
+    ({ rows }=await query(
+      'select id, name, level, is_default as "isDefault", version, json, created_at as "createdAt", updated_at as "updatedAt" from report_templates where school_id=$1 and deleted_at is null order by is_default desc, name',
+      [schoolId]
+    ));
+  }
   res.json({ data: rows });
 });
 router.get('/:id', async (req,res) => {
