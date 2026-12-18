@@ -239,27 +239,21 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
   const rows = students.map((student) => {
     const enrolled = enrolledByStudent.get(student.id) || new Map();
     const studentScores = scoresByStudent.get(student.id) || new Map();
-    const records = [];
-    const missing = [];
 
-    for (const [subjectId, subjectName] of enrolled) {
-      const score = studentScores.get(subjectId);
-      if (!score || score.total == null) {
-        missing.push(subjectName);
-        if (score) {
-          records.push({
-            ...score,
-            ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
-          });
-        }
-        continue;
-      }
-
-      records.push({
+    // Preserve the SQL subject-name ordering used by the original PDF output.
+    const records = [...studentScores.values()]
+      .filter((score) => enrolled.has(score.subjectId))
+      .map((score) => ({
         ...score,
         ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
-      });
-    }
+      }));
+
+    const missing = [...enrolled.entries()]
+      .filter(([subjectId]) => {
+        const record = studentScores.get(subjectId);
+        return !record || record.total == null;
+      })
+      .map(([, subjectName]) => subjectName);
 
     const recordedTotal = records.reduce((sum, record) => sum + record.total, 0);
     const complete = enrolled.size > 0
