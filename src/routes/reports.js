@@ -844,6 +844,7 @@ async function buildBrowserReportPayload(classId, year, term) {
     withExtras: true,
   });
   const school = await loadSchool(true);
+  const gradingConfig = await getLevelGradingConfig(report.class.level);
   const meta = {
     school: {
       name: school?.schoolName || school?.shortName || 'School',
