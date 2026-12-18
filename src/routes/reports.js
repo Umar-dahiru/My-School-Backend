@@ -622,7 +622,7 @@ router.get('/class/:classId/students', async (req, res) => {
     [currentTenantId(), canonicalLevel(classRow.level)]
   );
   const savedLayout = layoutRow?.sections || {};
-  const template = pdfTemplates[savedLayout.template] ? savedLayout.template : 'classic';
+  const template = 'classic';
   const density = ['comfortable', 'compact', 'condensed'].includes(savedLayout.density) ? savedLayout.density : 'comfortable';
   res.json({
     data: await findClassStudents(req.params.classId, year, term),
