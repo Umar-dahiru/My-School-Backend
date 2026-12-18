@@ -34,18 +34,33 @@ export const templateSchema = z.object({
     z.object({ id: z.string().min(1).max(60), type: z.literal('row'), visible: z.boolean().default(true), children: z.array(sectionSchema).min(1).max(3) }).strict(),
   ])).min(1).max(25),
 }).strict().superRefine((value, ctx) => {
-  const flat = value.sections.flatMap(item => item.type === 'row' ? (item.children || []).map(child => ({...child, visible:item.visible === false ? false : child.visible})) : [item]);\n  if (flat.length > 25) ctx.addIssue({ code:'custom', path:['sections'], message:'A template cannot contain more than 25 sections, including row children.' });\n  const ids = [...value.sections.map(item => item.id), ...flat.map(item => item.id)];\n  if (new Set(ids).size !== ids.length) ctx.addIssue({ code:'custom', path:['sections'], message:'Every section must have a unique ID.' });
-  const has = (type, field) => flat.some(section => section.type === type && section.visible && (section.fields || section.columns?.map(c => c.id) || []).includes(field));
-  if (!has('infoGrid','name')) ctx.addIssue({ code:'custom', path:['sections'], message:'Student name is required and cannot be hidden.' });
-  if (!has('infoGrid','admissionNo')) ctx.addIssue({ code:'custom', path:['sections'], message:'Admission number is required and cannot be hidden.' });
-  if (!flat.some(section => section.type === 'table' && section.visible && section.locked && ['subject','total','grade'].every(field => (section.columns || []).some(column => column.id === field)))) {
-    ctx.addIssue({ code:'custom', path:['sections'], message:'The results table must include Subject, Total and Grade.' });
+  const flat = value.sections.flatMap(item => item.type === 'row'
+    ? (item.children || []).map(child => ({ ...child, visible: item.visible === false ? false : child.visible }))
+    : [item]);
+  if (flat.length > 25) {
+    ctx.addIssue({ code:'custom', path:['sections'], message:'A template cannot contain more than 25 sections, including row children.' });
   }
-  for (const section of flat) {
-    const optionText = Object.values(section.options || {}).filter(item => typeof item === 'string');
-    if (optionText.some(item => item.length > 500 || /<\/?[a-z][^>]*>|javascript:|<script/i.test(item))) {
-      ctx.addIssue({ code:'custom', path:['sections'], message:'Custom text must be 500 characters or fewer and cannot contain HTML or scripts.' });
-    }
+  const ids = value.sections.flatMap(item => item.type === 'row' ? [item.id, ...(item.children || []).map(child => child.id)] : [item.id]);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code:'custom', path:['sections'], message:'Every section must have a unique ID.' });
+  }
+  const identity = flat.find(section => section.type === 'infoGrid'
+    && (section.fields || []).includes('name')
+    && (section.fields || []).includes('admissionNo'));
+  if (!identity || !identity.visible || !identity.locked) {
+    ctx.addIssue({ code:'custom', path:['sections'], message:'Student name and admission number must remain in a locked, visible section.' });
+  }
+  const results = flat.some(section => section.type === 'table' && section.visible && section.locked
+    && ['subject','total','grade'].every(field => (section.columns || []).some(column => column.id === field)));
+  if (!results) {
+    ctx.addIssue({ code:'custom', path:['sections'], message:'The results table must remain locked and include Subject, Total and Grade.' });
+  }
+  const authoredText = [
+    value.name,
+    ...flat.flatMap(section => [section.title || '', ...Object.values(section.options || {}).filter(item => typeof item === 'string')]),
+  ];
+  if (authoredText.some(item => /<\/?[a-z][^>]*>|javascript:|<script/i.test(item))) {
+    ctx.addIssue({ code:'custom', path:['sections'], message:'Template names, titles and custom text cannot contain HTML or scripts.' });
   }
 });
 
