@@ -1,4 +1,4 @@
--- Fixed-design report-card settings. Idempotent; legacy templates remain untouched as a read-only backup.
+-- Fixed-design report-card settings migration. Legacy templates remain untouched as a read-only backup.
 create table if not exists report_card_settings (
   school_id uuid primary key references schools(id) on delete restrict,
   version integer not null default 1 check (version > 0),
