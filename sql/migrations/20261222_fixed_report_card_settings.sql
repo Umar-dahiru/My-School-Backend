@@ -114,19 +114,5 @@ with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 -- Cleanup note: report_templates and report_template_versions remain read-only backups
 -- for one release. Drop them only in a separately approved cleanup migration.
 
-do $report_card_settings_grants$
-begin
-  if exists (select 1 from pg_roles where rolname = 'nextech_api') then
-    grant select, insert, update on report_card_settings to nextech_api;
-    grant update on report_periods to nextech_api;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
-    grant select, insert, update on report_card_settings to nextech_worker;
-    grant update on report_periods to nextech_worker;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'nextech_tenant_probe') then
-    grant select, insert, update on report_card_settings to nextech_tenant_probe;
-    grant update on report_periods to nextech_tenant_probe;
-  end if;
-end
-$report_card_settings_grants$;
+grant select, insert, update on report_card_settings to nextech_api;
+grant update on report_periods to nextech_api;
