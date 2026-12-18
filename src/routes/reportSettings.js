@@ -172,7 +172,6 @@ router.get('/', async (req, res) => {
   const defaults = reportSettingsDefaults(settingsRow, headerRow);
   const { settings, header } = defaults;
   const sectionNames = await activeSectionNames(req.user.schoolId);
-  const levelKeys = sectionNames.map(reportLevelKey);
   const savedCardSettings = await queryOne('select version, settings from report_card_settings where school_id=$1', [req.user.schoolId]);
   const reportCardSettings = savedCardSettings?.settings || defaultReportCardSettings(sectionNames);
 
