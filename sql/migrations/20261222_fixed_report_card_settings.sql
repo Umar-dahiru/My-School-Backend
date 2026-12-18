@@ -13,7 +13,7 @@ alter table report_periods
   add column if not exists report_settings_snapshot jsonb;
 
 -- Seed one flat settings record per tenant. Existing template values are mapped
--- into fixed switches; unsupported custom blocks and unknown fields are ignored.
+-- into fixed switches. Unsupported custom blocks and unknown fields are ignored.
 with school_levels as (
   select s.id as school_id, ss.name as level_name,
          case lower(ss.name)
