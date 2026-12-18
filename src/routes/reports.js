@@ -4,7 +4,7 @@ import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
-import { getLevelGradingConfig, gradeForConfig } from '../utils/gradingConfig.js';
+import { getLevelGradingConfig, gradeForConfig, gradeKeyForConfig } from '../utils/gradingConfig.js';
 import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
@@ -854,14 +854,11 @@ async function buildBrowserReportPayload(classId, year, term) {
     term: report.term,
     session: report.year,
     dateIssued: new Date().toISOString().slice(0, 10),
-    gradeKey: [
-      { range:'80-100', grade:'A', label:'Excellent' },
-      { range:'70-79', grade:'B', label:'Very Good' },
-      { range:'60-69', grade:'C', label:'Good' },
-      { range:'50-59', grade:'D', label:'Credit' },
-      { range:'40-49', grade:'E', label:'Pass' },
-      { range:'0-39', grade:'F', label:'Fail' },
-    ],
+    gradeKey: gradeKeyForConfig(gradingConfig).map(item => ({
+      range:item.range,
+      grade:item.grade,
+      label:item.remark,
+    })),
     class: report.class,
     nextTermBegins: report.nextTermBegins || null,
   };
