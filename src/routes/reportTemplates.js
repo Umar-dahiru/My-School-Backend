@@ -6,7 +6,7 @@ import { httpError } from '../middleware/errors.js';
 
 const router = Router();
 const FIELD_IDS = [
-  'name','admissionNo','gender','class','level','position','promotion','classSize','photo','nextTermBegins',
+  'name','admissionNo','gender','class','level','position','promotion','classSize','photo','nextTermBegins','dateIssued','headTeacherComment','teacherSignature','principalSignature',
   'no','subject','ca1','ca2','ca3','exam','total','grade','remark',
   'opened','present','late','absent','percent','status',
   'passed','failed','subjectsOffered','subjectsWithResults','average','teacherComment','principalComment',
@@ -60,7 +60,7 @@ export const CLASSIC_TEMPLATE = {
     { id:'attendance', type:'keyValue', visible:true, title:'Attendance', fields:['opened','present','late','absent','percent','status'] },
     { id:'summary', type:'keyValue', visible:true, title:'Result Summary', fields:['subjectsOffered','subjectsWithResults','passed','failed','total','average','grade','position'] },
     { id:'grade-key', type:'gradeKey', visible:true },
-    { id:'comments', type:'comments', visible:true, fields:['teacherComment','principalComment'] },
+    { id:'comments', type:'comments', visible:true, fields:['teacherComment','headTeacherComment','principalComment','teacherSignature','principalSignature'] },
     { id:'footer', type:'footer', visible:true, fields:['nextTermBegins'] },
   ],
 };
