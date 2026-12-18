@@ -808,6 +808,7 @@ export function reportCardData(report, card, school) {
     promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
     classSize: report.students.length,
     subjects,
+    learningAreas: /nursery|early years/i.test(report.class.level || '') ? subjects.map((subject,index)=>({id:subject.subjectId || 'learning-area-'+index,learningArea:subject.subject,grade:subject.grade,remark:subject.remark})) : [],
     development: card.development ? { ratings:card.development.ratings || {}, teacherComment:card.development.teacherComment || '', settingsSnapshot:card.development.settingsSnapshot || null } : null,
     attendance: {
       opened: attendance.opened ?? null,
