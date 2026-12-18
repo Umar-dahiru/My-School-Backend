@@ -34,7 +34,7 @@ export const templateSchema = z.object({
     z.object({ id: z.string().min(1).max(60), type: z.literal('row'), visible: z.boolean().default(true), children: z.array(sectionSchema).min(1).max(3) }).strict(),
   ])).min(1).max(25),
 }).strict().superRefine((value, ctx) => {
-  const flat = value.sections.flatMap(item => item.type === 'row' ? item.children : [item]);
+  const flat = value.sections.flatMap(item => item.type === 'row' ? (item.children || []).map(child => ({...child, visible:item.visible === false ? false : child.visible})) : [item]);
   const has = (type, field) => flat.some(section => section.type === type && section.visible && (section.fields || section.columns?.map(c => c.id) || []).includes(field));
   if (!has('infoGrid','name')) ctx.addIssue({ code:'custom', path:['sections'], message:'Student name is required and cannot be hidden.' });
   if (!has('infoGrid','admissionNo')) ctx.addIssue({ code:'custom', path:['sections'], message:'Admission number is required and cannot be hidden.' });
