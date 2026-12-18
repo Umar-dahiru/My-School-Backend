@@ -27,7 +27,7 @@ export const templateSchema = z.object({
   name: z.string().trim().min(1).max(80),
   version: z.number().int().positive().optional(),
   level: z.string().trim().max(60).nullable().optional(),
-  page: z.object({ size: z.literal('A4'), margin: z.number().min(8).max(60), baseFont: z.number().int().min(8).max(14), fontFamily: z.literal('Helvetica') }).strict(),
+  page: z.object({ size: z.literal('A4'), margin: z.number().min(8).max(60), baseFont: z.union([z.literal(9), z.literal(10), z.literal(11)]), fontFamily: z.literal('Helvetica') }).strict(),
   theme: z.object({ accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), headerFill: z.string().regex(/^#[0-9a-fA-F]{6}$/), border: z.string().regex(/^#[0-9a-fA-F]{6}$/), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/), muted: z.string().regex(/^#[0-9a-fA-F]{6}$/) }).strict(),
   sections: z.array(z.union([
     sectionSchema,
@@ -38,7 +38,7 @@ export const templateSchema = z.object({
   const has = (type, field) => flat.some(section => section.type === type && section.visible && (section.fields || section.columns?.map(c => c.id) || []).includes(field));
   if (!has('infoGrid','name')) ctx.addIssue({ code:'custom', path:['sections'], message:'Student name is required and cannot be hidden.' });
   if (!has('infoGrid','admissionNo')) ctx.addIssue({ code:'custom', path:['sections'], message:'Admission number is required and cannot be hidden.' });
-  if (!flat.some(section => section.type === 'table' && section.visible && ['subject','total','grade'].every(field => (section.columns || []).some(column => column.id === field)))) {
+  if (!flat.some(section => section.type === 'table' && section.visible && section.locked && ['subject','total','grade'].every(field => (section.columns || []).some(column => column.id === field)))) {
     ctx.addIssue({ code:'custom', path:['sections'], message:'The results table must include Subject, Total and Grade.' });
   }
   for (const section of flat) {
