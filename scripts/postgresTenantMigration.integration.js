@@ -55,6 +55,7 @@ const migrationPaths = [
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
+  '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
 ];
@@ -69,6 +70,7 @@ const tenantTables = [
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
+  'report_templates', 'report_template_versions',
   'report_head_teacher_comments', 'report_head_teacher_signatures',
   'report_head_teacher_class_comments', 'grading_level_settings',
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
@@ -1239,7 +1241,7 @@ async function main() {
     }
 
     await client.query('revoke all on school_feature_orders from nextech_tenant_probe');
-    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments from nextech_tenant_probe');
+    await client.query('revoke all on ai_feature_settings, ai_comment_drafts, ai_comment_approvals, ai_usage_events, report_head_teacher_comments, report_templates, report_template_versions from nextech_tenant_probe');
     await client.query('revoke all on ai_platform_quota_buckets from nextech_tenant_probe');
     await client.query('revoke all on assessments, assessment_sheets, student_class_history, teacher_assignments from nextech_tenant_probe');
     await client.query('revoke all on users, school_memberships, platform_admins from nextech_tenant_probe');
