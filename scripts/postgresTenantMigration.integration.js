@@ -204,7 +204,7 @@ async function main() {
       if (migration === '20261222_fixed_report_card_settings.sql') {
         const school = await client.query("select id from schools where name='Legacy Test School'");
         const schoolId = school.rows[0].id;
-        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'SSS',1,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
+        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
         await client.query(
           `insert into report_level_layouts(school_id,level,sections) values($1,'SSS',$2)
            on conflict(school_id,level) do update set sections=excluded.sections`,
@@ -235,13 +235,15 @@ async function main() {
     assert.equal(migratedReportSettings.rows[0].settings.show.resultSummary, true,
       'The seeded template keeps its visible result summary.');
     assert.equal(migratedReportSettings.rows[0].settings.show.affective, true,
-      'The seeded template does not introduce previously hidden affective ratings.');
+      'The SSS legacy layout keeps its enabled affective ratings switch.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.psychomotor, true,
+      'The SSS legacy layout keeps its enabled psychomotor ratings switch.');
     assert.deepEqual(migratedReportSettings.rows[0].settings.look,{accent:'#2f7a5f',textSize:'normal'},
       'The seeded Classic template keeps its existing accent and ten-point text size.');
     assert.deepEqual(migratedReportSettings.rows[0].settings.show,{
       photo:false,verificationQr:false,stamp:false,watermark:false,pageBorder:false,
-      attendance:true,resultSummary:true,gradeKey:true,schoolSummary:false,
-      affective:false,psychomotor:true,comments:true,nextTermAndFees:true,
+      attendance:true,resultSummary:true,gradeKey:true,schoolSummary:true,
+      affective:true,psychomotor:true,comments:true,nextTermAndFees:true,
       position:true,promotion:true,classSize:true,classAverage:false,
       subjectPosition:false,remarkColumn:true,ca3Column:true,
     },'Every fixed switch matches the seeded Classic template visibility and fields.');
