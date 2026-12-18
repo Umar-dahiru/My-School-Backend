@@ -28,8 +28,11 @@ with school_levels as (
 ),
 level_templates as (
   select sl.school_id, sl.level_name, sl.level_key,
-         coalesce(t.json, td.json) as template_json
+         coalesce(t.json, td.json) as template_json,
+         rl.sections as legacy_sections
     from school_levels sl
+    left join report_level_layouts rl
+      on rl.school_id=sl.school_id and lower(rl.level)=lower(sl.level_name)
     left join lateral (
       select json from report_templates rt
        where rt.school_id=sl.school_id and rt.deleted_at is null
@@ -47,6 +50,10 @@ per_school as (
   select school_id,
     jsonb_object_agg(level_key,
       case
+        when coalesce(legacy_sections->>'template','') in ('nursery','nursery-ratings') and level_key='nursery' then 'nursery-ratings'
+        when coalesce(legacy_sections->>'template','') in ('modern','modern-banner') and level_key in ('primary','jss','sss') then 'modern-banner'
+        when coalesce(legacy_sections->>'template','') in ('dense','nigerian-dense') and level_key in ('primary','jss','sss') then 'nigerian-dense'
+        when coalesce(legacy_sections->>'template','') in ('classic','classic-green') then 'classic-green'
         when coalesce(template_json->>'designId','classic-green')='nursery-ratings' and level_key='nursery' then 'nursery-ratings'
         when coalesce(template_json->>'designId','classic-green')='modern-banner' and level_key in ('primary','jss','sss') then 'modern-banner'
         when coalesce(template_json->>'designId','classic-green')='nigerian-dense' and level_key in ('primary','jss','sss') then 'nigerian-dense'
@@ -62,12 +69,36 @@ template_switches as (
     coalesce(t.json->'theme'->>'accent','#2f7a5f') as accent,
     case coalesce((t.json->'page'->>'baseFont')::int,10)
       when 9 then 'small' when 11 then 'large' else 'normal' end as text_size,
-    t.json as template_json
+    t.json as template_json,
+    legacy.attendance as legacy_attendance,
+    legacy.result_summary as legacy_result_summary,
+    legacy.grade_key as legacy_grade_key,
+    legacy.school_summary as legacy_school_summary,
+    legacy.affective as legacy_affective,
+    legacy.psychomotor as legacy_psychomotor,
+    legacy.comments as legacy_comments
   from schools s
   left join lateral (
     select json from report_templates rt where rt.school_id=s.id and rt.deleted_at is null
     order by rt.is_default desc, rt.updated_at desc limit 1
   ) t on true
+  left join lateral (
+    select
+      bool_or((sections->>'attendanceSummary')::boolean) as attendance,
+      bool_or((sections->>'subjectSummary')::boolean) as result_summary,
+      bool_or((sections->>'gradeKey')::boolean) as grade_key,
+      bool_or((sections->>'schoolSummary')::boolean) as school_summary,
+      bool_or((sections->>'affectiveAssessment')::boolean) as affective,
+      bool_or((sections->>'psychomotorAssessment')::boolean) as psychomotor,
+      bool_or(
+        coalesce((sections->>'classTeacherComment')::boolean,false)
+        or coalesce((sections->>'headTeacherComment')::boolean,false)
+        or coalesce((sections->>'principalComment')::boolean,false)
+        or coalesce((sections->>'developmentComment')::boolean,false)
+        or coalesce((sections->>'principalSignature')::boolean,false)
+      ) as comments
+    from report_level_layouts where school_id=s.id
+  ) legacy on true
 )
 insert into report_card_settings(school_id,version,settings)
 select s.id, 1,
@@ -81,13 +112,13 @@ select s.id, 1,
       'stamp',coalesce((ts.template_json->'features'->>'showStamp')::boolean,false),
       'watermark',coalesce((ts.template_json->'features'->>'showWatermark')::boolean,false),
       'pageBorder',coalesce((ts.template_json->'features'->>'showPageBorder')::boolean,false),
-      'attendance',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='attendance' limit 1),true),
-      'resultSummary',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='summary' limit 1),true),
-      'gradeKey',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='grade-key' limit 1),true),
-      'schoolSummary',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='school-summary' limit 1),false),
-      'affective',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='affective-assessment' limit 1),false),
-      'psychomotor',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='psychomotor-assessment' limit 1),false),
-      'comments',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='comments' limit 1),true),
+      'attendance',coalesce(ts.legacy_attendance,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='attendance' limit 1),true),
+      'resultSummary',coalesce(ts.legacy_result_summary,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='summary' limit 1),true),
+      'gradeKey',coalesce(ts.legacy_grade_key,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='grade-key' limit 1),true),
+      'schoolSummary',coalesce(ts.legacy_school_summary,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='school-summary' limit 1),false),
+      'affective',coalesce(ts.legacy_affective,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='affective-assessment' limit 1),false),
+      'psychomotor',coalesce(ts.legacy_psychomotor,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='psychomotor-assessment' limit 1),false),
+      'comments',coalesce(ts.legacy_comments,(select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='comments' limit 1),true),
       'nextTermAndFees',coalesce((select (x->>'visible')::boolean from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='footer' limit 1),true),
       'position',coalesce((select (x->'fields') ? 'position' from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='student-info' limit 1),true),
       'promotion',coalesce((select (x->'fields') ? 'promotion' from jsonb_array_elements(coalesce(ts.template_json->'sections','[]'::jsonb)) x where x->>'id'='student-info' limit 1),true),
