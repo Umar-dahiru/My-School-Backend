@@ -58,6 +58,7 @@ const migrationPaths = [
   '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
+  '20261222_fixed_report_card_settings.sql',
 ];
 
 const tenantTables = [
@@ -70,7 +71,7 @@ const tenantTables = [
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
-  'report_templates', 'report_template_versions',
+  'report_templates', 'report_template_versions', 'report_card_settings',
   'report_head_teacher_comments', 'report_head_teacher_signatures',
   'report_head_teacher_class_comments', 'grading_level_settings',
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
@@ -209,6 +210,29 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+
+    const migratedReportSettings = await client.query(
+      'select version, settings from report_card_settings where school_id=$1',
+      [legacySchoolId],
+    );
+    assert.equal(migratedReportSettings.rows.length, 1,
+      'Every existing tenant receives one fixed report-card settings record.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.primary, 'classic-green',
+      'The seeded Classic template migrates to the same fixed Classic design for Primary.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.attendance, true,
+      'The seeded template keeps its visible attendance section.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.resultSummary, true,
+      'The seeded template keeps its visible result summary.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.affective, false,
+      'The seeded template does not introduce previously hidden affective ratings.');
+    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261222_fixed_report_card_settings.sql'), 'utf8');
+    await client.query(migrationAgain);
+    const afterRepeat = await client.query('select version, settings from report_card_settings where school_id=$1',[legacySchoolId]);
+    assert.equal(afterRepeat.rows[0].version, migratedReportSettings.rows[0].version,
+      'The fixed report-card settings migration is idempotent.');
+    assert.deepEqual(afterRepeat.rows[0].settings, migratedReportSettings.rows[0].settings,
+      'Re-running the migration does not overwrite school choices.');
+
 
     const backfilledSections = await client.query(
       'select name from school_sections where school_id = $1 order by sort_order, name',
