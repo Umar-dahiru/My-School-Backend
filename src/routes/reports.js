@@ -826,8 +826,15 @@ export function reportCardData(report, card, school) {
       position: complete ? (card.position ?? 'Not ranked') : 'Pending',
     },
     nextTermBegins: report.nextTermBegins || null,
-    teacherComment: card.teacherComment || card.headTeacherComment || '',
+    teacherComment: card.teacherComment || card.classTeacherComment || '',
+    headTeacherComment: card.headTeacherComment || '',
     principalComment: card.principalComment || '',
+    signatures: {
+      teacherName: card.headTeacherName || card.classTeacherName || '',
+      teacherImage: card.headTeacherSignature || card.classTeacherSignature || card.teacherSignature || null,
+      principalName: report.extras?.signature?.name || '',
+      principalImage: report.extras?.signature?.image || null,
+    },
   };
 }
 
@@ -843,6 +850,7 @@ async function buildBrowserReportPayload(classId, year, term) {
       address: school?.address || '',
       logoUrl: report.extras?.header?.showLogo === false ? null : (school?.logo || null),
     },
+    reportTitle: report.extras?.header?.title || 'STUDENT REPORT CARD',
     term: report.term,
     session: report.year,
     dateIssued: new Date().toISOString().slice(0, 10),
