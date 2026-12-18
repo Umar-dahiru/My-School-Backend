@@ -603,6 +603,9 @@ async function main() {
       const visibleReportTemplates = await client.query('select school_id,name from report_templates order by name');
       assert.deepEqual(visibleReportTemplates.rows.map(row => row.school_id), [schoolAId],
         'Report templates must be isolated by tenant RLS.');
+      const visibleReportTemplateVersions = await client.query('select school_id from report_template_versions');
+      assert.deepEqual(visibleReportTemplateVersions.rows.map(row => row.school_id), [schoolAId],
+        'Report template version snapshots must be isolated by tenant RLS.');
       await client.query('savepoint cross_tenant_template_insert');
       await assert.rejects(
         client.query(
