@@ -886,8 +886,12 @@ router.get('/student/:id/data', async (req, res) => {
   const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
   const student = await queryOne('select id, class_id as "classId" from students where school_id=$1 and id=$2', [currentTenantId(), req.params.id]);
   if (!student) throw httpError(404, 'Student not found.');
-  if (!(await canViewClass(req.user, student.classId))) throw httpError(403, 'This is not one of your classes.');
-  const payload = await buildBrowserReportPayload(student.classId, year, term);
+  // Historical report cards may belong to a class the student has since left.
+  // Honour the selected class, then let the period-specific report roster prove
+  // whether this student actually belonged to it for the requested year/term.
+  const classId = req.query.classId || student.classId;
+  if (!(await canViewClass(req.user, classId))) throw httpError(403, 'This is not one of your classes.');
+  const payload = await buildBrowserReportPayload(classId, year, term);
   const item = payload.students.find(row => row.student.id === req.params.id);
   if (!item) throw httpError(404, 'No report data exists for this student and academic period.');
   res.json({ students:[item], meta:payload.meta });
