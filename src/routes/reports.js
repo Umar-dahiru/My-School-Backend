@@ -803,7 +803,7 @@ export function reportCardData(report, card, school) {
       level: report.class.level,
       photoUrl: card.student.photoUrl ?? null,
     },
-    classPosition: complete ? (card.position ?? null) : 'Pending',
+    classPosition: complete ? (card.position ?? 'Not ranked') : 'Pending',
     promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
     classSize: report.students.length,
     subjects,
@@ -813,7 +813,7 @@ export function reportCardData(report, card, school) {
       late: attendance.late ?? null,
       absent: attendance.absent ?? null,
       percent: attendance.percent ?? null,
-      status: attendance.status ?? null,
+      status: attendance.status || (attendance.percent == null ? 'Not available' : (Number(attendance.percent) >= 75 ? 'Satisfactory' : 'Needs review')),
     },
     summary: {
       subjectsOffered: subjects.length,
@@ -841,7 +841,7 @@ async function buildBrowserReportPayload(classId, year, term) {
     school: {
       name: school?.schoolName || school?.shortName || 'School',
       address: school?.address || '',
-      logoUrl: school?.logo || null,
+      logoUrl: report.extras?.header?.showLogo === false ? null : (school?.logo || null),
     },
     term: report.term,
     session: report.year,
