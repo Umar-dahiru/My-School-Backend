@@ -233,6 +233,29 @@ async function main() {
     assert.deepEqual(afterRepeat.rows[0].settings, migratedReportSettings.rows[0].settings,
       'Re-running the migration does not overwrite school choices.');
 
+    const issuedSnapshot = { ...migratedReportSettings.rows[0].settings, issuedFixture:true };
+    await client.query(
+      `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot)
+       values($1,'2026/2027','First Term',1,'per-level',$2)
+       on conflict(school_id,academic_year,term) do update
+         set report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot)`,
+      [legacySchoolId,issuedSnapshot],
+    );
+    await client.query(
+      `update report_card_settings set version=version+1,settings=jsonb_set(settings,'{look,accent}','"#123456"') where school_id=$1`,
+      [legacySchoolId],
+    );
+    const reprintSnapshot = await client.query(
+      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+      [legacySchoolId,'2026/2027','First Term'],
+    );
+    assert.equal(reprintSnapshot.rows[0].report_settings_version,1,
+      'Issued report versions remain pinned to the original settings version.');
+    assert.equal(reprintSnapshot.rows[0].report_design_id,'per-level');
+    assert.deepEqual(reprintSnapshot.rows[0].report_settings_snapshot,issuedSnapshot,
+      'Changing current settings does not mutate the issued report snapshot.');
+
+
 
     const backfilledSections = await client.query(
       'select name from school_sections where school_id = $1 order by sort_order, name',
