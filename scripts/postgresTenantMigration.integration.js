@@ -459,7 +459,7 @@ async function main() {
     await client.query('grant select, insert, update on ai_comment_drafts to nextech_tenant_probe');
     await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
-    await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');\n    await client.query('grant select, insert, update on report_templates to nextech_tenant_probe');\n    await client.query('grant select, insert on report_template_versions to nextech_tenant_probe');
     await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
@@ -516,6 +516,20 @@ async function main() {
     await client.query(
       'insert into ai_feature_settings (school_id, enabled) values ($1, false), ($2, false)',
       [schoolAId, schoolBId],
+    );
+
+    const reportTemplateJson = { name:'RLS Probe', page:{size:'A4'}, theme:{}, sections:[] };
+    const reportTemplateA = await client.query(
+      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant A template\',true,1,$2) returning id',
+      [schoolAId, reportTemplateJson],
+    );
+    await client.query(
+      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant B template\',true,1,$2)',
+      [schoolBId, reportTemplateJson],
+    );
+    await client.query(
+      'insert into report_template_versions (school_id,template_id,version,json) values ($1,$2,1,$3)',
+      [schoolAId, reportTemplateA.rows[0].id, reportTemplateJson],
     );
 
     // Seed one row per tenant as the privileged migration-test owner, then
@@ -584,6 +598,26 @@ async function main() {
         (error) => error.code === '42501',
       );
       await client.query('rollback to savepoint cross_tenant_section_insert');
+      const visibleReportTemplates = await client.query('select school_id,name from report_templates order by name');
+      assert.deepEqual(visibleReportTemplates.rows.map(row => row.school_id), [schoolAId],
+        'Report templates must be isolated by tenant RLS.');
+      await client.query('savepoint cross_tenant_template_insert');
+      await assert.rejects(
+        client.query(
+          'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Cross-tenant template\',false,1,$2)',
+          [schoolBId, reportTemplateJson],
+        ),
+        error => error.code === '42501',
+      );
+      await client.query('rollback to savepoint cross_tenant_template_insert');
+      await client.query('savepoint immutable_template_version');
+      await assert.rejects(
+        client.query('update report_template_versions set json=$2 where school_id=$1 and template_id=$3 and version=1',
+          [schoolAId, {name:'mutated'}, reportTemplateA.rows[0].id]),
+        error => error.code === '55000',
+      );
+      await client.query('rollback to savepoint immutable_template_version');
+
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
       const visibleEnrollmentSnapshots = await client.query('select school_id from enrollment_billing_snapshots');
