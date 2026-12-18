@@ -66,6 +66,20 @@ select school_id, id, version, json from report_templates t
 where t.name='Classic' and t.version=1
   and not exists (select 1 from report_template_versions v where v.template_id=t.id and v.version=1);
 
+create or replace function prevent_report_template_version_mutation()
+returns trigger
+language plpgsql
+as $
+begin
+  raise exception 'Report template versions are immutable'
+    using errcode = '55000';
+end;
+$;
+drop trigger if exists report_template_versions_immutable on report_template_versions;
+create trigger report_template_versions_immutable
+before update or delete on report_template_versions
+for each row execute function prevent_report_template_version_mutation();
+
 do $
 declare t text;
 begin
