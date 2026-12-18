@@ -26,7 +26,7 @@ const REPORT_SHOW_KEYS = [
   'schoolSummary','affective','psychomotor','comments','nextTermAndFees','position','promotion',
   'classSize','classAverage','subjectPosition','remarkColumn','ca3Column',
 ];
-const reportCardSettingsSchema = z.object({
+export const reportCardSettingsSchema = z.object({
   version: z.number().int().positive().optional(),
   designByLevel: z.record(z.string().min(1).max(60)).superRefine((value, ctx) => {
     for (const [level, designId] of Object.entries(value)) {
