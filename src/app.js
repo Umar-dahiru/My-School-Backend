@@ -90,6 +90,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/health/db', createDatabaseReadinessHandler(queryOne));
+app.use('/verify', reportVerificationRoutes);
+app.use('/api/verify', reportVerificationRoutes);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/auth', parentAuthRoutes);
