@@ -763,7 +763,7 @@ router.get('/student/:id', async (req, res) => {
 
 // ---------------------------------------------------------------
 
-function reportCardData(report, card, school) {
+export function reportCardData(report, card, school) {
   const subjectRecords = new Map((card.records || []).map(record => [record.subjectId, record]));
   const subjects = (card.enrolledSubjects || []).map((enrolled, index) => {
     const record = subjectRecords.get(enrolled.subjectId);
