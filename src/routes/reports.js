@@ -767,14 +767,15 @@ export function reportCardData(report, card, school) {
   const subjectRecords = new Map((card.records || []).map(record => [record.subjectId, record]));
   const subjects = (card.enrolledSubjects || []).map((enrolled, index) => {
     const record = subjectRecords.get(enrolled.subjectId);
+    const numeric = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
     return {
       no: index + 1,
       subject: enrolled.subject,
-      ca1: record?.ca1 ?? null,
-      ca2: record?.ca2 ?? null,
-      ca3: record?.ca3 ?? null,
-      exam: record?.exam ?? null,
-      total: record?.total ?? null,
+      ca1: numeric(record?.ca1),
+      ca2: numeric(record?.ca2),
+      ca3: numeric(record?.ca3),
+      exam: numeric(record?.exam),
+      total: numeric(record?.total),
       grade: record?.grade ?? null,
       remark: record?.remark ?? null,
     };
@@ -862,7 +863,7 @@ async function buildBrowserReportPayload(classId, year, term) {
 // JSON-only report data for browser-side PDF generation. Class access is checked
 // before the shared builder runs; the response contains no PDF bytes or renderer work.
 router.get('/class/:classId/data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
+  const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
   if (!(await canViewClass(req.user, req.params.classId))) throw httpError(403, 'This is not one of your classes.');
   const payload = await buildBrowserReportPayload(req.params.classId, year, term);
   const offset = Math.max(0, Number.parseInt(req.query.offset || '0', 10) || 0);
@@ -874,7 +875,7 @@ router.get('/class/:classId/data', async (req, res) => {
 });
 
 router.get('/student/:id/data', async (req, res) => {
-  const { year, term } = periodSchema.parse(req.query);
+  const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
   const student = await queryOne('select id, class_id as "classId" from students where school_id=$1 and id=$2', [currentTenantId(), req.params.id]);
   if (!student) throw httpError(404, 'Student not found.');
   if (!(await canViewClass(req.user, student.classId))) throw httpError(403, 'This is not one of your classes.');
