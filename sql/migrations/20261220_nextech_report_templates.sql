@@ -33,7 +33,40 @@ create table if not exists report_template_versions (
 create index if not exists report_template_versions_lookup
   on report_template_versions(school_id, template_id, version desc);
 
-do $$
+
+-- Give every existing tenant a usable Classic starting point.
+insert into report_templates (school_id, name, level, is_default, version, json)
+select s.id, 'Classic', null, true, 1,
+  jsonb_build_object(
+    'name','Classic','version',1,'level',null,
+    'page',jsonb_build_object('size','A4','margin',30,'baseFont',10,'fontFamily','Helvetica'),
+    'theme',jsonb_build_object('accent','#2f7a5f','headerFill','#e8eef5','border','#cbd5e1','ink','#172033','muted','#647082'),
+    'sections',jsonb_build_array(
+      jsonb_build_object('id','header','type','header','visible',true,'locked',true),
+      jsonb_build_object('id','student-info','type','infoGrid','visible',true,'locked',true,'fields',jsonb_build_array('name','admissionNo','gender','class','level','position','promotion','classSize')),
+      jsonb_build_object('id','results','type','table','visible',true,'locked',true,'columns',jsonb_build_array(
+        jsonb_build_object('id','no'),jsonb_build_object('id','subject'),jsonb_build_object('id','ca1'),jsonb_build_object('id','ca2'),
+        jsonb_build_object('id','ca3'),jsonb_build_object('id','exam'),jsonb_build_object('id','total','required',true),
+        jsonb_build_object('id','grade','required',true),jsonb_build_object('id','remark')
+      )),
+      jsonb_build_object('id','attendance','type','keyValue','visible',true,'title','Attendance','fields',jsonb_build_array('opened','present','late','absent','percent','status')),
+      jsonb_build_object('id','summary','type','keyValue','visible',true,'title','Result Summary','fields',jsonb_build_array('subjectsOffered','subjectsWithResults','passed','failed','total','average','grade','position')),
+      jsonb_build_object('id','grade-key','type','gradeKey','visible',true),
+      jsonb_build_object('id','comments','type','comments','visible',true,'fields',jsonb_build_array('teacherComment','principalComment')),
+      jsonb_build_object('id','footer','type','footer','visible',true,'fields',jsonb_build_array('nextTermBegins'))
+    )
+  )
+from schools s
+where not exists (
+  select 1 from report_templates t where t.school_id=s.id and t.name='Classic' and t.deleted_at is null
+);
+
+insert into report_template_versions (school_id, template_id, version, json)
+select school_id, id, version, json from report_templates t
+where t.name='Classic' and t.version=1
+  and not exists (select 1 from report_template_versions v where v.template_id=t.id and v.version=1);
+
+do $
 declare t text;
 begin
   foreach t in array array['report_templates','report_template_versions'] loop
