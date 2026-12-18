@@ -766,6 +766,128 @@ router.get('/student/:id', async (req, res) => {
 
 
 // ---------------------------------------------------------------
+
+function reportCardData(report, card, school) {
+  const subjectRecords = new Map((card.records || []).map(record => [record.subjectId, record]));
+  const subjects = (card.enrolledSubjects || []).map((enrolled, index) => {
+    const record = subjectRecords.get(enrolled.subjectId);
+    return {
+      no: index + 1,
+      subject: enrolled.subject,
+      ca1: record?.ca1 ?? null,
+      ca2: record?.ca2 ?? null,
+      ca3: record?.ca3 ?? null,
+      exam: record?.exam ?? null,
+      total: record?.total ?? null,
+      grade: record?.grade ?? null,
+      remark: record?.remark ?? null,
+    };
+  });
+  const withResults = subjects.filter(subject => typeof subject.total === 'number' && Number.isFinite(subject.total));
+  const complete = subjects.length > 0 && withResults.length === subjects.length;
+  const passed = withResults.filter(subject => subject.total >= 40).length;
+  const failed = withResults.filter(subject => subject.total < 40).length;
+  const attendance = card.attendance || {};
+  const gradeKey = [
+    { range:'80-100', grade:'A', label:'Excellent' },
+    { range:'70-79', grade:'B', label:'Very Good' },
+    { range:'60-69', grade:'C', label:'Good' },
+    { range:'50-59', grade:'D', label:'Credit' },
+    { range:'40-49', grade:'E', label:'Pass' },
+    { range:'0-39', grade:'F', label:'Fail' },
+  ];
+  return {
+    student: {
+      id: card.student.id,
+      name: card.student.name,
+      admissionNo: card.student.admissionNo,
+      gender: card.student.gender ?? null,
+      className: report.class.name,
+      level: report.class.level,
+      photoUrl: card.student.photoUrl ?? null,
+    },
+    classPosition: complete ? (card.position ?? null) : 'Pending',
+    promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
+    classSize: report.students.length,
+    subjects,
+    attendance: {
+      opened: attendance.opened ?? null,
+      present: attendance.present ?? null,
+      late: attendance.late ?? null,
+      absent: attendance.absent ?? null,
+      percent: attendance.percent ?? null,
+      status: attendance.status ?? null,
+    },
+    summary: {
+      subjectsOffered: subjects.length,
+      subjectsWithResults: withResults.length,
+      passed,
+      failed,
+      overallTotal: complete ? withResults.reduce((sum, subject) => sum + subject.total, 0) : 'Pending',
+      average: complete ? card.average : 'Pending',
+      grade: complete ? (card.grade || '—') : 'Pending',
+      position: complete ? (card.position ?? 'Not ranked') : 'Pending',
+    },
+    nextTermBegins: report.nextTermBegins || null,
+    teacherComment: card.teacherComment || card.headTeacherComment || '',
+    principalComment: card.principalComment || '',
+  };
+}
+
+async function buildBrowserReportPayload(classId, year, term) {
+  const report = await buildClassReport(classId, year, term, {
+    onlyApproved: await approvalRequired(),
+    withExtras: true,
+  });
+  const school = await loadSchool(true);
+  const meta = {
+    school: {
+      name: school?.schoolName || school?.shortName || 'School',
+      address: school?.address || '',
+      logoUrl: school?.logo || null,
+    },
+    term: report.term,
+    session: report.year,
+    dateIssued: new Date().toISOString().slice(0, 10),
+    gradeKey: [
+      { range:'80-100', grade:'A', label:'Excellent' },
+      { range:'70-79', grade:'B', label:'Very Good' },
+      { range:'60-69', grade:'C', label:'Good' },
+      { range:'50-59', grade:'D', label:'Credit' },
+      { range:'40-49', grade:'E', label:'Pass' },
+      { range:'0-39', grade:'F', label:'Fail' },
+    ],
+    class: report.class,
+    nextTermBegins: report.nextTermBegins || null,
+  };
+  return { students: report.students.map(card => reportCardData(report, card, school)), meta };
+}
+
+// JSON-only report data for browser-side PDF generation. Class access is checked
+// before the shared builder runs; the response contains no PDF bytes or renderer work.
+router.get('/class/:classId/data', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+  if (!(await canViewClass(req.user, req.params.classId))) throw httpError(403, 'This is not one of your classes.');
+  const payload = await buildBrowserReportPayload(req.params.classId, year, term);
+  const offset = Math.max(0, Number.parseInt(req.query.offset || '0', 10) || 0);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit || '50', 10) || 50));
+  res.json({
+    students: payload.students.slice(offset, offset + limit),
+    meta: { ...payload.meta, totalStudents: payload.students.length, offset, limit, hasMore: offset + limit < payload.students.length },
+  });
+});
+
+router.get('/student/:id/data', async (req, res) => {
+  const { year, term } = periodSchema.parse(req.query);
+  const student = await queryOne('select id, class_id as "classId" from students where school_id=$1 and id=$2', [currentTenantId(), req.params.id]);
+  if (!student) throw httpError(404, 'Student not found.');
+  if (!(await canViewClass(req.user, student.classId))) throw httpError(403, 'This is not one of your classes.');
+  const payload = await buildBrowserReportPayload(student.classId, year, term);
+  const item = payload.students.find(row => row.student.id === req.params.id);
+  if (!item) throw httpError(404, 'No report data exists for this student and academic period.');
+  res.json({ students:[item], meta:payload.meta });
+});
+
 // Server-generated report-card PDFs. The selected template is resolved
 // from a fixed registry; request values are never used as file paths.
 // ---------------------------------------------------------------
