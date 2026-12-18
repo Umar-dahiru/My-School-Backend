@@ -212,8 +212,6 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     pendingSubjects = rows.map((row) => row.name);
   }
 
-  const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings where school_id = $1', [currentTenantId()]);
-
   // Union of subjects enrolled by at least one student in this class.
   const subjectMap = new Map();
   for (const enrolled of enrolledByStudent.values()) for (const [id, name] of enrolled) subjectMap.set(id, name);
@@ -225,22 +223,45 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
     [currentTenantId(), classId, year, term]
   );
+  // Index scores once by student and subject. The previous implementation
+  // scanned every assessment for every student, then scanned each student's
+  // records again for every enrolled subject (O(students × assessments)).
+  const scoresByStudent = new Map();
+  for (const score of scores) {
+    let studentScores = scoresByStudent.get(score.studentId);
+    if (!studentScores) {
+      studentScores = new Map();
+      scoresByStudent.set(score.studentId, studentScores);
+    }
+    studentScores.set(score.subjectId, score);
+  }
+
   const rows = students.map((student) => {
     const enrolled = enrolledByStudent.get(student.id) || new Map();
-    const records = scores
-      .filter((score) => score.studentId === student.id && enrolled.has(score.subjectId))
-      .map((score) => ({
+    const studentScores = scoresByStudent.get(student.id) || new Map();
+    const records = [];
+    const missing = [];
+
+    for (const [subjectId, subjectName] of enrolled) {
+      const score = studentScores.get(subjectId);
+      if (!score || score.total == null) {
+        missing.push(subjectName);
+        if (score) {
+          records.push({
+            ...score,
+            ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
+          });
+        }
+        continue;
+      }
+
+      records.push({
         ...score,
         ...gradeForConfig(score.total, score.gradingConfig || fallbackGradingConfig),
-      }));
+      });
+    }
 
     const recordedTotal = records.reduce((sum, record) => sum + record.total, 0);
-    const missing = [...enrolled.entries()]
-      .filter(([subjectId]) => {
-        const record = records.find((item) => item.subjectId === subjectId);
-        return !record || record.total == null;
-      })
-      .map(([, subjectName]) => subjectName);
     const complete = enrolled.size > 0
       && missing.length === 0
       && records.length === enrolled.size
@@ -303,12 +324,17 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     row.records.length === row.subjectsCount &&
     row.average != null
   );
-  const distinctHigherAverages = (average) =>
-    [...new Set(ranked.filter((other) => other.average > average).map((other) => other.average))].length;
+  // Dense ranking from sorted distinct averages avoids filtering the full
+  // ranked list separately for every student.
+  const rankedAverages = [...new Set(ranked.map((row) => row.average))]
+    .sort((a, b) => b - a);
+  const positionByAverage = new Map(
+    rankedAverages.map((average, index) => [average, index + 1]),
+  );
 
   rows.forEach((row) => {
     const complete = row.subjectsCount > 0 && row.missing.length === 0 && row.records.length === row.subjectsCount;
-    row.position = complete && ranked.length > 1 ? 1 + distinctHigherAverages(row.average) : null;
+    row.position = complete && ranked.length > 1 ? positionByAverage.get(row.average) ?? null : null;
     row.of = ranked.length;
     row.rankingStatus = complete ? (ranked.length > 1 ? 'Ranked' : 'Not enough students') : 'Pending';
   });
