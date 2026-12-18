@@ -225,6 +225,19 @@ async function main() {
       'The seeded template keeps its visible result summary.');
     assert.equal(migratedReportSettings.rows[0].settings.show.affective, false,
       'The seeded template does not introduce previously hidden affective ratings.');
+    assert.deepEqual(migratedReportSettings.rows[0].settings.look,{accent:'#2f7a5f',textSize:'normal'},
+      'The seeded Classic template keeps its existing accent and ten-point text size.');
+    assert.deepEqual(migratedReportSettings.rows[0].settings.show,{
+      photo:false,verificationQr:false,stamp:false,watermark:false,pageBorder:false,
+      attendance:true,resultSummary:true,gradeKey:true,schoolSummary:false,
+      affective:false,psychomotor:false,comments:true,nextTermAndFees:true,
+      position:true,promotion:true,classSize:true,classAverage:false,
+      subjectPosition:false,remarkColumn:true,ca3Column:true,
+    },'Every fixed switch matches the seeded Classic template visibility and fields.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.nursery,'classic-green',
+      'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
+    assert.equal(migratedReportSettings.rows[0].settings.footerText,'');
+
     const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261222_fixed_report_card_settings.sql'), 'utf8');
     await client.query(migrationAgain);
     const afterRepeat = await client.query('select version, settings from report_card_settings where school_id=$1',[legacySchoolId]);
