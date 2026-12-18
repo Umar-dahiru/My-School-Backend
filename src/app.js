@@ -28,6 +28,7 @@ import sectionRoutes from './routes/sections.js';
 import subjectRoutes from './routes/subjects.js';
 import assessmentRoutes from './routes/assessments.js';
 import reportRoutes from './routes/reports.js';
+import reportVerificationRoutes from './routes/reportVerification.js';
 import reportSettingsRoutes from './routes/reportSettings.js';
 import reportTemplateRoutes from './routes/reportTemplates.js';
 import activityRoutes from './routes/activity.js';
@@ -89,6 +90,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/health/db', createDatabaseReadinessHandler(queryOne));
+app.use('/verify', reportVerificationRoutes);
+app.use('/api/verify', reportVerificationRoutes);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/auth', parentAuthRoutes);
