@@ -28,6 +28,7 @@ import sectionRoutes from './routes/sections.js';
 import subjectRoutes from './routes/subjects.js';
 import assessmentRoutes from './routes/assessments.js';
 import reportRoutes from './routes/reports.js';
+import reportVerificationRoutes from './routes/reportVerification.js';
 import reportSettingsRoutes from './routes/reportSettings.js';
 import reportTemplateRoutes from './routes/reportTemplates.js';
 import activityRoutes from './routes/activity.js';
