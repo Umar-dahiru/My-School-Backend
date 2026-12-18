@@ -76,7 +76,7 @@ export const CLASSIC_TEMPLATE = {
     { id:'summary', type:'keyValue', visible:true, title:'Result Summary', fields:['subjectsOffered','subjectsWithResults','passed','failed','total','average','grade','position'] },
     { id:'grade-key', type:'gradeKey', visible:true },
     { id:'comments', type:'comments', visible:true, fields:['teacherComment','headTeacherComment','principalComment','teacherSignature','principalSignature'] },
-    { id:'footer', type:'footer', visible:true, fields:['nextTermBegins'] },
+    { id:'footer', type:'footer', visible:true, fields:['nextTermBegins','dateIssued'] },
   ],
 };
 
