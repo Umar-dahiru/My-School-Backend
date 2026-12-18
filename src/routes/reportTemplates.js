@@ -42,8 +42,9 @@ export const templateSchema = z.object({
     ctx.addIssue({ code:'custom', path:['sections'], message:'The results table must include Subject, Total and Grade.' });
   }
   for (const section of flat) {
-    if (section.type === 'text' && /<\/?[a-z][^>]*>|javascript:|<script/i.test(String(section.options?.text || ''))) {
-      ctx.addIssue({ code:'custom', path:['sections'], message:'Custom text cannot contain HTML, scripts or markup.' });
+    const optionText = Object.values(section.options || {}).filter(item => typeof item === 'string');
+    if (optionText.some(item => item.length > 500 || /<\\/?[a-z][^>]*>|javascript:|<script/i.test(item))) {
+      ctx.addIssue({ code:'custom', path:['sections'], message:'Custom text must be 500 characters or fewer and cannot contain HTML or scripts.' });
     }
   }
 });
