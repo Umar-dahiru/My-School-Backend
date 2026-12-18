@@ -186,7 +186,10 @@ router.get('/', async (req, res) => {
     `select term_begins::text      as "termBegins",
             school_closes::text    as "schoolCloses",
             next_term_begins::text as "nextTermBegins",
-            notice
+            notice,
+            report_settings_version as "settingsVersion",
+            report_design_id as "designId",
+            report_settings_snapshot as "settingsSnapshot"
        from report_periods
       where school_id = $1 and academic_year = $2 and term = $3`,
     [req.user.schoolId, year, term]
@@ -272,6 +275,41 @@ router.put('/', async (req, res) => {
   });
   await logActivity(req.user, 'Report-card design settings updated', 'Version ' + saved.version);
   res.json(saved);
+});
+
+
+router.put('/snapshot', async (req, res) => {
+  const input = z.object({
+    year:z.string().min(4),
+    term:z.enum(TERMS),
+    settingsVersion:z.number().int().positive(),
+    designId:z.string().min(1).max(40),
+    settingsSnapshot:reportCardSettingsSchema,
+  }).strict().parse(req.body);
+  if(input.designId!=='per-level' && !Object.hasOwn(REPORT_DESIGNS,input.designId)){
+    throw httpError(400,'Choose a registered report design.');
+  }
+  const existing=await queryOne(
+    'select report_settings_version as "settingsVersion", report_design_id as "designId", report_settings_snapshot as "settingsSnapshot" from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+    [req.user.schoolId,input.year,input.term]
+  );
+  if(existing?.settingsSnapshot){
+    res.json({saved:false, ...existing});
+    return;
+  }
+  const row=await queryOne(
+    `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot,updated_at)
+     values($1,$2,$3,$4,$5,$6,now())
+     on conflict(school_id,academic_year,term) do update
+       set report_settings_version=coalesce(report_periods.report_settings_version,excluded.report_settings_version),
+           report_design_id=coalesce(report_periods.report_design_id,excluded.report_design_id),
+           report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot),
+           updated_at=now()
+     returning report_settings_version as "settingsVersion",report_design_id as "designId",report_settings_snapshot as "settingsSnapshot"`,
+    [req.user.schoolId,input.year,input.term,input.settingsVersion,input.designId,input.settingsSnapshot]
+  );
+  await logActivity(req.user,'Report-card settings snapshot saved',input.term+' '+input.year+' · '+input.designId);
+  res.json({saved:true,...row});
 });
 
 // ---------------------------------------------------------------
