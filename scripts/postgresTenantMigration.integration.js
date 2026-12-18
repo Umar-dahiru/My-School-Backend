@@ -504,6 +504,8 @@ async function main() {
     await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant select, insert on activity_logs to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_card_settings to nextech_tenant_probe');
+    await client.query('grant update on report_periods to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on class_subjects to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
