@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { config } from '../config.js';
 import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
@@ -901,7 +902,7 @@ async function buildBrowserReportPayload(classId, year, term, { includeVerificat
 router.get('/class/:classId/data', async (req, res) => {
   const { year, term } = periodSchema.parse({ ...req.query, year: req.query.session || req.query.year });
   if (!(await canViewClass(req.user, req.params.classId))) throw httpError(403, 'This is not one of your classes.');
-  const payload = await buildBrowserReportPayload(req.params.classId, year, term, { includeVerification:req.query.verify==='1', verifyBaseUrl:`${req.protocol}://${req.get('host')}` });
+  const payload = await buildBrowserReportPayload(req.params.classId, year, term, { includeVerification:req.query.verify==='1', verifyBaseUrl:config.frontendUrl || `${req.protocol}://${req.get('host')}` });
   const offset = Math.max(0, Number.parseInt(req.query.offset || '0', 10) || 0);
   const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit || '50', 10) || 50));
   res.json({
