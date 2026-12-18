@@ -89,6 +89,7 @@ async function main() {
   await client.connect();
 
   try {
+    await client.query("do $ begin if not exists (select 1 from pg_roles where rolname='nextech_api') then create role nextech_api nologin; end if; end $");
     const schema = await readFile(path.join(root, 'sql/schema.sql'), 'utf8');
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
