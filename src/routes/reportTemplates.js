@@ -22,7 +22,7 @@ const sectionSchema = z.object({
   columns: z.array(z.object({ id: z.enum(FIELD_IDS), required: z.boolean().optional(), weight: z.number().positive().max(100).optional() }).strict()).max(20).optional(),
   options: z.record(z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).optional(),
 }).strict();
-const templateSchema = z.object({
+export const templateSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1).max(80),
   version: z.number().int().positive().optional(),
