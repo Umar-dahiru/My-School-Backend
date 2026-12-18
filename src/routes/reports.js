@@ -438,6 +438,8 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     });
   }
 
+  const dates = await queryOne('select next_term_begins::text as "nextTermBegins" from settings where school_id = $1', [currentTenantId()]);
+
   const reportGradingConfig = scores.find((score) => score.gradingConfig)?.gradingConfig || fallbackGradingConfig;
 
   return {
