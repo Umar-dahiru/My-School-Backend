@@ -839,10 +839,12 @@ export function reportCardData(report, card, school) {
 }
 
 async function buildBrowserReportPayload(classId, year, term) {
+  const onlyApproved = await approvalRequired();
   const report = await buildClassReport(classId, year, term, {
-    onlyApproved: await approvalRequired(),
+    onlyApproved,
     withExtras: true,
   });
+  assertSomethingApproved(report, onlyApproved);
   const school = await loadSchool(true);
   const gradingConfig = await getLevelGradingConfig(report.class.level);
   const meta = {
