@@ -15,6 +15,50 @@ router.use(adminOnly);
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
 
+const REPORT_DESIGNS = {
+  'nursery-ratings': ['nursery'],
+  'classic-green': ['nursery','primary','jss','sss'],
+  'modern-banner': ['primary','jss','sss'],
+  'nigerian-dense': ['primary','jss','sss'],
+};
+const REPORT_SHOW_KEYS = [
+  'photo','verificationQr','stamp','watermark','pageBorder','attendance','resultSummary','gradeKey',
+  'schoolSummary','affective','psychomotor','comments','nextTermAndFees','position','promotion',
+  'classSize','classAverage','subjectPosition','remarkColumn','ca3Column',
+];
+export const reportCardSettingsSchema = z.object({
+  version: z.number().int().positive().optional(),
+  designByLevel: z.record(z.string().min(1).max(60)).superRefine((value, ctx) => {
+    for (const [level, designId] of Object.entries(value)) {
+      const key = level.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      if (!Object.hasOwn(REPORT_DESIGNS, designId) || !REPORT_DESIGNS[designId].includes(key)) {
+        ctx.addIssue({ code:'custom', path:[level], message:'Choose a report design available for this school section.' });
+      }
+    }
+  }),
+  look: z.object({
+    accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Choose a valid six-digit colour.'),
+    textSize: z.enum(['small','normal','large']),
+  }).strict(),
+  show: z.object(Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key,z.boolean()]))).strict(),
+  footerText: z.string().max(80, 'Footer text must be 80 characters or fewer.').optional().default(''),
+}).strict();
+
+const REPORT_CARD_DEFAULT_SHOW = Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key, true]));
+function reportLevelKey(level) {
+  return String(level || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+function defaultReportCardSettings(levels = []) {
+  return {
+    version: 1,
+    designByLevel: Object.fromEntries(levels.map(level => [reportLevelKey(level), reportLevelKey(level)==='nursery'?'nursery-ratings':'classic-green'])),
+    look: { accent:'#2f7a5f', textSize:'normal' },
+    show: { ...REPORT_CARD_DEFAULT_SHOW },
+    footerText:'',
+  };
+}
+
+
 export function reportSettingsDefaults(settings, header, now = new Date()) {
   const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   return {
@@ -128,6 +172,9 @@ router.get('/', async (req, res) => {
   const defaults = reportSettingsDefaults(settingsRow, headerRow);
   const { settings, header } = defaults;
   const sectionNames = await activeSectionNames(req.user.schoolId);
+  const savedCardSettings = await queryOne('select version, settings from report_card_settings where school_id=$1', [req.user.schoolId]);
+  const reportCardSettings = savedCardSettings?.settings || defaultReportCardSettings(sectionNames);
+
 
   const { year, term } = z.object({
     year: z.string().min(4).default(settings.year),
@@ -138,7 +185,10 @@ router.get('/', async (req, res) => {
     `select term_begins::text      as "termBegins",
             school_closes::text    as "schoolCloses",
             next_term_begins::text as "nextTermBegins",
-            notice
+            notice,
+            report_settings_version as "settingsVersion",
+            report_design_id as "designId",
+            report_settings_snapshot as "settingsSnapshot"
        from report_periods
       where school_id = $1 and academic_year = $2 and term = $3`,
     [req.user.schoolId, year, term]
@@ -195,9 +245,71 @@ router.get('/', async (req, res) => {
     layouts,
     gradeKeys,
     sections: sectionNames,
+    reportCardSettings: { ...reportCardSettings, version: savedCardSettings?.version || reportCardSettings.version },
   });
 });
 
+
+
+router.put('/', async (req, res) => {
+  const schoolId = req.user.schoolId;
+  const levels = await activeSectionNames(schoolId);
+  const expectedKeys = levels.map(reportLevelKey);
+  const input = reportCardSettingsSchema.parse(req.body);
+  const suppliedKeys = Object.keys(input.designByLevel);
+  if (suppliedKeys.length !== expectedKeys.length || expectedKeys.some(key => !Object.hasOwn(input.designByLevel,key))) {
+    throw httpError(400, 'Choose a report design for every active school section.');
+  }
+  const saved = await transaction(async client => {
+    const current = await client.query('select version from report_card_settings where school_id=$1 for update', [schoolId]);
+    const version = Number(current.rows[0]?.version || 0) + 1;
+    const settings = { ...input, version };
+    await client.query(
+      `insert into report_card_settings(school_id,version,settings,updated_by,updated_at)
+       values($1,$2,$3,$4,now())
+       on conflict(school_id) do update set version=excluded.version,settings=excluded.settings,updated_by=excluded.updated_by,updated_at=now()`,
+      [schoolId,version,settings,req.user.id]
+    );
+    return settings;
+  });
+  await logActivity(req.user, 'Report-card design settings updated', 'Version ' + saved.version);
+  res.json(saved);
+});
+
+
+router.put('/snapshot', async (req, res) => {
+  const input = z.object({
+    year:z.string().min(4),
+    term:z.enum(TERMS),
+    settingsVersion:z.number().int().positive(),
+    designId:z.string().min(1).max(40),
+    settingsSnapshot:reportCardSettingsSchema,
+  }).strict().parse(req.body);
+  if(input.designId!=='per-level' && !Object.hasOwn(REPORT_DESIGNS,input.designId)){
+    throw httpError(400,'Choose a registered report design.');
+  }
+  const existing=await queryOne(
+    'select report_settings_version as "settingsVersion", report_design_id as "designId", report_settings_snapshot as "settingsSnapshot" from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+    [req.user.schoolId,input.year,input.term]
+  );
+  if(existing?.settingsSnapshot){
+    res.json({saved:false, ...existing});
+    return;
+  }
+  const row=await queryOne(
+    `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot,updated_at)
+     values($1,$2,$3,$4,$5,$6,now())
+     on conflict(school_id,academic_year,term) do update
+       set report_settings_version=coalesce(report_periods.report_settings_version,excluded.report_settings_version),
+           report_design_id=coalesce(report_periods.report_design_id,excluded.report_design_id),
+           report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot),
+           updated_at=now()
+     returning report_settings_version as "settingsVersion",report_design_id as "designId",report_settings_snapshot as "settingsSnapshot"`,
+    [req.user.schoolId,input.year,input.term,input.settingsVersion,input.designId,input.settingsSnapshot]
+  );
+  await logActivity(req.user,'Report-card issued using current settings; no earlier snapshot existed',input.term+' '+input.year+' · version '+input.settingsVersion+' · '+input.designId);
+  res.json({saved:true,...row});
+});
 
 // ---------------------------------------------------------------
 // Header of the report card

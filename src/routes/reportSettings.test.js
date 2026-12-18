@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reportCardSettingsSchema } from './reportSettings.js';
+
+const valid={
+  version:1,
+  designByLevel:{nursery:'nursery-ratings',primary:'classic-green',jss:'classic-green',sss:'classic-green'},
+  look:{accent:'#2f7a5f',textSize:'normal'},
+  show:{photo:true,verificationQr:false,stamp:false,watermark:false,pageBorder:false,attendance:true,resultSummary:true,gradeKey:true,schoolSummary:true,affective:false,psychomotor:false,comments:true,nextTermAndFees:true,position:true,promotion:true,classSize:true,classAverage:true,subjectPosition:true,remarkColumn:true,ca3Column:true},
+  footerText:'',
+};
+
+test('fixed report settings accept the four supported school levels',()=>{
+  assert.equal(reportCardSettingsSchema.safeParse(valid).success,true);
+});
+test('fixed report settings reject a design not supported for the selected level',()=>{
+  const result=reportCardSettingsSchema.safeParse({...valid,designByLevel:{...valid.designByLevel,nursery:'modern-banner'}});
+  assert.equal(result.success,false);
+  assert.match(result.error.issues[0].message,/available for this school section/i);
+});
+test('fixed report settings reject invalid accents and oversized footer text',()=>{
+  assert.equal(reportCardSettingsSchema.safeParse({...valid,look:{...valid.look,accent:'green'}}).success,false);
+  assert.equal(reportCardSettingsSchema.safeParse({...valid,footerText:'x'.repeat(81)}).success,false);
+});
+test('locked report sections and non-boolean toggles are rejected',()=>{
+  assert.equal(reportCardSettingsSchema.safeParse({...valid,show:{...valid.show,schoolHeading:false}}).success,false);
+  assert.equal(reportCardSettingsSchema.safeParse({...valid,show:{...valid.show,attendance:'yes'}}).success,false);
+});

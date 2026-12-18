@@ -58,6 +58,7 @@ const migrationPaths = [
   '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
+  '20261222_fixed_report_card_settings.sql',
 ];
 
 const tenantTables = [
@@ -70,7 +71,7 @@ const tenantTables = [
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
-  'report_templates', 'report_template_versions',
+  'report_templates', 'report_template_versions', 'report_card_settings',
   'report_head_teacher_comments', 'report_head_teacher_signatures',
   'report_head_teacher_class_comments', 'grading_level_settings',
   'admission_level_settings', 'term_attendance_sheets', 'term_attendance_records',
@@ -88,6 +89,7 @@ async function main() {
   await client.connect();
 
   try {
+    await client.query('create role nextech_api nologin');
     const schema = await readFile(path.join(root, 'sql/schema.sql'), 'utf8');
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
@@ -199,6 +201,16 @@ async function main() {
       delivery: legacyDeliveryId,
     };
     for (const migration of migrationPaths) {
+      if (migration === '20261222_fixed_report_card_settings.sql') {
+        const school = await client.query("select id from schools where name='Legacy Test School'");
+        const schoolId = school.rows[0].id;
+        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
+        await client.query(
+          `insert into report_level_layouts(school_id,level,sections) values($1,'SSS',$2)
+           on conflict(school_id,level) do update set sections=excluded.sections`,
+          [schoolId,{template:'modern',attendanceSummary:true,subjectSummary:true,gradeKey:true,schoolSummary:true,affectiveAssessment:true,psychomotorAssessment:true,classTeacherComment:true,headTeacherComment:true,principalComment:true,principalSignature:true}],
+        );
+      }
       const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
       await client.query(sql);
       console.log(`Applied ${migration}`);
@@ -209,6 +221,69 @@ async function main() {
     );
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
+
+    const migratedReportSettings = await client.query(
+      'select version, settings from report_card_settings where school_id=$1',
+      [legacySchoolId],
+    );
+    assert.equal(migratedReportSettings.rows.length, 1,
+      'Every existing tenant receives one fixed report-card settings record.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.primary, 'classic-green',
+      'The seeded Classic template migrates to the same fixed Classic design for Primary.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.attendance, true,
+      'The seeded template keeps its visible attendance section.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.resultSummary, true,
+      'The seeded template keeps its visible result summary.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.affective, true,
+      'The SSS legacy layout keeps its enabled affective ratings switch.');
+    assert.equal(migratedReportSettings.rows[0].settings.show.psychomotor, true,
+      'The SSS legacy layout keeps its enabled psychomotor ratings switch.');
+    assert.deepEqual(migratedReportSettings.rows[0].settings.look,{accent:'#2f7a5f',textSize:'normal'},
+      'The seeded Classic template keeps its existing accent and ten-point text size.');
+    assert.deepEqual(migratedReportSettings.rows[0].settings.show,{
+      photo:false,verificationQr:false,stamp:false,watermark:false,pageBorder:false,
+      attendance:true,resultSummary:true,gradeKey:true,schoolSummary:true,
+      affective:true,psychomotor:true,comments:true,nextTermAndFees:true,
+      position:true,promotion:true,classSize:true,classAverage:false,
+      subjectPosition:false,remarkColumn:true,ca3Column:true,
+    },'Every fixed switch matches the seeded Classic template visibility and fields.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
+      'The existing SSS Modern layout migrates to the fixed Modern Banner design.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.nursery,'classic-green',
+      'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
+    assert.equal(migratedReportSettings.rows[0].settings.footerText,'');
+
+    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261222_fixed_report_card_settings.sql'), 'utf8');
+    await client.query(migrationAgain);
+    const afterRepeat = await client.query('select version, settings from report_card_settings where school_id=$1',[legacySchoolId]);
+    assert.equal(afterRepeat.rows[0].version, migratedReportSettings.rows[0].version,
+      'The fixed report-card settings migration is idempotent.');
+    assert.deepEqual(afterRepeat.rows[0].settings, migratedReportSettings.rows[0].settings,
+      'Re-running the migration does not overwrite school choices.');
+
+    const issuedSnapshot = { ...migratedReportSettings.rows[0].settings, issuedFixture:true };
+    await client.query(
+      `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot)
+       values($1,'2026/2027','First Term',1,'per-level',$2)
+       on conflict(school_id,academic_year,term) do update
+         set report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot)`,
+      [legacySchoolId,issuedSnapshot],
+    );
+    await client.query(
+      `update report_card_settings set version=version+1,settings=jsonb_set(settings,'{look,accent}','"#123456"') where school_id=$1`,
+      [legacySchoolId],
+    );
+    const reprintSnapshot = await client.query(
+      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+      [legacySchoolId,'2026/2027','First Term'],
+    );
+    assert.equal(reprintSnapshot.rows[0].report_settings_version,1,
+      'Issued report versions remain pinned to the original settings version.');
+    assert.equal(reprintSnapshot.rows[0].report_design_id,'per-level');
+    assert.deepEqual(reprintSnapshot.rows[0].report_settings_snapshot,issuedSnapshot,
+      'Changing current settings does not mutate the issued report snapshot.');
+
+
 
     const backfilledSections = await client.query(
       'select name from school_sections where school_id = $1 order by sort_order, name',
@@ -444,6 +519,8 @@ async function main() {
     await client.query('grant select, insert, update on school_registration_applications to nextech_tenant_probe');
     await client.query('grant select, insert on platform_audit_logs to nextech_tenant_probe');
     await client.query('grant select, insert on activity_logs to nextech_tenant_probe');
+    await client.query('grant select, insert, update on report_card_settings to nextech_tenant_probe');
+    await client.query('grant update on report_periods to nextech_tenant_probe');
     await client.query('grant select, insert on classes to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on class_subjects to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on school_sections to nextech_tenant_probe');
