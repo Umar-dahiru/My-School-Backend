@@ -33,8 +33,7 @@ export const reportCardSettingsSchema = z.object({
   version: z.number().int().positive().optional(),
   designByLevel: z.record(z.string().min(1).max(60)).superRefine((value, ctx) => {
     for (const [level, designId] of Object.entries(value)) {
-      const key = level.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-      if (!Object.hasOwn(REPORT_DESIGNS, designId) || !REPORT_DESIGNS[designId].includes(key)) {
+      if (!designSupportsLevel(designId, level)) {
         ctx.addIssue({ code:'custom', path:[level], message:'Choose a report design available for this school section.' });
       }
     }
