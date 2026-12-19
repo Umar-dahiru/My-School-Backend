@@ -16,6 +16,12 @@
       "id": "291a6964c8b44ff5a8b16b2adfe527a4"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "STUDENT_PHOTOS",
+      "bucket_name": "nextech-student-photos"
+    }
+  ],
   "vars": {
     "NODE_ENV": "production",
     "EMAIL_PROVIDER": "brevo",
