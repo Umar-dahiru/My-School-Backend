@@ -455,7 +455,7 @@ router.patch('/tiers/:id', async (req, res) => {
               is_available = $3,
               availability_status = $4,
               updated_at = now()
-        where id = $4
+        where id = $5
         returning id, code, name,
                   price_per_student_kobo as "pricePerStudentKobo",
                   minimum_invoice_kobo as "minimumInvoiceKobo",
