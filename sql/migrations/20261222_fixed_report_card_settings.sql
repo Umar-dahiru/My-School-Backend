@@ -16,12 +16,12 @@ alter table report_periods
 -- into fixed switches. Unsupported custom blocks and unknown fields are ignored.
 with school_levels as (
   select s.id as school_id, ss.name as level_name,
-         case
-           when lower(ss.name) ~ '(nursery|early[[:space:]_-]*years|pre.?school|pre.?nursery)' then 'nursery'
-           when lower(ss.name) ~ '(primary|elementary)' then 'primary'
-           when lower(ss.name) ~ '(junior|jss)' then 'jss'
-           when lower(ss.name) ~ '(senior|sss)' then 'sss'
-           else regexp_replace(lower(ss.name), '[^a-z0-9]+', '_', 'g')
+         case lower(ss.name)
+           when 'nursery' then 'nursery'
+           when 'primary' then 'primary'
+           when 'jss' then 'jss'
+           when 'sss' then 'sss'
+           else lower(regexp_replace(ss.name, '[^a-z0-9]+', '_', 'g'))
          end as level_key
     from schools s
     join school_sections ss on ss.school_id=s.id and ss.status='active'
@@ -135,17 +135,6 @@ left join per_school ps on ps.school_id=s.id
 left join template_switches ts on ts.school_id=s.id
 on conflict (school_id) do nothing;
 
--- Pin the migrated settings onto already-issued report periods so historical
--- reprints keep the design that was active when the legacy templates were migrated.
-update report_periods rp
-   set report_settings_version=coalesce(rp.report_settings_version,rcs.version),
-       report_design_id=coalesce(rp.report_design_id,'per-level'),
-       report_settings_snapshot=coalesce(rp.report_settings_snapshot,rcs.settings),
-       updated_at=now()
-  from report_card_settings rcs
- where rcs.school_id=rp.school_id
-   and rp.report_settings_snapshot is null;
-
 alter table report_card_settings enable row level security;
 alter table report_card_settings force row level security;
 drop policy if exists report_card_settings_tenant_policy on report_card_settings;
@@ -158,48 +147,3 @@ with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 
 grant select, insert, update on report_card_settings to nextech_api;
 grant update on report_periods to nextech_api;
-
--- Runtime owns the legacy template tables, so privileges alone cannot make
--- them read-only. Statement triggers block all application-level mutations.
-create or replace function prevent_legacy_report_template_mutation()
-returns trigger
-language plpgsql
-as $legacy_guard$
-begin
-  raise exception 'Legacy report template backups are read-only for this release'
-    using errcode = '55000';
-  return null;
-end;
-$legacy_guard$;
-
-drop trigger if exists report_templates_read_only_dml on report_templates;
-create trigger report_templates_read_only_dml
-  before insert or update or delete on report_templates
-  for each statement execute function prevent_legacy_report_template_mutation();
-drop trigger if exists report_templates_read_only_truncate on report_templates;
-create trigger report_templates_read_only_truncate
-  before truncate on report_templates
-  for each statement execute function prevent_legacy_report_template_mutation();
-
-drop trigger if exists report_template_versions_read_only_dml on report_template_versions;
-create trigger report_template_versions_read_only_dml
-  before insert or update or delete on report_template_versions
-  for each statement execute function prevent_legacy_report_template_mutation();
-drop trigger if exists report_template_versions_read_only_truncate on report_template_versions;
-create trigger report_template_versions_read_only_truncate
-  before truncate on report_template_versions
-  for each statement execute function prevent_legacy_report_template_mutation();
-
--- Keep read access for recovery; remove write grants from non-owner runtime roles.
-do $legacy_read_only$
-begin
-  if exists (select 1 from pg_roles where rolname='nextech_worker') then
-    execute 'revoke all on report_templates, report_template_versions from nextech_worker';
-    execute 'grant select on report_templates, report_template_versions to nextech_worker';
-  end if;
-  if exists (select 1 from pg_roles where rolname='nextech_tenant_probe') then
-    execute 'revoke all on report_templates, report_template_versions from nextech_tenant_probe';
-    execute 'grant select on report_templates, report_template_versions to nextech_tenant_probe';
-  end if;
-end
-$legacy_read_only$;
