@@ -14,12 +14,14 @@ export const FEATURE_TIER_LEVELS = Object.freeze({
   school_analytics: 3,
   document_designer: 3,
   ai_assistant: 3,
+  student_passport_photos: 3,
+  result_qr_verification: 3,
   sms_messaging: 0,
 });
 
 export async function hasActiveFeature(featureKey) {
   const requiredTier = FEATURE_TIER_LEVELS[featureKey];
-  if (!requiredTier || requiredTier === 3) return false;
+  if (!requiredTier) return false;
   const access = await subscriptionAccess.load({ user: { schoolId: currentTenantId() } });
   return ['trial', 'active'].includes(access.state)
     && access.tierLevel >= requiredTier
@@ -53,9 +55,6 @@ export function requireFeature(featureKey) {
     throw new TypeError('Invalid feature key.');
   }
   const requiredTier = FEATURE_TIER_LEVELS[featureKey];
-  if (requiredTier === 3) {
-    return (_req, _res, next) => next(httpError(402, 'Coming soon.'));
-  }
   if (requiredTier === 0) {
     return (_req, _res, next) => next(httpError(410, 'SMS messaging is not available in the Nextech MVP.'));
   }
