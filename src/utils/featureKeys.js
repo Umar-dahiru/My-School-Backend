@@ -13,6 +13,8 @@ export const FEATURE_KEYS = Object.freeze({
   EMAIL_MESSAGING: 'email_messaging',
   DOCUMENT_DESIGNER: 'document_designer',
   AI_ASSISTANT: 'ai_assistant',
+  STUDENT_PASSPORT_PHOTOS: 'student_passport_photos',
+  RESULT_QR_VERIFICATION: 'result_qr_verification',
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
@@ -69,6 +71,18 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     name: 'AI Assistant',
     description: 'Generate teacher-reviewed academic comment drafts using the approved free AI provider.',
     routes: Object.freeze(['/api/ai']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.STUDENT_PASSPORT_PHOTOS,
+    name: 'Student Passport Photos',
+    description: 'Upload and display student passport photographs.',
+    routes: Object.freeze(['/api/students/:id/photo']),
+  }),
+  Object.freeze({
+    key: FEATURE_KEYS.RESULT_QR_VERIFICATION,
+    name: 'Result QR Verification',
+    description: 'Verify published result sheets using secure QR links.',
+    routes: Object.freeze(['/api/report-verification']),
   }),
   Object.freeze({
     key: FEATURE_KEYS.EMAIL_MESSAGING,
