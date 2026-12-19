@@ -247,7 +247,9 @@ async function main() {
       position:true,promotion:true,classSize:true,classAverage:false,
       subjectPosition:false,remarkColumn:true,ca3Column:true,
     },'Every fixed switch matches the seeded Classic template visibility and fields.');
-    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.middle_school,'classic-green',\n      'A custom non-nursery school section receives a compatible general design.');\n    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.middle_school,'classic-green',
+      'A custom non-nursery school section receives a compatible general design.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
       'The existing SSS Modern layout migrates to the fixed Modern Banner design.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.nursery,'classic-green',
       'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
