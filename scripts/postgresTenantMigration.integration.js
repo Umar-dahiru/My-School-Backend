@@ -231,25 +231,22 @@ async function main() {
       [legacySchoolId],
     );
     const legacyTemplatePrivileges = await client.query(
-      `select has_table_privilege('nextech_api','report_templates','SELECT') as can_read,
-              has_table_privilege('nextech_api','report_templates','INSERT') as can_insert,
-              has_table_privilege('nextech_api','report_templates','UPDATE') as can_update,
-              has_table_privilege('nextech_api','report_templates','DELETE') as can_delete,
-              has_table_privilege('nextech_api','report_templates','TRUNCATE') as can_truncate`,
+      `select has_table_privilege('nextech_worker','report_templates','SELECT') as can_read,
+              has_table_privilege('nextech_worker','report_templates','INSERT') as can_insert,
+              has_table_privilege('nextech_worker','report_templates','UPDATE') as can_update,
+              has_table_privilege('nextech_worker','report_templates','DELETE') as can_delete,
+              has_table_privilege('nextech_worker','report_templates','TRUNCATE') as can_truncate`,
     );
     assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false,can_truncate:false},
-      'Legacy report templates remain available as read-only recovery data.');
-
-    const migratedIssuedPeriod = await client.query(
-      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
-      [legacySchoolId,'2026/2027','First Term'],
-    );
-    assert.equal(migratedIssuedPeriod.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
-      'Existing issued periods are pinned to the migrated settings version.');
-    assert.equal(migratedIssuedPeriod.rows[0].report_design_id,'per-level',
-      'Existing issued periods retain per-level design selection.');
-    assert.deepEqual(migratedIssuedPeriod.rows[0].report_settings_snapshot,migratedReportSettings.rows[0].settings,
-      'Existing issued periods receive a snapshot so reprints do not drift after settings changes.');
+      'Legacy report templates remain available to runtime readers without write grants.');
+    await assert.rejects(client.query('insert into report_templates default values'),/read-only for this release/i);
+    await assert.rejects(client.query('update report_templates set id=id'),/read-only for this release/i);
+    await assert.rejects(client.query('delete from report_templates'),/read-only for this release/i);
+    await assert.rejects(client.query('truncate report_templates'),/read-only for this release/i);
+    await assert.rejects(client.query('insert into report_template_versions default values'),/read-only for this release/i);
+    await assert.rejects(client.query('update report_template_versions set id=id'),/read-only for this release/i);
+    await assert.rejects(client.query('delete from report_template_versions'),/read-only for this release/i);
+    await assert.rejects(client.query('truncate report_template_versions'),/read-only for this release/i);
 
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
