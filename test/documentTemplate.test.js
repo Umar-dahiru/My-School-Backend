@@ -51,7 +51,7 @@ test('document template validator rejects unknown data bindings and arbitrary fi
   const template = validTemplate();
   template.sections[0].components[1].binding = 'student.guardian.phone';
 
-  assert.throws(() => validateDocumentTemplate(template), /Invalid enum value|Expected/);
+  assert.throws(() => validateDocumentTemplate(template), /Invalid enum value|Invalid option|Expected/);
 });
 
 test('document template validator rejects executable markup and unknown component properties', () => {
