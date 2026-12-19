@@ -50,6 +50,8 @@ jobs:
             }
             console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
           '
+      - name: Enforce dependency security audit
+        run: npm audit --audit-level=moderate
       - name: Check application JavaScript
         shell: bash
         run: |
