@@ -16,12 +16,6 @@
       "id": "291a6964c8b44ff5a8b16b2adfe527a4"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "STUDENT_PHOTOS",
-      "bucket_name": "nextech-student-photos"
-    }
-  ],
   "vars": {
     "NODE_ENV": "production",
     "EMAIL_PROVIDER": "brevo",
@@ -31,7 +25,5 @@
     "ALLOW_DEMO_RESET": "false",
     "CORS_ORIGIN": "https://nextechsms.vercel.app,https://nextech-platform-admin.vercel.app,https://nextech-testing-react.onrender.com"
   },
-  "previews": {},
   "account_id": "02eabcefc46f2a2646cc8c245c455b89"
 }
-// Trigger production Worker deployment for Render frontend CORS access.
