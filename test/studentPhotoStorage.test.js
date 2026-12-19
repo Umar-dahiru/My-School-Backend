@@ -5,6 +5,7 @@ import {
   createR2StudentPhotoStorage,
   currentStudentPhotoStorage,
 } from '../src/utils/studentPhotoStorage.js';
+import { runWithWorkerBindings } from '../src/utils/cloudflareBindings.js';
 
 test('memory adapter stores, reads and deletes bytes without R2', async () => {
   const storage = createMemoryStudentPhotoStorage();
@@ -51,4 +52,15 @@ test('storage is unavailable when the Worker has no R2 binding', () => {
 
 test('R2 adapter rejects an invalid bucket binding', () => {
   assert.throws(() => createR2StudentPhotoStorage({}), /valid Cloudflare R2 bucket/);
+});
+
+test('request-scoped memory binding can be selected by route code in tests', async () => {
+  const memory = createMemoryStudentPhotoStorage();
+  await runWithWorkerBindings({ STUDENT_PHOTOS: memory }, async () => {
+    const storage = currentStudentPhotoStorage();
+    await storage.put('school/student/photo.jpg', new Uint8Array([1, 2, 3]));
+    assert.deepEqual(new Uint8Array(await (await storage.get('school/student/photo.jpg')).arrayBuffer()), new Uint8Array([1, 2, 3]));
+  });
+  assert.equal(memory.has('school/student/photo.jpg'), true);
+  assert.equal(currentStudentPhotoStorage({}), null);
 });
