@@ -76,11 +76,7 @@ export function reportSettingsDefaults(settings, header, now = new Date()) {
 }
 
 
-const LAYOUT_SECTIONS = [
-  'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
-  'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
-];
+
 const DEFAULT_LAYOUT = {
   header: true,
   studentInfo: true,
@@ -447,38 +443,6 @@ router.put('/signature/:level', async (req, res) => {
 });
 
 
-// Which report-card sections appear for each education level.
-const customFieldSchema = z.object({
-  id: z.string().min(1).max(40),
-  label: z.string().trim().min(1).max(60),
-  value: z.string().trim().max(180).default(''),
-  visible: z.boolean().default(true),
-});
-export const layoutSchema = z.object({
-  ...Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])),
-  template: z.enum(['classic', 'modern', 'minimal', 'compact', 'ledger', 'heritage', 'nursery']).optional(),
-  density: z.enum(['comfortable', 'compact', 'condensed']).optional(),
-  customFields: z.array(customFieldSchema).max(8, 'A report card can contain up to 8 additional fields').optional(),
-  staffTitle: z.string().trim().min(2).max(50).optional(),
-}).strict();
-
-router.put('/layout/:level', async (req, res) => {
-  const level = await requireActiveSection(req.user.schoolId, req.params.level);
-  const input = layoutSchema.parse(req.body);
-  const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
-
-  await query(
-    `insert into report_level_layouts (school_id, level, sections) values ($1, $2, $3::jsonb)
-     on conflict (school_id, level) do update set sections = excluded.sections, updated_at = now()`,
-    [req.user.schoolId, level, JSON.stringify(sections)]
-  );
-
-  await logActivity(req.user, 'Report card layout updated', level);
-  res.json({ level, sections });
-});
-
-
-// ---------------------------------------------------------------
 // Section-specific affective and psychomotor assessment settings
 // ---------------------------------------------------------------
 const traitSchema = z.object({
