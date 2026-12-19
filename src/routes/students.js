@@ -3,13 +3,12 @@ import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
-import { requireFeature } from '../utils/featureAccess.js';
+import { requireFeature, hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
 import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
-import { hasActiveFeature } from '../utils/featureAccess.js';
 
 const router = Router();
 
