@@ -34,7 +34,7 @@ normalized_designs as (
    group by rcs.school_id
 )
 update report_card_settings rcs
-   set settings=jsonb_set(rcs.settings,'{designByLevel}',nd.design_by_level,true),
+   set settings=jsonb_set(jsonb_set(rcs.settings,'{designByLevel}',nd.design_by_level,true),'{version}',to_jsonb(rcs.version+1),true),
        version=rcs.version+1,
        updated_at=now()
   from normalized_designs nd
