@@ -586,6 +586,10 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    const schoolC = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe C', 'NXT-CCCCCC') returning id",
+    );
+    const schoolCId = schoolC.rows[0].id;
     await client.query(
       `insert into school_sections (school_id, name, sort_order)
        values ($1, 'Primary', 10), ($2, 'Primary', 10)`,
@@ -699,7 +703,7 @@ async function main() {
       await assert.rejects(
         client.query(
           `insert into report_card_settings(school_id,version,settings) values ($1,1,'{"version":1}'::jsonb)`,
-          [schoolBId],
+          [schoolCId],
         ),
         error => error.code === '42501',
       );
