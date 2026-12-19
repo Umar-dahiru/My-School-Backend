@@ -257,7 +257,7 @@ router.get('/', async (req, res) => {
 router.put('/', async (req, res) => {
   const schoolId = req.user.schoolId;
   const levels = await activeSectionNames(schoolId);
-  const expectedKeys = levels.map(reportLevelKey);
+  const expectedKeys = [...new Set(levels.map(reportLevelKey))];
   const input = reportCardSettingsSchema.parse(req.body);
   const suppliedKeys = Object.keys(input.designByLevel);
   if (suppliedKeys.length !== expectedKeys.length || expectedKeys.some(key => !Object.hasOwn(input.designByLevel,key))) {
