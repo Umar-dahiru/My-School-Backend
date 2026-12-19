@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { handleAsNodeRequest } from 'cloudflare:node';
 import process from 'node:process';
 import { classifyWorkerHealthRequest, databaseUnavailableResponse } from './utils/workerHealth.js';
+import { runWithWorkerBindings } from './utils/cloudflareBindings.js';
 
 let runtimePromise;
 
@@ -65,7 +66,7 @@ function getRuntime() {
 }
 
 export default {
-  async fetch(request, _workerEnv, _ctx) {
+  async fetch(request, workerEnv, _ctx) {
     let client;
     const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
@@ -83,10 +84,10 @@ export default {
       });
       await client.connect();
 
-      return await runWithDatabaseClient(
+      return await runWithWorkerBindings(workerEnv || env, () => runWithDatabaseClient(
         client,
         () => handleAsNodeRequest(3000, request),
-      );
+      ));
     } catch (error) {
       // Correlate Worker-level failures without exposing request secrets or SQL details.
       console.error(JSON.stringify({
