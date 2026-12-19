@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "dev": "node --watch src/server.js",
     "db:check": "node src/scripts/check.js",
     "migrate": "node src/scripts/migrate.js",
     "seed": "node src/scripts/seed.js",
@@ -35,8 +35,5 @@
     "pdfkit": "^0.21.0",
     "pg": "^8.16.3",
     "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.7"
   }
 }
