@@ -90,6 +90,7 @@ async function main() {
 
   try {
     await client.query('create role nextech_api nologin');
+    await client.query('create role nextech_worker nologin');
     const schema = await readFile(path.join(root, 'sql/schema.sql'), 'utf8');
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
