@@ -8,7 +8,7 @@ import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
 import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
-import { currentWorkerBindings } from '../utils/cloudflareBindings.js';
+import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 import { hasActiveFeature } from '../utils/featureAccess.js';
 
 const router = Router();
@@ -267,10 +267,10 @@ router.get('/:id', async (req, res) => {
   res.json(student);
 });
 
-function studentPhotoBucket() {
-  const bucket = currentWorkerBindings()?.STUDENT_PHOTOS;
-  if (!bucket) throw httpError(503, 'Student photo storage is not configured yet. Please contact the platform administrator.');
-  return bucket;
+function studentPhotoStorage() {
+  const storage = currentStudentPhotoStorage();
+  if (!storage) throw httpError(503, 'Student photo storage is not configured yet. Please contact the platform administrator.');
+  return storage;
 }
 
 function decodeJpegDataUrl(dataUrl) {
@@ -306,10 +306,10 @@ router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), 
   if (!student) throw httpError(404, 'Student not found.');
 
   const bytes = decodeJpegDataUrl(parsed.data.dataUrl);
-  const bucket = studentPhotoBucket();
+  const storage = studentPhotoStorage();
   const objectKey = `${req.user.schoolId}/students/${student.id}/${crypto.randomUUID()}.jpg`;
 
-  await bucket.put(objectKey, bytes, {
+  await storage.put(objectKey, bytes, {
     httpMetadata: { contentType: 'image/jpeg', cacheControl: 'private, max-age=300' },
     customMetadata: { schoolId: req.user.schoolId, studentId: student.id },
   });
@@ -320,12 +320,12 @@ router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), 
   );
 
   if (!updated) {
-    await bucket.delete(objectKey).catch(() => {});
+    await storage.delete(objectKey).catch(() => {});
     throw httpError(404, 'Student not found.');
   }
 
   if (student.photoPath && student.photoPath !== objectKey) {
-    await bucket.delete(student.photoPath).catch(error => {
+    await storage.delete(student.photoPath).catch(error => {
       console.error('Old student photo cleanup failed:', error.message);
     });
   }
@@ -351,7 +351,7 @@ router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, 
   res.set('ETag', etag);
   if (req.get('If-None-Match') === etag) return res.status(304).end();
 
-  const object = await studentPhotoBucket().get(student.photoPath);
+  const object = await studentPhotoStorage().get(student.photoPath);
   if (!object) {
     await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
     throw httpError(404, 'The saved student photo is no longer available.');
@@ -369,7 +369,7 @@ router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos')
   if (!student.photoPath) return res.json({ ok: true, hasPhoto: false });
 
   await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
-  try { await studentPhotoBucket().delete(student.photoPath); }
+  try { await currentStudentPhotoStorage()?.delete(student.photoPath); }
   catch (error) { console.error('Student photo removal cleanup failed:', error.message); }
   await logActivity(req.user, 'Student passport photo removed', req.params.id);
   res.json({ ok: true, hasPhoto: false });
@@ -432,7 +432,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
   }
 
   if (removed.photo_path) {
-    try { await studentPhotoBucket().delete(removed.photo_path); }
+    try { await currentStudentPhotoStorage()?.delete(removed.photo_path); }
     catch (error) { console.error('Deleted student photo cleanup failed:', error.message); }
   }
 
