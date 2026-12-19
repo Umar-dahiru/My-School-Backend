@@ -8,6 +8,7 @@ import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
 import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
+import { currentWorkerBindings } from '../utils/cloudflareBindings.js';
 
 const router = Router();
 
@@ -411,12 +412,17 @@ router.put('/:id', adminOnly, async (req, res) => {
 // Deleting a student also deletes their assessments (ON DELETE CASCADE).
 router.delete('/:id', adminOnly, async (req, res) => {
   const removed = await queryOne(
-    'delete from students where school_id = $1 and id = $2 returning full_name',
+    'delete from students where school_id = $1 and id = $2 returning full_name, photo_path',
     [req.user.schoolId, req.params.id]
   );
 
   if (!removed) {
     throw httpError(404, 'Student not found.');
+  }
+
+  if (removed.photo_path) {
+    try { await studentPhotoBucket().delete(removed.photo_path); }
+    catch (error) { console.error('Deleted student photo cleanup failed:', error.message); }
   }
 
   await logActivity(req.user, 'Student deleted', removed.full_name);
