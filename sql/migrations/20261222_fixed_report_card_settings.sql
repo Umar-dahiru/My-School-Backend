@@ -147,3 +147,21 @@ with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 
 grant select, insert, update on report_card_settings to nextech_api;
 grant update on report_periods to nextech_api;
+
+-- Keep the retired template tables as a read-only recovery copy for one release.
+do $legacy_read_only$
+begin
+  if exists (select 1 from pg_roles where rolname='nextech_api') then
+    execute 'grant select on report_templates, report_template_versions to nextech_api';
+    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_api';
+  end if;
+  if exists (select 1 from pg_roles where rolname='nextech_worker') then
+    execute 'grant select on report_templates, report_template_versions to nextech_worker';
+    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_worker';
+  end if;
+  if exists (select 1 from pg_roles where rolname='nextech_tenant_probe') then
+    execute 'grant select on report_templates, report_template_versions to nextech_tenant_probe';
+    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_tenant_probe';
+  end if;
+end
+$legacy_read_only$;
