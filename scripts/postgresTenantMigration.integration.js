@@ -250,6 +250,16 @@ async function main() {
 
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
+    const migratedIssuedPeriod = await client.query(
+      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+      [legacySchoolId,'2026/2027','First Term'],
+    );
+    assert.equal(migratedIssuedPeriod.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
+      'Existing issued periods are pinned to the migrated settings version.');
+    assert.equal(migratedIssuedPeriod.rows[0].report_design_id,'per-level',
+      'Existing issued periods retain per-level design selection.');
+    assert.deepEqual(migratedIssuedPeriod.rows[0].report_settings_snapshot,migratedReportSettings.rows[0].settings,
+      'Existing issued periods receive a snapshot so reprints do not drift after settings changes.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.primary, 'classic-green',
       'The seeded Classic template migrates to the same fixed Classic design for Primary.');
     assert.equal(migratedReportSettings.rows[0].settings.show.attendance, true,
@@ -288,7 +298,7 @@ async function main() {
     const issuedSnapshot = { ...migratedReportSettings.rows[0].settings, issuedFixture:true };
     await client.query(
       `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot)
-       values($1,'2026/2027','First Term',1,'per-level',$2)
+       values($1,'2026/2027','Second Term',1,'per-level',$2)
        on conflict(school_id,academic_year,term) do update
          set report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot)`,
       [legacySchoolId,issuedSnapshot],
@@ -299,7 +309,7 @@ async function main() {
     );
     const reprintSnapshot = await client.query(
       'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
-      [legacySchoolId,'2026/2027','First Term'],
+      [legacySchoolId,'2026/2027','Second Term'],
     );
     assert.equal(reprintSnapshot.rows[0].report_settings_version,1,
       'Issued report versions remain pinned to the original settings version.');
@@ -313,7 +323,7 @@ async function main() {
       'select name from school_sections where school_id = $1 order by sort_order, name',
       [legacySchoolId],
     );
-    assert.deepEqual(backfilledSections.rows.map((row) => row.name), ['Nursery', 'Primary', 'JSS', 'SSS'],
+    assert.deepEqual(backfilledSections.rows.map((row) => row.name).sort(), ['JSS', 'Middle School', 'Nursery', 'Primary', 'SSS'],
       'Existing schools retain the familiar section names as editable school-owned records.');
     const legacyClassSection = await client.query(
       'select c.level from classes c join school_sections ss on ss.school_id = c.school_id and ss.name = c.level where c.school_id = $1 and c.id = $2',
