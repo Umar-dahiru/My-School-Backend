@@ -15,7 +15,8 @@ export function createPublicFeaturesRouter(dependencies = {}) {
         `select code, name,
                 price_per_student_kobo as "pricePerStudentKobo",
                 minimum_invoice_kobo as "minimumInvoiceKobo",
-                currency, is_available as "isAvailable", sort_order as "sortOrder"
+                currency, availability_status as "availabilityStatus",
+                (availability_status <> 'coming_soon') as "isAvailable", sort_order as "sortOrder"
            from tiers
           order by sort_order`
       ));
