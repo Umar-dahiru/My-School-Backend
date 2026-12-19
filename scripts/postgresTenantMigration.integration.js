@@ -210,6 +210,10 @@ async function main() {
            on conflict(school_id,level) do update set sections=excluded.sections`,
           [schoolId,{template:'modern',attendanceSummary:true,subjectSummary:true,gradeKey:true,schoolSummary:true,affectiveAssessment:true,psychomotorAssessment:true,classTeacherComment:true,headTeacherComment:true,principalComment:true,principalSignature:true}],
         );
+        await client.query(
+          "insert into report_periods(school_id,academic_year,term) values($1,'2026/2027','First Term') on conflict(school_id,academic_year,term) do nothing",
+          [schoolId],
+        );
       }
       const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
       await client.query(sql);
@@ -235,6 +239,17 @@ async function main() {
     );
     assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false,can_truncate:false},
       'Legacy report templates remain available as read-only recovery data.');
+
+    const migratedIssuedPeriod = await client.query(
+      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+      [legacySchoolId,'2026/2027','First Term'],
+    );
+    assert.equal(migratedIssuedPeriod.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
+      'Existing issued periods are pinned to the migrated settings version.');
+    assert.equal(migratedIssuedPeriod.rows[0].report_design_id,'per-level',
+      'Existing issued periods retain per-level design selection.');
+    assert.deepEqual(migratedIssuedPeriod.rows[0].report_settings_snapshot,migratedReportSettings.rows[0].settings,
+      'Existing issued periods receive a snapshot so reprints do not drift after settings changes.');
 
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
