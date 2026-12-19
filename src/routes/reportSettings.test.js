@@ -26,3 +26,12 @@ test('locked report sections and non-boolean toggles are rejected',()=>{
   assert.equal(reportCardSettingsSchema.safeParse({...valid,show:{...valid.show,schoolHeading:false}}).success,false);
   assert.equal(reportCardSettingsSchema.safeParse({...valid,show:{...valid.show,attendance:'yes'}}).success,false);
 });
+
+test('fixed report settings accept common aliases for school-level names',()=>{
+  const alias={...valid,designByLevel:{early_years:'nursery-ratings',elementary:'classic-green',junior_secondary:'modern-banner',senior_secondary:'nigerian-dense'}};
+  assert.equal(reportCardSettingsSchema.safeParse(alias).success,true);
+});
+test('fixed report settings reject nursery-only designs for secondary levels',()=>{
+  const alias={...valid,designByLevel:{...valid.designByLevel,jss:'nursery-ratings'}};
+  assert.equal(reportCardSettingsSchema.safeParse(alias).success,false);
+});
