@@ -1,0 +1,74 @@
+name: Tier 1 hardening validation
+
+on:
+  push:
+    branches:
+      - fix/tier1-cumulative-security-hardening
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Enforce clean dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find src test scripts -type f -name '*.js' -print | sort)
+          for file in "${files[@]}"; do node --check "$file"; done
+      - name: Run unit and API tests
+        env:
+          DATABASE_URL: postgresql://nextech-ci:ci-only@127.0.0.1:5432/nextech_test
+          JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
+        run: npm test
+
+  postgres-tenant:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nextech_ci
+          POSTGRES_PASSWORD: nextech_ci_only
+          POSTGRES_DB: nextech_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nextech_ci -d nextech_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Verify tenant migrations and RLS
+        env:
+          NEXTECH_TEST_DATABASE_URL: postgresql://nextech_ci:nextech_ci_only@127.0.0.1:5432/nextech_test
+          DATABASE_URL: postgresql://nextech_tenant_probe:nextech_probe_only@127.0.0.1:5432/nextech_test
+          JWT_SECRET: nextech-ci-only-secret-not-used-for-signing
+        run: npm run test:postgres-tenant
+
+  worker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx wrangler@4 deploy --dry-run --outdir /tmp/nextech-worker-build
