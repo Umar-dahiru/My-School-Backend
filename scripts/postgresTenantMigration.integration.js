@@ -59,6 +59,7 @@ const migrationPaths = [
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
   '20261222_fixed_report_card_settings.sql',
+  '20261223_fixed_report_card_settings_hardening.sql',
 ];
 
 const tenantTables = [
@@ -288,7 +289,7 @@ async function main() {
       'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
     assert.equal(migratedReportSettings.rows[0].settings.footerText,'');
 
-    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261222_fixed_report_card_settings.sql'), 'utf8');
+    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261223_fixed_report_card_settings_hardening.sql'), 'utf8');
     await client.query(migrationAgain);
     const afterRepeat = await client.query('select version, settings from report_card_settings where school_id=$1',[legacySchoolId]);
     assert.equal(afterRepeat.rows[0].version, migratedReportSettings.rows[0].version,
@@ -299,10 +300,10 @@ async function main() {
     const issuedSnapshot = { ...migratedReportSettings.rows[0].settings, issuedFixture:true };
     await client.query(
       `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot)
-       values($1,'2026/2027','Second Term',1,'per-level',$2)
+       values($1,'2026/2027','Second Term',$3,'per-level',$2)
        on conflict(school_id,academic_year,term) do update
          set report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot)`,
-      [legacySchoolId,issuedSnapshot],
+      [legacySchoolId,issuedSnapshot,migratedReportSettings.rows[0].version],
     );
     await client.query(
       `update report_card_settings set version=version+1,settings=jsonb_set(settings,'{look,accent}','"#123456"') where school_id=$1`,
@@ -312,7 +313,7 @@ async function main() {
       'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
       [legacySchoolId,'2026/2027','Second Term'],
     );
-    assert.equal(reprintSnapshot.rows[0].report_settings_version,1,
+    assert.equal(reprintSnapshot.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
       'Issued report versions remain pinned to the original settings version.');
     assert.equal(reprintSnapshot.rows[0].report_design_id,'per-level');
     assert.deepEqual(reprintSnapshot.rows[0].report_settings_snapshot,issuedSnapshot,
