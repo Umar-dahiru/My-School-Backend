@@ -443,10 +443,10 @@ router.patch('/tiers/:id', async (req, res) => {
     const next = {
       pricePerStudentKobo: input.pricePerStudentKobo ?? Number(previous.pricePerStudentKobo),
       minimumInvoiceKobo: input.minimumInvoiceKobo ?? Number(previous.minimumInvoiceKobo),
-      availabilityStatus: input.availabilityStatus ?? previous.availabilityStatus,
-      isAvailable: input.availabilityStatus
-        ? input.availabilityStatus !== 'coming_soon'
-        : (input.isAvailable ?? previous.isAvailable),
+      availabilityStatus: input.availabilityStatus
+        ?? (input.isAvailable === undefined ? previous.availabilityStatus : input.isAvailable ? 'live' : 'coming_soon'),
+      isAvailable: (input.availabilityStatus
+        ?? (input.isAvailable === undefined ? previous.availabilityStatus : input.isAvailable ? 'live' : 'coming_soon')) !== 'coming_soon',
     };
     const result = await client.query(
       `update tiers
