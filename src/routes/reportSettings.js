@@ -47,9 +47,6 @@ export const reportCardSettingsSchema = z.object({
 }).strict();
 
 const REPORT_CARD_DEFAULT_SHOW = Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key, true]));
-function reportLevelKey(level) {
-  return String(level || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-}
 function defaultReportCardSettings(levels = []) {
   return {
     version: 1,
