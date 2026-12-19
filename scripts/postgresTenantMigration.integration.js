@@ -230,9 +230,10 @@ async function main() {
       `select has_table_privilege('nextech_api','report_templates','SELECT') as can_read,
               has_table_privilege('nextech_api','report_templates','INSERT') as can_insert,
               has_table_privilege('nextech_api','report_templates','UPDATE') as can_update,
-              has_table_privilege('nextech_api','report_templates','DELETE') as can_delete`,
+              has_table_privilege('nextech_api','report_templates','DELETE') as can_delete,
+              has_table_privilege('nextech_api','report_templates','TRUNCATE') as can_truncate`,
     );
-    assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false},
+    assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false,can_truncate:false},
       'Legacy report templates remain available as read-only recovery data.');
 
     assert.equal(migratedReportSettings.rows.length, 1,
