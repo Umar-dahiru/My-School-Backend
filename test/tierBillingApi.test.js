@@ -58,7 +58,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
           { ...tier, currency: 'NGN', sortOrder: 1 },
           { id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
             pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000',
-            currency: 'NGN', isAvailable: false, sortOrder: 3 },
+            currency: 'NGN', availabilityStatus: 'in_development', isAvailable: true, sortOrder: 3 },
         ], rowCount: 2 };
       }
       throw new Error('Unexpected query: ' + sql);
@@ -112,13 +112,14 @@ test('tier quote calculator rejects unsafe and negative integer inputs', () => {
   }), /supported integer range/i);
 });
 
-test('school tier catalogue includes Tier 3 as unavailable', async (t) => {
+test('school tier catalogue exposes Tier 3 as in development', async (t) => {
   const db = billingDatabase();
   const api = await serve(createBillingRouter(db));
   t.after(() => api.close());
   const response = await api.request('/tiers');
   assert.equal(response.status, 200);
-  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').isAvailable, false);
+  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').availabilityStatus, 'in_development');
+  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').isAvailable, true);
 });
 
 test('school can read its current subscription and subscription history', async (t) => {
@@ -166,13 +167,13 @@ test('quote rejects client-supplied tenant, student count or amount', async (t) 
   assert.equal(db.calls.length, 0);
 });
 
-test('quote rejects unavailable Tier 3', async (t) => {
+test('quote accepts Tier 3 while its lifecycle status is in development', async (t) => {
   const db = billingDatabase();
   const original = db.queryOne;
   db.queryOne = async (sql, params = []) => {
     if (/from tiers\s+where id = \$1/i.test(sql)) return {
       id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
-      pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', isAvailable: false,
+      pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', availabilityStatus: 'in_development', isAvailable: true,
     };
     return original(sql, params);
   };
@@ -181,8 +182,8 @@ test('quote rejects unavailable Tier 3', async (t) => {
   const response = await api.request('/quote', {
     method: 'POST', body: JSON.stringify({ tierId: TIER_3_ID }),
   });
-  assert.equal(response.status, 402);
-  assert.match(response.body.error, /Coming soon/i);
+  assert.equal(response.status, 201);
+  assert.equal(response.body.pricePerStudentKobo, 60000);
 });
 
 test('quote refuses to operate without authenticated tenant context', async (t) => {
@@ -195,7 +196,7 @@ test('quote refuses to operate without authenticated tenant context', async (t) 
   assert.equal(response.status, 401);
 });
 
-test('Platform Admin cannot enable Tier 3', async (t) => {
+test('Platform Admin can set Tier 3 lifecycle status without changing its price', async (t) => {
   const calls = [];
   const router = createPlatformRouter({
     transaction: async (callback) => callback({
@@ -203,8 +204,13 @@ test('Platform Admin cannot enable Tier 3', async (t) => {
         calls.push({ sql, params });
         if (sql.includes('from tiers')) return { rows: [{
           id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
-          pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', isAvailable: false,
+          pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', availabilityStatus: 'coming_soon', isAvailable: false,
         }], rowCount: 1 };
+        if (sql.includes('update tiers')) return { rows: [{
+          id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
+          pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', availabilityStatus: 'in_development', isAvailable: true,
+        }], rowCount: 1 };
+        if (sql.includes('insert into platform_audit_logs')) return { rows: [], rowCount: 1 };
         throw new Error('Unexpected SQL: ' + sql);
       },
     }),
@@ -212,9 +218,11 @@ test('Platform Admin cannot enable Tier 3', async (t) => {
   const api = await serve(router, { id: ADMIN_ID, role: 'platform_admin', isPlatformAdmin: true });
   t.after(() => api.close());
   const response = await api.request(`/tiers/${TIER_3_ID}`, {
-    method: 'PATCH', body: JSON.stringify({ isAvailable: true }),
+    method: 'PATCH', body: JSON.stringify({ availabilityStatus: 'in_development' }),
   });
-  assert.equal(response.status, 402);
-  assert.match(response.body.error, /Coming soon/i);
-  assert.equal(calls.length, 1);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.availabilityStatus, 'in_development');
+  assert.equal(response.body.pricePerStudentKobo, '60000');
+  assert.equal(calls[1].params[0], 60000);
+  assert.equal(calls.length, 3);
 });

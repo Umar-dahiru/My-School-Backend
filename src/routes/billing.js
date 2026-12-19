@@ -73,7 +73,8 @@ export function createBillingRouter(dependencies = {}) {
       `select id, code, name,
               price_per_student_kobo as "pricePerStudentKobo",
               minimum_invoice_kobo as "minimumInvoiceKobo",
-              currency, is_available as "isAvailable", sort_order as "sortOrder"
+              currency, availability_status as "availabilityStatus",
+              (availability_status <> 'coming_soon') as "isAvailable", sort_order as "sortOrder"
          from tiers
         order by sort_order`
     );
@@ -85,16 +86,15 @@ export function createBillingRouter(dependencies = {}) {
     const tenantId = schoolId();
     const tier = await queryOne(
       `select id, code, name, price_per_student_kobo as "pricePerStudentKobo",
-              minimum_invoice_kobo as "minimumInvoiceKobo", is_available as "isAvailable"
+              minimum_invoice_kobo as "minimumInvoiceKobo",
+              availability_status as "availabilityStatus",
+              (availability_status <> 'coming_soon') as "isAvailable"
          from tiers
         where id = $1`,
       [input.tierId]
     );
     if (!tier) throw httpError(404, 'Subscription tier not found.');
-    if (tier.code === 'tier_3') {
-      throw httpError(402, 'Coming soon.');
-    }
-    if (!tier.isAvailable) {
+    if (tier.availabilityStatus === 'coming_soon' || !tier.isAvailable) {
       throw httpError(409, 'This subscription tier is not available yet.');
     }
 
