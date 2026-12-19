@@ -226,6 +226,15 @@ async function main() {
       'select version, settings from report_card_settings where school_id=$1',
       [legacySchoolId],
     );
+    const legacyTemplatePrivileges = await client.query(
+      `select has_table_privilege('nextech_api','report_templates','SELECT') as can_read,
+              has_table_privilege('nextech_api','report_templates','INSERT') as can_insert,
+              has_table_privilege('nextech_api','report_templates','UPDATE') as can_update,
+              has_table_privilege('nextech_api','report_templates','DELETE') as can_delete`,
+    );
+    assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false},
+      'Legacy report templates remain available as read-only recovery data.');
+
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.primary, 'classic-green',
