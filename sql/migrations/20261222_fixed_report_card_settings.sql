@@ -21,7 +21,7 @@ with school_levels as (
            when lower(ss.name) ~ '(primary|elementary)' then 'primary'
            when lower(ss.name) ~ '(junior|jss)' then 'jss'
            when lower(ss.name) ~ '(senior|sss)' then 'sss'
-           else lower(regexp_replace(ss.name, '[^a-z0-9]+', '_', 'g'))
+           else regexp_replace(lower(ss.name), '[^a-z0-9]+', '_', 'g')
          end as level_key
     from schools s
     join school_sections ss on ss.school_id=s.id and ss.status='active'
