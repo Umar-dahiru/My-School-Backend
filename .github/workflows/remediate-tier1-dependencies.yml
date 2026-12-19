@@ -1,0 +1,38 @@
+name: One-time Tier 1 dev dependency cleanup
+
+on:
+  push:
+    branches:
+      - fix/tier1-cumulative-security-hardening
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Remove vulnerable nodemon dependency chain
+        run: |
+          npm pkg set 'scripts.dev=node --watch src/server.js'
+          npm uninstall --save-dev nodemon
+          npm audit fix || true
+      - name: Commit dependency cleanup and remove one-time workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/remediate-tier1-dependencies.yml
+          git add package.json package-lock.json
+          git commit -m "Remove vulnerable nodemon dependency chain"
+          git push origin "${{ github.ref_name }}"
+      - name: Require clean dependency audit
+        run: npm audit --audit-level=moderate
