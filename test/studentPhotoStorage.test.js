@@ -1,66 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createMemoryStudentPhotoStorage,
-  createR2StudentPhotoStorage,
-  currentStudentPhotoStorage,
-} from '../src/utils/studentPhotoStorage.js';
+import { createKvStudentPhotoStorage, currentStudentPhotoStorage } from '../src/utils/studentPhotoStorage.js';
 import { runWithWorkerBindings } from '../src/utils/cloudflareBindings.js';
 
-test('memory adapter stores, reads and deletes bytes without R2', async () => {
-  const storage = createMemoryStudentPhotoStorage();
-  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
-
-  await storage.put('school/student/photo.jpg', bytes, {
-    httpMetadata: { contentType: 'image/jpeg' },
-    customMetadata: { schoolId: 'school' },
-  });
-
-  assert.equal(storage.size(), 1);
-  assert.equal(storage.has('school/student/photo.jpg'), true);
-
-  const object = await storage.get('school/student/photo.jpg');
-  assert.deepEqual(new Uint8Array(await object.arrayBuffer()), bytes);
-  assert.equal(object.httpMetadata.contentType, 'image/jpeg');
-  assert.equal(object.customMetadata.schoolId, 'school');
-
-  await storage.delete('school/student/photo.jpg');
-  assert.equal(await storage.get('school/student/photo.jpg'), null);
-  assert.equal(storage.size(), 0);
-});
-
-test('R2 adapter delegates operations to the configured bucket', async () => {
-  const calls = [];
-  const bucket = {
-    put: async (...args) => calls.push(['put', ...args]),
-    get: async (key) => ({ key }),
-    delete: async (key) => calls.push(['delete', key]),
+function makeNamespace() {
+  const values = new Map();
+  return {
+    values,
+    async put(key, value, options) {
+      values.set(key, { bytes: new Uint8Array(value), metadata: options.metadata });
+    },
+    async get(key, options) {
+      assert.equal(options.type, 'arrayBuffer');
+      assert.equal(options.cacheTtl, 30);
+      const item = values.get(key);
+      return item ? item.bytes.slice().buffer : null;
+    },
+    async delete(key) {
+      values.delete(key);
+    },
   };
-  const storage = createR2StudentPhotoStorage(bucket);
-  await storage.put('photo.jpg', new Uint8Array([1]), {});
-  assert.deepEqual(await storage.get('photo.jpg'), { key: 'photo.jpg' });
-  await storage.delete('photo.jpg');
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0][0], 'put');
-  assert.deepEqual(calls[1], ['delete', 'photo.jpg']);
+}
+
+test('KV photo adapter saves, reads, overwrites and deletes JPEG bytes', async () => {
+  const namespace = makeNamespace();
+  const storage = createKvStudentPhotoStorage(namespace);
+  const path = 'photos/school12/student345.jpg';
+  const first = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
+  const replacement = new Uint8Array([0xff, 0xd8, 0xff, 0x02]);
+
+  assert.equal(await storage.save({ path, bytes: first }), path);
+  assert.deepEqual([...await storage.get(path)], [...first]);
+  assert.deepEqual(namespace.values.get(path).metadata, { contentType: 'image/jpeg' });
+
+  await storage.save({ path, bytes: replacement });
+  assert.deepEqual([...await storage.get(path)], [...replacement]);
+  assert.equal(namespace.values.size, 1);
+
+  await storage.delete(path);
+  assert.equal(await storage.get(path), null);
 });
 
-test('storage is unavailable when the Worker has no R2 binding', () => {
-  assert.equal(currentStudentPhotoStorage({}), null);
-  assert.equal(currentStudentPhotoStorage(null), null);
+test('KV photo adapter rejects an invalid namespace binding', () => {
+  assert.throws(() => createKvStudentPhotoStorage(null), /Workers KV namespace/);
 });
 
-test('R2 adapter rejects an invalid bucket binding', () => {
-  assert.throws(() => createR2StudentPhotoStorage({}), /valid Cloudflare R2 bucket/);
-});
-
-test('request-scoped memory binding can be selected by route code in tests', async () => {
-  const memory = createMemoryStudentPhotoStorage();
-  await runWithWorkerBindings({ STUDENT_PHOTOS: memory }, async () => {
+test('request-scoped Worker binding selects the KV namespace', async () => {
+  const namespace = makeNamespace();
+  await runWithWorkerBindings({ STUDENT_PHOTOS: namespace }, async () => {
     const storage = currentStudentPhotoStorage();
-    await storage.put('school/student/photo.jpg', new Uint8Array([1, 2, 3]));
-    assert.deepEqual(new Uint8Array(await (await storage.get('school/student/photo.jpg')).arrayBuffer()), new Uint8Array([1, 2, 3]));
+    await storage.save({ path: 'photos/school12/student345.jpg', bytes: new Uint8Array([1, 2, 3]) });
+    assert.deepEqual([...await storage.get('photos/school12/student345.jpg')], [1, 2, 3]);
   });
-  assert.equal(memory.has('school/student/photo.jpg'), true);
   assert.equal(currentStudentPhotoStorage({}), null);
 });
