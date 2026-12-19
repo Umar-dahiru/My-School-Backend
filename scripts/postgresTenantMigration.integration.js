@@ -252,6 +252,8 @@ async function main() {
 
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
+    assert.equal(migratedReportSettings.rows[0].settings.version,migratedReportSettings.rows[0].version,
+      'The JSON settings version matches the tenant settings row version.');
     const migratedIssuedPeriod = await client.query(
       'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
       [legacySchoolId,'2026/2027','First Term'],
