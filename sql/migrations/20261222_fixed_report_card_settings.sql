@@ -16,11 +16,11 @@ alter table report_periods
 -- into fixed switches. Unsupported custom blocks and unknown fields are ignored.
 with school_levels as (
   select s.id as school_id, ss.name as level_name,
-         case lower(ss.name)
-           when 'nursery' then 'nursery'
-           when 'primary' then 'primary'
-           when 'jss' then 'jss'
-           when 'sss' then 'sss'
+         case
+           when lower(ss.name) ~ '(nursery|early[[:space:]]*years|pre.?school)' then 'nursery'
+           when lower(ss.name) ~ '(primary|elementary)' then 'primary'
+           when lower(ss.name) ~ '(junior|jss)' then 'jss'
+           when lower(ss.name) ~ '(senior|sss)' then 'sss'
            else lower(regexp_replace(ss.name, '[^a-z0-9]+', '_', 'g'))
          end as level_key
     from schools s
