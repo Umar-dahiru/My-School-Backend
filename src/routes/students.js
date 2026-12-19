@@ -80,7 +80,8 @@ const SELECT_STUDENT = `
          s.guardian_phone   as "guardianPhone",
          s.guardian_email   as "guardianEmail",
          s.admission_date   as "admissionDate",
-         s.status
+         s.status,
+         s.photo_path is not null as "hasPhoto"
     from students s
     join classes c on c.id = s.class_id and c.school_id = s.school_id
     left join subjects es on es.id = s.elective_subject_id and es.school_id = s.school_id
@@ -167,7 +168,7 @@ async function assertAdmissionFree(schoolId, admissionNo, exceptStudentId = null
 // List students. Teachers only see students in their own classes.
 router.get('/', async (req, res) => {
   const { page, limit, offset } = getPagination(req, 2000);
-  const { q: search, classId, level, status } = req.query;
+  const { q: search, classId, level, status, photoStatus } = req.query;
   const filter = new SqlFilter();
   filter.add('s.school_id = ?', req.user.schoolId);
 
@@ -189,6 +190,8 @@ router.get('/', async (req, res) => {
   if (classId) filter.add('s.class_id = ?', classId);
   if (level) filter.add('c.level = ?', level);
   if (status) filter.add('s.status = ?', status);
+  if (photoStatus === 'missing') filter.add('s.photo_path is null');
+  if (photoStatus === 'has_photo') filter.add('s.photo_path is not null');
 
   const count = await queryOne(
     `select count(*)::int as total
@@ -251,6 +254,113 @@ router.get('/:id', async (req, res) => {
   }
 
   res.json(student);
+});
+
+function studentPhotoBucket() {
+  const bucket = currentWorkerBindings()?.STUDENT_PHOTOS;
+  if (!bucket) throw httpError(503, 'Student photo storage is not configured yet. Please contact the platform administrator.');
+  return bucket;
+}
+
+function decodeJpegDataUrl(dataUrl) {
+  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  if (!match) throw httpError(400, 'Upload a JPEG passport photo.');
+  let binary;
+  try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded photo is not valid JPEG data.'); }
+  if (!binary || binary.length > 350 * 1024) throw httpError(413, 'The compressed photo must be 350 KB or smaller.');
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw httpError(400, 'The uploaded file is not a valid JPEG image.');
+  }
+  return bytes;
+}
+
+function encodeBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
+  const parsed = z.object({ dataUrl: z.string().min(1).max(500_000) }).safeParse(req.body);
+  if (!parsed.success) throw httpError(400, 'Choose a valid passport photo and try again.');
+
+  const student = await queryOne(
+    'select id, photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    [req.user.schoolId, req.params.id]
+  );
+  if (!student) throw httpError(404, 'Student not found.');
+
+  const bytes = decodeJpegDataUrl(parsed.data.dataUrl);
+  const bucket = studentPhotoBucket();
+  const objectKey = `${req.user.schoolId}/students/${student.id}/${crypto.randomUUID()}.jpg`;
+
+  await bucket.put(objectKey, bytes, {
+    httpMetadata: { contentType: 'image/jpeg', cacheControl: 'private, max-age=300' },
+    customMetadata: { schoolId: req.user.schoolId, studentId: student.id },
+  });
+
+  const updated = await queryOne(
+    'update students set photo_path = $1 where school_id = $2 and id = $3 returning id',
+    [objectKey, req.user.schoolId, student.id]
+  );
+
+  if (!updated) {
+    await bucket.delete(objectKey).catch(() => {});
+    throw httpError(404, 'Student not found.');
+  }
+
+  if (student.photoPath && student.photoPath !== objectKey) {
+    await bucket.delete(student.photoPath).catch(error => {
+      console.error('Old student photo cleanup failed:', error.message);
+    });
+  }
+
+  await logActivity(req.user, 'Student passport photo updated', student.id);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({ ok: true, hasPhoto: true, dataUrl: parsed.data.dataUrl });
+});
+
+router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
+  const student = await queryOne(
+    'select photo_path as "photoPath", class_id as "classId" from students where school_id = $1 and id = $2',
+    [req.user.schoolId, req.params.id]
+  );
+  if (!student) throw httpError(404, 'Student not found.');
+  if (!(await canViewClass(req.user, student.classId))) {
+    throw httpError(403, 'This student is not in one of your classes.');
+  }
+  if (!student.photoPath) throw httpError(404, 'This student has no passport photo.');
+
+  const etag = `"${student.photoPath}"`;
+  res.set('Cache-Control', 'private, max-age=300');
+  res.set('ETag', etag);
+  if (req.get('If-None-Match') === etag) return res.status(304).end();
+
+  const object = await studentPhotoBucket().get(student.photoPath);
+  if (!object) {
+    await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
+    throw httpError(404, 'The saved student photo is no longer available.');
+  }
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  res.json({ dataUrl: 'data:image/jpeg;base64,' + encodeBase64(bytes) });
+});
+
+router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
+  const student = await queryOne(
+    'select photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    [req.user.schoolId, req.params.id]
+  );
+  if (!student) throw httpError(404, 'Student not found.');
+  if (!student.photoPath) return res.json({ ok: true, hasPhoto: false });
+
+  await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
+  await studentPhotoBucket().delete(student.photoPath);
+  await logActivity(req.user, 'Student passport photo removed', req.params.id);
+  res.json({ ok: true, hasPhoto: false });
 });
 
 
