@@ -17,7 +17,7 @@ alter table report_periods
 with school_levels as (
   select s.id as school_id, ss.name as level_name,
          case
-           when lower(ss.name) ~ '(nursery|early[[:space:]]*years|pre.?school)' then 'nursery'
+           when lower(ss.name) ~ '(nursery|early[[:space:]_-]*years|pre.?school|pre.?nursery)' then 'nursery'
            when lower(ss.name) ~ '(primary|elementary)' then 'primary'
            when lower(ss.name) ~ '(junior|jss)' then 'jss'
            when lower(ss.name) ~ '(senior|sss)' then 'sss'
