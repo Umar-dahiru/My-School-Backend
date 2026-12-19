@@ -59,6 +59,7 @@ const migrationPaths = [
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
   '20261222_fixed_report_card_settings.sql',
+  '20261223_fixed_report_card_settings_hardening.sql',
 ];
 
 const tenantTables = [
@@ -90,6 +91,7 @@ async function main() {
 
   try {
     await client.query('create role nextech_api nologin');
+    await client.query('create role nextech_worker nologin');
     const schema = await readFile(path.join(root, 'sql/schema.sql'), 'utf8');
     await client.query(schema);
     console.log('Legacy baseline schema applied to disposable PostgreSQL.');
@@ -204,11 +206,15 @@ async function main() {
       if (migration === '20261222_fixed_report_card_settings.sql') {
         const school = await client.query("select id from schools where name='Legacy Test School'");
         const schoolId = school.rows[0].id;
-        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
+        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active'),($1,'Middle School',2,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
         await client.query(
           `insert into report_level_layouts(school_id,level,sections) values($1,'SSS',$2)
            on conflict(school_id,level) do update set sections=excluded.sections`,
           [schoolId,{template:'modern',attendanceSummary:true,subjectSummary:true,gradeKey:true,schoolSummary:true,affectiveAssessment:true,psychomotorAssessment:true,classTeacherComment:true,headTeacherComment:true,principalComment:true,principalSignature:true}],
+        );
+        await client.query(
+          "insert into report_periods(school_id,academic_year,term) values($1,'2026/2027','First Term') on conflict(school_id,academic_year,term) do nothing",
+          [schoolId],
         );
       }
       const sql = await readFile(path.join(root, 'sql/migrations', migration), 'utf8');
@@ -226,8 +232,38 @@ async function main() {
       'select version, settings from report_card_settings where school_id=$1',
       [legacySchoolId],
     );
+    const legacyTemplatePrivileges = await client.query(
+      `select has_table_privilege('nextech_worker','report_templates','SELECT') as can_read,
+              has_table_privilege('nextech_worker','report_templates','INSERT') as can_insert,
+              has_table_privilege('nextech_worker','report_templates','UPDATE') as can_update,
+              has_table_privilege('nextech_worker','report_templates','DELETE') as can_delete,
+              has_table_privilege('nextech_worker','report_templates','TRUNCATE') as can_truncate`,
+    );
+    assert.deepEqual(legacyTemplatePrivileges.rows[0],{can_read:true,can_insert:false,can_update:false,can_delete:false,can_truncate:false},
+      'Legacy report templates remain available to runtime readers without write grants.');
+    await assert.rejects(client.query('insert into report_templates default values'),/read-only for this release/i);
+    await assert.rejects(client.query('update report_templates set id=id'),/read-only for this release/i);
+    await assert.rejects(client.query('delete from report_templates'),/read-only for this release/i);
+    await assert.rejects(client.query('truncate report_templates'));
+    await assert.rejects(client.query('insert into report_template_versions default values'),/read-only for this release/i);
+    await assert.rejects(client.query('update report_template_versions set id=id'));
+    await assert.rejects(client.query('delete from report_template_versions'));
+    await assert.rejects(client.query('truncate report_template_versions'),/read-only for this release/i);
+
     assert.equal(migratedReportSettings.rows.length, 1,
       'Every existing tenant receives one fixed report-card settings record.');
+    assert.equal(migratedReportSettings.rows[0].settings.version,migratedReportSettings.rows[0].version,
+      'The JSON settings version matches the tenant settings row version.');
+    const migratedIssuedPeriod = await client.query(
+      'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
+      [legacySchoolId,'2026/2027','First Term'],
+    );
+    assert.equal(migratedIssuedPeriod.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
+      'Existing issued periods are pinned to the migrated settings version.');
+    assert.equal(migratedIssuedPeriod.rows[0].report_design_id,'per-level',
+      'Existing issued periods retain per-level design selection.');
+    assert.deepEqual(migratedIssuedPeriod.rows[0].report_settings_snapshot,migratedReportSettings.rows[0].settings,
+      'Existing issued periods receive a snapshot so reprints do not drift after settings changes.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.primary, 'classic-green',
       'The seeded Classic template migrates to the same fixed Classic design for Primary.');
     assert.equal(migratedReportSettings.rows[0].settings.show.attendance, true,
@@ -247,13 +283,15 @@ async function main() {
       position:true,promotion:true,classSize:true,classAverage:false,
       subjectPosition:false,remarkColumn:true,ca3Column:true,
     },'Every fixed switch matches the seeded Classic template visibility and fields.');
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.middle_school,'classic-green',
+      'A custom non-nursery school section receives a compatible general design.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
       'The existing SSS Modern layout migrates to the fixed Modern Banner design.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.nursery,'classic-green',
       'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
     assert.equal(migratedReportSettings.rows[0].settings.footerText,'');
 
-    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261222_fixed_report_card_settings.sql'), 'utf8');
+    const migrationAgain = await readFile(path.join(root, 'sql/migrations', '20261223_fixed_report_card_settings_hardening.sql'), 'utf8');
     await client.query(migrationAgain);
     const afterRepeat = await client.query('select version, settings from report_card_settings where school_id=$1',[legacySchoolId]);
     assert.equal(afterRepeat.rows[0].version, migratedReportSettings.rows[0].version,
@@ -264,10 +302,10 @@ async function main() {
     const issuedSnapshot = { ...migratedReportSettings.rows[0].settings, issuedFixture:true };
     await client.query(
       `insert into report_periods(school_id,academic_year,term,report_settings_version,report_design_id,report_settings_snapshot)
-       values($1,'2026/2027','First Term',1,'per-level',$2)
+       values($1,'2026/2027','Second Term',$3,'per-level',$2)
        on conflict(school_id,academic_year,term) do update
          set report_settings_snapshot=coalesce(report_periods.report_settings_snapshot,excluded.report_settings_snapshot)`,
-      [legacySchoolId,issuedSnapshot],
+      [legacySchoolId,issuedSnapshot,migratedReportSettings.rows[0].version],
     );
     await client.query(
       `update report_card_settings set version=version+1,settings=jsonb_set(settings,'{look,accent}','"#123456"') where school_id=$1`,
@@ -275,9 +313,9 @@ async function main() {
     );
     const reprintSnapshot = await client.query(
       'select report_settings_version,report_design_id,report_settings_snapshot from report_periods where school_id=$1 and academic_year=$2 and term=$3',
-      [legacySchoolId,'2026/2027','First Term'],
+      [legacySchoolId,'2026/2027','Second Term'],
     );
-    assert.equal(reprintSnapshot.rows[0].report_settings_version,1,
+    assert.equal(reprintSnapshot.rows[0].report_settings_version,migratedReportSettings.rows[0].version,
       'Issued report versions remain pinned to the original settings version.');
     assert.equal(reprintSnapshot.rows[0].report_design_id,'per-level');
     assert.deepEqual(reprintSnapshot.rows[0].report_settings_snapshot,issuedSnapshot,
@@ -289,7 +327,7 @@ async function main() {
       'select name from school_sections where school_id = $1 order by sort_order, name',
       [legacySchoolId],
     );
-    assert.deepEqual(backfilledSections.rows.map((row) => row.name), ['Nursery', 'Primary', 'JSS', 'SSS'],
+    assert.deepEqual(backfilledSections.rows.map((row) => row.name).sort(), ['JSS', 'Middle School', 'Nursery', 'Primary', 'SSS'],
       'Existing schools retain the familiar section names as editable school-owned records.');
     const legacyClassSection = await client.query(
       'select c.level from classes c join school_sections ss on ss.school_id = c.school_id and ss.name = c.level where c.school_id = $1 and c.id = $2',
@@ -537,8 +575,7 @@ async function main() {
     await client.query('grant select, insert on ai_comment_approvals to nextech_tenant_probe');
     await client.query('grant select, insert, update on ai_usage_events to nextech_tenant_probe');
     await client.query('grant select, insert, update on report_head_teacher_comments to nextech_tenant_probe');
-    await client.query('grant select, insert, update on report_templates to nextech_tenant_probe');
-    await client.query('grant select, insert, update on report_template_versions to nextech_tenant_probe');
+    await client.query('grant select on report_templates, report_template_versions to nextech_tenant_probe');
     await client.query('grant select on assessments, assessment_sheets, student_class_history, teacher_assignments to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on ai_platform_quota_buckets to nextech_tenant_probe');
     await client.query('grant select, update on school_feature_subscriptions to nextech_tenant_probe');
@@ -563,6 +600,10 @@ async function main() {
     );
     const schoolAId = schoolA.rows[0].id;
     const schoolBId = schoolB.rows[0].id;
+    const schoolC = await client.query(
+      "insert into schools (name, school_code) values ('Tenant Probe C', 'NXT-CCCCCC') returning id",
+    );
+    const schoolCId = schoolC.rows[0].id;
     await client.query(
       `insert into school_sections (school_id, name, sort_order)
        values ($1, 'Primary', 10), ($2, 'Primary', 10)`,
@@ -597,18 +638,10 @@ async function main() {
       [schoolAId, schoolBId],
     );
 
-    const reportTemplateJson = { name:'RLS Probe', page:{size:'A4'}, theme:{}, sections:[] };
-    const reportTemplateA = await client.query(
-      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant A template\',true,1,$2) returning id',
-      [schoolAId, reportTemplateJson],
-    );
-    const reportTemplateB = await client.query(
-      'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Tenant B template\',true,1,$2) returning id',
-      [schoolBId, reportTemplateJson],
-    );
     await client.query(
-      'insert into report_template_versions (school_id,template_id,version,json) values ($1,$2,1,$3),($4,$5,1,$3)',
-      [schoolAId, reportTemplateA.rows[0].id, reportTemplateJson, schoolBId, reportTemplateB.rows[0].id],
+      `insert into report_card_settings(school_id,version,settings)
+       values ($1,1,'{"version":1}'::jsonb),($2,1,'{"version":1}'::jsonb)`,
+      [schoolAId,schoolBId],
     );
 
     // Seed one row per tenant as the privileged migration-test owner, then
@@ -677,28 +710,19 @@ async function main() {
         (error) => error.code === '42501',
       );
       await client.query('rollback to savepoint cross_tenant_section_insert');
-      const visibleReportTemplates = await client.query('select school_id,name from report_templates order by name');
-      assert.deepEqual(visibleReportTemplates.rows.map(row => row.school_id), [schoolAId],
-        'Report templates must be isolated by tenant RLS.');
-      const visibleReportTemplateVersions = await client.query('select school_id from report_template_versions');
-      assert.deepEqual(visibleReportTemplateVersions.rows.map(row => row.school_id), [schoolAId],
-        'Report template version snapshots must be isolated by tenant RLS.');
-      await client.query('savepoint cross_tenant_template_insert');
+      const visibleReportCardSettings = await client.query('select school_id from report_card_settings');
+      assert.deepEqual(visibleReportCardSettings.rows.map(row => row.school_id), [schoolAId],
+        'Fixed report-card settings must be isolated by tenant RLS.');
+      await client.query('savepoint cross_tenant_report_settings_insert');
       await assert.rejects(
         client.query(
-          'insert into report_templates (school_id,name,is_default,version,json) values ($1,\'Cross-tenant template\',false,1,$2)',
-          [schoolBId, reportTemplateJson],
+          `insert into report_card_settings(school_id,version,settings) values ($1,1,'{"version":1}'::jsonb)`,
+          [schoolCId],
         ),
         error => error.code === '42501',
       );
-      await client.query('rollback to savepoint cross_tenant_template_insert');
-      await client.query('savepoint immutable_template_version');
-      await assert.rejects(
-        client.query('update report_template_versions set json=$2 where school_id=$1 and template_id=$3 and version=1',
-          [schoolAId, {name:'mutated'}, reportTemplateA.rows[0].id]),
-        error => error.code === '55000',
-      );
-      await client.query('rollback to savepoint immutable_template_version');
+      await client.query('rollback to savepoint cross_tenant_report_settings_insert');
+
 
       const visibleAiSettings = await client.query('select school_id from ai_feature_settings');
       assert.deepEqual(visibleAiSettings.rows.map((row) => row.school_id), [schoolAId]);
@@ -791,7 +815,7 @@ async function main() {
       const { expireFeatureSubscriptions } = await import('../src/services/featureSubscriptionExpiry.js');
       const expiryResult = await expireFeatureSubscriptions();
       assert.deepEqual(expiryResult, {
-        schoolsProcessed: 3,
+        schoolsProcessed: 4,
         subscriptionsExpired: 2,
         failures: [],
       }, 'The scheduled expiry service must update expired rows independently for each tenant.');

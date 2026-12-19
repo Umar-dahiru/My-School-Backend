@@ -21,6 +21,9 @@ const REPORT_DESIGNS = {
   'modern-banner': ['primary','jss','sss'],
   'nigerian-dense': ['primary','jss','sss'],
 };
+const reportLevelKey = level => { const value=String(level||'').toLowerCase(); if(/nursery|early[_\s-]*years|pre.?school|pre.?nursery/.test(value))return 'nursery'; if(/primary|elementary/.test(value))return 'primary'; if(/junior|jss/.test(value))return 'jss'; if(/senior|sss/.test(value))return 'sss'; return value.replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''); };
+const designSupportsLevel = (designId, level) => { const key=reportLevelKey(level); return REPORT_DESIGNS[designId]?.includes(key) || (key!=='nursery' && ['classic-green','modern-banner','nigerian-dense'].includes(designId)); };
+
 const REPORT_SHOW_KEYS = [
   'photo','verificationQr','stamp','watermark','pageBorder','attendance','resultSummary','gradeKey',
   'schoolSummary','affective','psychomotor','comments','nextTermAndFees','position','promotion',
@@ -30,8 +33,7 @@ export const reportCardSettingsSchema = z.object({
   version: z.number().int().positive().optional(),
   designByLevel: z.record(z.string().min(1).max(60)).superRefine((value, ctx) => {
     for (const [level, designId] of Object.entries(value)) {
-      const key = level.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-      if (!Object.hasOwn(REPORT_DESIGNS, designId) || !REPORT_DESIGNS[designId].includes(key)) {
+      if (!designSupportsLevel(designId, level)) {
         ctx.addIssue({ code:'custom', path:[level], message:'Choose a report design available for this school section.' });
       }
     }
@@ -45,9 +47,6 @@ export const reportCardSettingsSchema = z.object({
 }).strict();
 
 const REPORT_CARD_DEFAULT_SHOW = Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key, true]));
-function reportLevelKey(level) {
-  return String(level || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-}
 function defaultReportCardSettings(levels = []) {
   return {
     version: 1,
@@ -77,11 +76,7 @@ export function reportSettingsDefaults(settings, header, now = new Date()) {
 }
 
 
-const LAYOUT_SECTIONS = [
-  'header', 'studentInfo', 'subjectResults', 'subjectSummary', 'attendanceSummary',
-  'gradeKey', 'schoolSummary', 'classTeacherComment', 'headTeacherComment', 'principalComment', 'principalSignature',
-  'affectiveAssessment', 'psychomotorAssessment', 'developmentComment',
-];
+
 const DEFAULT_LAYOUT = {
   header: true,
   studentInfo: true,
@@ -254,7 +249,7 @@ router.get('/', async (req, res) => {
 router.put('/', async (req, res) => {
   const schoolId = req.user.schoolId;
   const levels = await activeSectionNames(schoolId);
-  const expectedKeys = levels.map(reportLevelKey);
+  const expectedKeys = [...new Set(levels.map(reportLevelKey))];
   const input = reportCardSettingsSchema.parse(req.body);
   const suppliedKeys = Object.keys(input.designByLevel);
   if (suppliedKeys.length !== expectedKeys.length || expectedKeys.some(key => !Object.hasOwn(input.designByLevel,key))) {
@@ -287,6 +282,9 @@ router.put('/snapshot', async (req, res) => {
   }).strict().parse(req.body);
   if(input.designId!=='per-level' && !Object.hasOwn(REPORT_DESIGNS,input.designId)){
     throw httpError(400,'Choose a registered report design.');
+  }
+  if(input.settingsSnapshot.version!==input.settingsVersion){
+    throw httpError(400,'The report settings version does not match its snapshot.');
   }
   const existing=await queryOne(
     'select report_settings_version as "settingsVersion", report_design_id as "designId", report_settings_snapshot as "settingsSnapshot" from report_periods where school_id=$1 and academic_year=$2 and term=$3',
@@ -448,38 +446,6 @@ router.put('/signature/:level', async (req, res) => {
 });
 
 
-// Which report-card sections appear for each education level.
-const customFieldSchema = z.object({
-  id: z.string().min(1).max(40),
-  label: z.string().trim().min(1).max(60),
-  value: z.string().trim().max(180).default(''),
-  visible: z.boolean().default(true),
-});
-export const layoutSchema = z.object({
-  ...Object.fromEntries(LAYOUT_SECTIONS.map((key) => [key, z.boolean().optional()])),
-  template: z.enum(['classic', 'modern', 'minimal', 'compact', 'ledger', 'heritage', 'nursery']).optional(),
-  density: z.enum(['comfortable', 'compact', 'condensed']).optional(),
-  customFields: z.array(customFieldSchema).max(8, 'A report card can contain up to 8 additional fields').optional(),
-  staffTitle: z.string().trim().min(2).max(50).optional(),
-}).strict();
-
-router.put('/layout/:level', async (req, res) => {
-  const level = await requireActiveSection(req.user.schoolId, req.params.level);
-  const input = layoutSchema.parse(req.body);
-  const sections = { ...DEFAULT_LAYOUT, ...input, customFields: input.customFields || [] };
-
-  await query(
-    `insert into report_level_layouts (school_id, level, sections) values ($1, $2, $3::jsonb)
-     on conflict (school_id, level) do update set sections = excluded.sections, updated_at = now()`,
-    [req.user.schoolId, level, JSON.stringify(sections)]
-  );
-
-  await logActivity(req.user, 'Report card layout updated', level);
-  res.json({ level, sections });
-});
-
-
-// ---------------------------------------------------------------
 // Section-specific affective and psychomotor assessment settings
 // ---------------------------------------------------------------
 const traitSchema = z.object({
