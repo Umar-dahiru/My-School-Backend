@@ -3,6 +3,7 @@ import { httpError } from '../middleware/errors.js';
 import { createSubscriptionAccess } from '../middleware/tierAccess.js';
 
 const subscriptionAccess = createSubscriptionAccess();
+const TIER_3_DEVELOPMENT_FEATURES = new Set(['student_passport_photos', 'result_qr_verification']);
 
 export const FEATURE_TIER_LEVELS = Object.freeze({
   student_management: 1,
@@ -55,6 +56,9 @@ export function requireFeature(featureKey) {
     throw new TypeError('Invalid feature key.');
   }
   const requiredTier = FEATURE_TIER_LEVELS[featureKey];
+  if (requiredTier === 3 && !TIER_3_DEVELOPMENT_FEATURES.has(featureKey)) {
+    return (_req, _res, next) => next(httpError(402, 'This Tier 3 feature is not enabled in the current development release.'));
+  }
   if (requiredTier === 0) {
     return (_req, _res, next) => next(httpError(410, 'SMS messaging is not available in the Nextech MVP.'));
   }
