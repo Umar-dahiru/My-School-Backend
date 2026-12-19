@@ -36,3 +36,6 @@
 - Quote records now retain the enrollment source and approved snapshot reference.
 - Added unit/API tests and disposable PostgreSQL historical-status/RLS coverage. Backend CI run `49460241139` passed all three jobs with 195 JavaScript/API tests; frontend CI runs `49460115851`, `49460115894` and `49460115767` passed, including the React production build.
 - No production database migration, deployment or PR merge performed.
+
+## 2026-12-19 — Production deployment trigger
+- Trigger production Cloudflare Worker release for the Tier 1 hardening merge; no application code or database schema changes in this trigger commit.
