@@ -152,16 +152,16 @@ grant update on report_periods to nextech_api;
 do $legacy_read_only$
 begin
   if exists (select 1 from pg_roles where rolname='nextech_api') then
+    execute 'revoke all on report_templates, report_template_versions from nextech_api';
     execute 'grant select on report_templates, report_template_versions to nextech_api';
-    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_api';
   end if;
   if exists (select 1 from pg_roles where rolname='nextech_worker') then
+    execute 'revoke all on report_templates, report_template_versions from nextech_worker';
     execute 'grant select on report_templates, report_template_versions to nextech_worker';
-    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_worker';
   end if;
   if exists (select 1 from pg_roles where rolname='nextech_tenant_probe') then
+    execute 'revoke all on report_templates, report_template_versions from nextech_tenant_probe';
     execute 'grant select on report_templates, report_template_versions to nextech_tenant_probe';
-    execute 'revoke insert, update, delete on report_templates, report_template_versions from nextech_tenant_probe';
   end if;
 end
 $legacy_read_only$;
