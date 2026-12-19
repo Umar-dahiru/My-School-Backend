@@ -247,6 +247,7 @@ router.get('/photo-feature-access', async (_req, res) => {
   const enabled = await hasActiveFeature('student_passport_photos');
   res.json({
     enabled,
+    storageConfigured: Boolean(currentStudentPhotoStorage()),
     requiredTier: 3,
     message: enabled ? null : 'Student passport photos are a Tier 3 feature. Upgrade your school subscription to unlock photo uploads.',
   });
