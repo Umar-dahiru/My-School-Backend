@@ -204,7 +204,7 @@ async function main() {
       if (migration === '20261222_fixed_report_card_settings.sql') {
         const school = await client.query("select id from schools where name='Legacy Test School'");
         const schoolId = school.rows[0].id;
-        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
+        await client.query("insert into school_sections(school_id,name,sort_order,status) values($1,'Nursery',0,'active'),($1,'SSS',1,'active'),($1,'Middle School',2,'active') on conflict(school_id,lower(name)) do nothing",[schoolId]);
         await client.query(
           `insert into report_level_layouts(school_id,level,sections) values($1,'SSS',$2)
            on conflict(school_id,level) do update set sections=excluded.sections`,
@@ -247,7 +247,7 @@ async function main() {
       position:true,promotion:true,classSize:true,classAverage:false,
       subjectPosition:false,remarkColumn:true,ca3Column:true,
     },'Every fixed switch matches the seeded Classic template visibility and fields.');
-    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
+    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.middle_school,'classic-green',\n      'A custom non-nursery school section receives a compatible general design.');\n    assert.equal(migratedReportSettings.rows[0].settings.designByLevel.sss,'modern-banner',
       'The existing SSS Modern layout migrates to the fixed Modern Banner design.');
     assert.equal(migratedReportSettings.rows[0].settings.designByLevel.nursery,'classic-green',
       'Migration preserves the seeded Classic design for Nursery instead of silently changing issued report appearance.');
