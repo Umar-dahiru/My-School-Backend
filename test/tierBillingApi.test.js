@@ -58,7 +58,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
           { ...tier, currency: 'NGN', sortOrder: 1 },
           { id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
             pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000',
-            currency: 'NGN', isAvailable: false, sortOrder: 3 },
+            currency: 'NGN', availabilityStatus: 'in_development', isAvailable: true, sortOrder: 3 },
         ], rowCount: 2 };
       }
       throw new Error('Unexpected query: ' + sql);
