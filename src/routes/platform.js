@@ -408,6 +408,7 @@ const tierUpdateSchema = z.object({
   pricePerStudentKobo: z.number().int().safe().min(0).max(1000000000000).optional(),
   minimumInvoiceKobo: z.number().int().safe().min(0).max(1000000000000).optional(),
   isAvailable: z.boolean().optional(),
+  availabilityStatus: z.enum(['coming_soon', 'in_development', 'live']).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one tier setting must be supplied.');
 
 router.get('/tiers', async (_req, res) => {
@@ -415,7 +416,8 @@ router.get('/tiers', async (_req, res) => {
     `select id, code, name,
             price_per_student_kobo as "pricePerStudentKobo",
             minimum_invoice_kobo as "minimumInvoiceKobo",
-            currency, is_available as "isAvailable", sort_order as "sortOrder"
+            currency, availability_status as "availabilityStatus",
+            (availability_status <> 'coming_soon') as "isAvailable", sort_order as "sortOrder"
        from tiers
       order by sort_order`
   );
@@ -430,34 +432,36 @@ router.patch('/tiers/:id', async (req, res) => {
     const previous = (await client.query(
       `select id, code, name, price_per_student_kobo as "pricePerStudentKobo",
               minimum_invoice_kobo as "minimumInvoiceKobo",
-              is_available as "isAvailable"
+              availability_status as "availabilityStatus",
+              (availability_status <> 'coming_soon') as "isAvailable"
          from tiers
         where id = $1
         for update`,
       [id]
     )).rows[0];
     if (!previous) throw httpError(404, 'Subscription tier not found.');
-    if (previous.code === 'tier_3' && input.isAvailable === true) {
-      throw httpError(402, 'Coming soon.');
-    }
-
     const next = {
       pricePerStudentKobo: input.pricePerStudentKobo ?? Number(previous.pricePerStudentKobo),
       minimumInvoiceKobo: input.minimumInvoiceKobo ?? Number(previous.minimumInvoiceKobo),
-      isAvailable: previous.code === 'tier_3' ? false : (input.isAvailable ?? previous.isAvailable),
+      availabilityStatus: input.availabilityStatus
+        ?? (input.isAvailable === undefined ? previous.availabilityStatus : input.isAvailable ? 'live' : 'coming_soon'),
+      isAvailable: (input.availabilityStatus
+        ?? (input.isAvailable === undefined ? previous.availabilityStatus : input.isAvailable ? 'live' : 'coming_soon')) !== 'coming_soon',
     };
     const result = await client.query(
       `update tiers
           set price_per_student_kobo = $1,
               minimum_invoice_kobo = $2,
               is_available = $3,
+              availability_status = $4,
               updated_at = now()
-        where id = $4
+        where id = $5
         returning id, code, name,
                   price_per_student_kobo as "pricePerStudentKobo",
                   minimum_invoice_kobo as "minimumInvoiceKobo",
-                  currency, is_available as "isAvailable", sort_order as "sortOrder"`,
-      [next.pricePerStudentKobo, next.minimumInvoiceKobo, next.isAvailable, id]
+                  currency, availability_status as "availabilityStatus",
+                  (availability_status <> 'coming_soon') as "isAvailable", sort_order as "sortOrder"`,
+      [next.pricePerStudentKobo, next.minimumInvoiceKobo, next.isAvailable, next.availabilityStatus, id]
     );
     await client.query(
       `insert into platform_audit_logs (actor_user_id, action, entity_type, entity_id, details)

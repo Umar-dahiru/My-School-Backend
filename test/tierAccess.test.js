@@ -18,7 +18,7 @@ async function start(subscription, method = 'GET', path = '/tier1', queryOneOver
     queryOne: async (sql, params) => {
       calls.push(params);
       if (queryOneOverride) return queryOneOverride(sql, params);
-      return subscription;
+      return subscription ? { ...subscription, tierAvailabilityStatus: subscription.tierAvailabilityStatus || (subscription.tierCode === 'tier_3' ? 'in_development' : 'live') } : null;
     },
   });
   const app = express();
@@ -116,12 +116,28 @@ test('billing catalogue remains accessible when no subscription exists', async (
   assert.equal(response.status, 200);
 });
 
-test('Tier 3 always returns HTTP 402 Coming soon', async (t) => {
+test('Tier 2 cannot access Tier 3 routes and receives an upgrade message', async (t) => {
   const api = await start({ status: 'active', tierCode: 'tier_2', endsAt: null });
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 402);
-  assert.equal(response.body.error, 'Coming soon.');
+  assert.match(response.body.error, /higher subscription tier/i);
+});
+
+test('Tier 3 in development grants Tier 3 route access', async (t) => {
+  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'in_development', endsAt: null });
+  t.after(() => api.close());
+  const response = await api.request('/tier3', 'GET');
+  assert.equal(response.status, 200);
+  assert.equal(response.body.ok, true);
+});
+
+test('Tier 3 routes remain closed while lifecycle status is coming soon', async (t) => {
+  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'coming_soon', endsAt: null });
+  t.after(() => api.close());
+  const response = await api.request('/tier3', 'GET');
+  assert.equal(response.status, 402);
+  assert.match(response.body.error, /not available yet/i);
 });
 
 test('subscription lookup uses the authenticated school ID, not a request parameter', async (t) => {

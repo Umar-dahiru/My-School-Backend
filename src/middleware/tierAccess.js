@@ -57,7 +57,8 @@ export function createSubscriptionAccess(dependencies = {}) {
       subscription = await queryOne(
         `select ss.id, ss.status, ss.trial_ends_at as "trialEndsAt",
                 ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
-                t.code as "tierCode"
+                t.code as "tierCode",
+                t.availability_status as "tierAvailabilityStatus"
            from school_subscriptions ss
            join tiers t on t.id = ss.tier_id
           where ss.school_id = $1
@@ -80,7 +81,7 @@ export function createSubscriptionAccess(dependencies = {}) {
       }
       throw error;
     }
-    return resolveSubscriptionAccess(subscription, now());
+    return { ...resolveSubscriptionAccess(subscription, now()), tierAvailabilityStatus: subscription?.tierAvailabilityStatus || null };
   }
 
   function requireSubscriptionAccess() {
@@ -105,8 +106,10 @@ export function createSubscriptionAccess(dependencies = {}) {
     return async (req, _res, next) => {
       try {
         if (req.path === '/billing' || req.path.startsWith('/billing/')) return next();
-        if (requiredLevel === 3) return next(httpError(402, 'Coming soon.'));
         const access = req.subscription || await load(req);
+        if (requiredLevel === 3 && !['in_development', 'live'].includes(access.tierAvailabilityStatus)) {
+          return next(httpError(402, 'This Tier 3 feature is not available yet. Upgrade to Tier 3 when it becomes available.'));
+        }
         req.subscription = access;
         if (access.state === 'missing' || access.state === 'ended') {
           return next(httpError(402, 'An active school subscription is required.'));

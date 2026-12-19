@@ -55,6 +55,8 @@ const migrationPaths = [
   '20261217_nextech_school_registration_applications.sql',
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
+  '20261219_nextech_tier_availability_status.sql',
+  '20261219_nextech_student_passport_photos.sql',
   '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
@@ -104,13 +106,13 @@ async function main() {
       console.log(`Fresh-install validation applied ${migration}`);
     }
     const tierSeed = await client.query(
-      'select code, price_per_student_kobo, minimum_invoice_kobo, is_available from tiers order by sort_order',
+      'select code, price_per_student_kobo, minimum_invoice_kobo, is_available, availability_status from tiers order by sort_order',
     );
     assert.deepEqual(tierSeed.rows, [
-      { code: 'tier_1', price_per_student_kobo: '20000', minimum_invoice_kobo: '3000000', is_available: true },
-      { code: 'tier_2', price_per_student_kobo: '40000', minimum_invoice_kobo: '5000000', is_available: true },
-      { code: 'tier_3', price_per_student_kobo: '60000', minimum_invoice_kobo: '7500000', is_available: false },
-    ], 'The three tier prices and Tier 3 availability must match the approved product defaults.');
+      { code: 'tier_1', price_per_student_kobo: '20000', minimum_invoice_kobo: '3000000', is_available: true, availability_status: 'live' },
+      { code: 'tier_2', price_per_student_kobo: '40000', minimum_invoice_kobo: '5000000', is_available: true, availability_status: 'live' },
+      { code: 'tier_3', price_per_student_kobo: '60000', minimum_invoice_kobo: '7500000', is_available: true, availability_status: 'in_development' },
+    ], 'Tier prices remain unchanged and lifecycle status defaults must match the approved product state.');
     const freshSchools = await client.query('select count(*)::int as total from schools');
     assert.equal(freshSchools.rows[0].total, 0,
       'A genuinely empty Nextech install must not create a placeholder school.');
@@ -997,7 +999,7 @@ async function main() {
         });
         const aiDraftBody = await aiDraftResponse.json();
         assert.equal(aiDraftResponse.status, 402, 'Tier 3 AI endpoints must return Coming soon during MVP.');
-        assert.equal(aiDraftBody.error, 'Coming soon.');
+        assert.match(aiDraftBody.error, /not enabled in the current development release/i);
         assert.equal(aiProviderCalls, 0, 'The provider must not be called for a Tier 3 endpoint during MVP.');
 
         const aiUsageEvents = await aiDb.runWithTenantContext(
