@@ -1,5 +1,13 @@
 # Nextech SMS Changelog
 
+## 2026-12-19 — Tier 1 cumulative results and dependency hardening
+- Corrected cumulative broadsheet handling so missing assessment rows and SQL NULL totals remain missing, while genuine zero scores remain valid.
+- Added regression coverage for missing, NULL, zero, numeric and invalid cumulative scores.
+- Upgraded Zod to 4.6.7 and patched affected transitive dependencies; removed the vulnerable nodemon/minimatch development dependency chain.
+- Added a mandatory CI dependency audit gate for moderate-or-higher npm vulnerabilities.
+- Verified 236 unit/API tests, PostgreSQL tenant migration/RLS integration, JavaScript syntax, Worker bundle validation and zero npm audit vulnerabilities.
+- Merged in backend PR #63. Production Worker deployment is triggered separately.
+
 ## 2026-12-14 — MVP audit and Phase 1 billing foundation
 - Added cross-repository MVP baseline audit in `AUDIT.md`.
 - Added progress, decisions, blockers and security tracking files.
@@ -19,7 +27,6 @@
 - Corrected Tier 1 trial entitlement resolution so trial status does not implicitly elevate the tier.
 - Changed legacy announcement resend and mixed-channel announcement SMS requests to return HTTP 410 before any SMS queue/provider work.
 - Added regression tests; all three jobs passed in backend CI run `49393063328`.
-
 
 ## 2026-12-15 — Term-start enrollment billing safeguards
 - Added append-only student enrollment history and school baseline dates, including database-triggered insert, status/admission-date update and deletion events.
