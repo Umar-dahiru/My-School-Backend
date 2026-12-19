@@ -56,6 +56,7 @@ const migrationPaths = [
   '20261218_nextech_core_feature_catalog.sql',
   '20261219_nextech_three_tier_billing.sql',
   '20261219_nextech_tier_availability_status.sql',
+  '20261219_nextech_student_passport_photos.sql',
   '20261220_nextech_report_templates.sql',
   '20261215_nextech_enrollment_history.sql',
   '20261215_nextech_school_sections.sql',
