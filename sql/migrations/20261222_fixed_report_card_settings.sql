@@ -135,6 +135,17 @@ left join per_school ps on ps.school_id=s.id
 left join template_switches ts on ts.school_id=s.id
 on conflict (school_id) do nothing;
 
+-- Pin the migrated settings onto already-issued report periods so historical
+-- reprints keep the design that was active when the legacy templates were migrated.
+update report_periods rp
+   set report_settings_version=coalesce(rp.report_settings_version,rcs.version),
+       report_design_id=coalesce(rp.report_design_id,'per-level'),
+       report_settings_snapshot=coalesce(rp.report_settings_snapshot,rcs.settings),
+       updated_at=now()
+  from report_card_settings rcs
+ where rcs.school_id=rp.school_id
+   and rp.report_settings_snapshot is null;
+
 alter table report_card_settings enable row level security;
 alter table report_card_settings force row level security;
 drop policy if exists report_card_settings_tenant_policy on report_card_settings;
