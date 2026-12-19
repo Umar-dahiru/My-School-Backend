@@ -9,6 +9,7 @@ import { canViewClass } from '../utils/access.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
 import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
 import { currentWorkerBindings } from '../utils/cloudflareBindings.js';
+import { hasActiveFeature } from '../utils/featureAccess.js';
 
 const router = Router();
 
@@ -243,6 +244,15 @@ router.get('/last-admission', adminOnly, async (req, res) => {
   res.json({ lastAdmissionNo: last ? last.admissionNo : null, nextNumber });
 });
 
+router.get('/photo-feature-access', async (_req, res) => {
+  const enabled = await hasActiveFeature('student_passport_photos');
+  res.json({
+    enabled,
+    requiredTier: 3,
+    message: enabled ? null : 'Student passport photos are a Tier 3 feature. Upgrade your school subscription to unlock photo uploads.',
+  });
+});
+
 router.get('/:id', async (req, res) => {
   const student = await queryOne(`${SELECT_STUDENT} where s.school_id = $1 and s.id = $2`, [req.user.schoolId, req.params.id]);
 
@@ -264,7 +274,7 @@ function studentPhotoBucket() {
 }
 
 function decodeJpegDataUrl(dataUrl) {
-  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
   if (!match) throw httpError(400, 'Upload a JPEG passport photo.');
   let binary;
   try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded photo is not valid JPEG data.'); }
@@ -359,7 +369,8 @@ router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos')
   if (!student.photoPath) return res.json({ ok: true, hasPhoto: false });
 
   await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
-  await studentPhotoBucket().delete(student.photoPath);
+  try { await studentPhotoBucket().delete(student.photoPath); }
+  catch (error) { console.error('Student photo removal cleanup failed:', error.message); }
   await logActivity(req.user, 'Student passport photo removed', req.params.id);
   res.json({ ok: true, hasPhoto: false });
 });
