@@ -159,13 +159,40 @@ with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 grant select, insert, update on report_card_settings to nextech_api;
 grant update on report_periods to nextech_api;
 
--- Keep the retired template tables as a read-only recovery copy for one release.
+-- Runtime owns the legacy template tables, so privileges alone cannot make
+-- them read-only. Statement triggers block all application-level mutations.
+create or replace function prevent_legacy_report_template_mutation()
+returns trigger
+language plpgsql
+as $legacy_guard$
+begin
+  raise exception 'Legacy report template backups are read-only for this release'
+    using errcode = '55000';
+  return null;
+end;
+$legacy_guard$;
+
+drop trigger if exists report_templates_read_only_dml on report_templates;
+create trigger report_templates_read_only_dml
+  before insert or update or delete on report_templates
+  for each statement execute function prevent_legacy_report_template_mutation();
+drop trigger if exists report_templates_read_only_truncate on report_templates;
+create trigger report_templates_read_only_truncate
+  before truncate on report_templates
+  for each statement execute function prevent_legacy_report_template_mutation();
+
+drop trigger if exists report_template_versions_read_only_dml on report_template_versions;
+create trigger report_template_versions_read_only_dml
+  before insert or update or delete on report_template_versions
+  for each statement execute function prevent_legacy_report_template_mutation();
+drop trigger if exists report_template_versions_read_only_truncate on report_template_versions;
+create trigger report_template_versions_read_only_truncate
+  before truncate on report_template_versions
+  for each statement execute function prevent_legacy_report_template_mutation();
+
+-- Keep read access for recovery; remove write grants from non-owner runtime roles.
 do $legacy_read_only$
 begin
-  if exists (select 1 from pg_roles where rolname='nextech_api') then
-    execute 'revoke all on report_templates, report_template_versions from nextech_api';
-    execute 'grant select on report_templates, report_template_versions to nextech_api';
-  end if;
   if exists (select 1 from pg_roles where rolname='nextech_worker') then
     execute 'revoke all on report_templates, report_template_versions from nextech_worker';
     execute 'grant select on report_templates, report_template_versions to nextech_worker';
