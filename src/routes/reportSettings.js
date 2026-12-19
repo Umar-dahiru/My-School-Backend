@@ -21,7 +21,7 @@ const REPORT_DESIGNS = {
   'modern-banner': ['primary','jss','sss'],
   'nigerian-dense': ['primary','jss','sss'],
 };
-const REPORT_SHOW_KEYS = [
+const reportLevelKey = level => { const value=String(level||'').toLowerCase(); if(/nursery|early\\s*years|pre.?school/.test(value))return 'nursery'; if(/primary|elementary/.test(value))return 'primary'; if(/junior|jss/.test(value))return 'jss'; if(/senior|sss/.test(value))return 'sss'; return value.replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''); };\nconst designSupportsLevel = (designId, level) => { const key=reportLevelKey(level); return REPORT_DESIGNS[designId]?.includes(key) || (key!=='nursery' && ['classic-green','modern-banner','nigerian-dense'].includes(designId)); };\n\nconst REPORT_SHOW_KEYS = [
   'photo','verificationQr','stamp','watermark','pageBorder','attendance','resultSummary','gradeKey',
   'schoolSummary','affective','psychomotor','comments','nextTermAndFees','position','promotion',
   'classSize','classAverage','subjectPosition','remarkColumn','ca3Column',
