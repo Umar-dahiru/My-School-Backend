@@ -15,7 +15,11 @@ export function createKvStudentPhotoStorage(namespace) {
       if (!photo?.path || !(photo.bytes instanceof Uint8Array)) {
         throw new TypeError('Photo save requires a path and JPEG bytes.');
       }
-      await namespace.put(photo.path, photo.bytes, {
+      const bytes = photo.bytes.buffer.slice(
+        photo.bytes.byteOffset,
+        photo.bytes.byteOffset + photo.bytes.byteLength,
+      );
+      await namespace.put(photo.path, bytes, {
         metadata: { contentType: 'image/jpeg' },
       });
       return photo.path;
