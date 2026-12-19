@@ -314,10 +314,18 @@ router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), 
     customMetadata: { schoolId: req.user.schoolId, studentId: student.id },
   });
 
-  const updated = await queryOne(
-    'update students set photo_path = $1 where school_id = $2 and id = $3 returning id',
-    [objectKey, req.user.schoolId, student.id]
-  );
+  let updated;
+  try {
+    updated = await queryOne(
+      'update students set photo_path = $1 where school_id = $2 and id = $3 returning id',
+      [objectKey, req.user.schoolId, student.id]
+    );
+  } catch (error) {
+    await storage.delete(objectKey).catch(cleanupError => {
+      console.error('New student photo cleanup failed after database error:', cleanupError.message);
+    });
+    throw error;
+  }
 
   if (!updated) {
     await storage.delete(objectKey).catch(() => {});
