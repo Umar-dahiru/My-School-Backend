@@ -273,12 +273,16 @@ function studentPhotoStorage() {
   return storage;
 }
 
+function photoStorageUnavailable() {
+  return httpError(503, 'Photo storage is temporarily unavailable or its free daily limit has been reached. Please try again later.');
+}
+
 function decodeJpegDataUrl(dataUrl) {
-  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
   if (!match) throw httpError(400, 'Upload a JPEG passport photo.');
   let binary;
   try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded photo is not valid JPEG data.'); }
-  if (!binary || binary.length > 350 * 1024) throw httpError(413, 'The compressed photo must be 350 KB or smaller.');
+  if (!binary || binary.length > 200 * 1024) throw httpError(413, 'The compressed photo must be 200 KB or smaller.');
   const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
     throw httpError(400, 'The uploaded file is not a valid JPEG image.');
@@ -295,51 +299,38 @@ function encodeBase64(bytes) {
   return btoa(binary);
 }
 
-router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
-  const parsed = z.object({ dataUrl: z.string().min(1).max(500_000) }).safeParse(req.body);
+// These routes inherit authenticate + requireSchoolMembership from app.js.
+// Future QR verification may add a narrowly scoped token check here; do not
+// expose a public photo URL or weaken the normal staff session requirement.
+router.post('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
+  const parsed = z.object({ dataUrl: z.string().min(1).max(280_000) }).safeParse(req.body);
   if (!parsed.success) throw httpError(400, 'Choose a valid passport photo and try again.');
 
   const student = await queryOne(
-    'select id, photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    'select id from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
   );
   if (!student) throw httpError(404, 'Student not found.');
 
   const bytes = decodeJpegDataUrl(parsed.data.dataUrl);
   const storage = studentPhotoStorage();
-  const objectKey = `${req.user.schoolId}/students/${student.id}/${crypto.randomUUID()}.jpg`;
+  const objectKey = `photos/${req.user.schoolId}/${student.id}.jpg`;
 
-  await storage.put(objectKey, bytes, {
-    httpMetadata: { contentType: 'image/jpeg', cacheControl: 'private, max-age=300' },
-    customMetadata: { schoolId: req.user.schoolId, studentId: student.id },
-  });
-
-  let updated;
   try {
-    updated = await queryOne(
-      'update students set photo_path = $1 where school_id = $2 and id = $3 returning id',
-      [objectKey, req.user.schoolId, student.id]
-    );
+    await storage.save({ path: objectKey, bytes });
   } catch (error) {
-    await storage.delete(objectKey).catch(cleanupError => {
-      console.error('New student photo cleanup failed after database error:', cleanupError.message);
-    });
-    throw error;
+    console.error('Student photo KV save failed:', error.message);
+    throw photoStorageUnavailable();
   }
 
-  if (!updated) {
-    await storage.delete(objectKey).catch(() => {});
-    throw httpError(404, 'Student not found.');
-  }
-
-  if (student.photoPath && student.photoPath !== objectKey) {
-    await storage.delete(student.photoPath).catch(error => {
-      console.error('Old student photo cleanup failed:', error.message);
-    });
-  }
+  await queryOne(
+    'update students set photo_path = $1 where school_id = $2 and id = $3 returning id',
+    [objectKey, req.user.schoolId, student.id]
+  );
 
   await logActivity(req.user, 'Student passport photo updated', student.id);
-  res.set('Cache-Control', 'private, max-age=300');
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Vary', 'Authorization');
   res.json({ ok: true, hasPhoto: true, dataUrl: parsed.data.dataUrl });
 });
 
@@ -354,21 +345,24 @@ router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, 
   }
   if (!student.photoPath) throw httpError(404, 'This student has no passport photo.');
 
-  const etag = `"${student.photoPath}"`;
-  res.set('Cache-Control', 'private, max-age=300');
-  res.set('ETag', etag);
-  if (req.get('If-None-Match') === etag) return res.status(304).end();
-
-  const object = await studentPhotoStorage().get(student.photoPath);
-  if (!object) {
+  let bytes;
+  try {
+    bytes = await studentPhotoStorage().get(student.photoPath);
+  } catch (error) {
+    console.error('Student photo KV read failed:', error.message);
+    throw photoStorageUnavailable();
+  }
+  if (!bytes) {
     await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
     throw httpError(404, 'The saved student photo is no longer available.');
   }
-  const bytes = new Uint8Array(await object.arrayBuffer());
-  res.json({ dataUrl: 'data:image/jpeg;base64,' + encodeBase64(bytes) });
+
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Vary', 'Authorization');
+  res.type('image/jpeg').send(Buffer.from(bytes));
 });
 
-router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
+router.delete('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
   const student = await queryOne(
     'select photo_path as "photoPath" from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
@@ -377,12 +371,20 @@ router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos')
   if (!student.photoPath) return res.json({ ok: true, hasPhoto: false });
 
   await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
-  try { await currentStudentPhotoStorage()?.delete(student.photoPath); }
-  catch (error) { console.error('Student photo removal cleanup failed:', error.message); }
+  try {
+    await studentPhotoStorage().delete(student.photoPath);
+  } catch (error) {
+    console.error('Student photo KV delete failed:', error.message);
+    await logActivity(req.user, 'Student passport photo removed (KV cleanup pending)', req.params.id);
+    return res.json({
+      ok: true,
+      hasPhoto: false,
+      warning: 'The photo was removed from the student profile, but its stored copy could not be deleted. Please contact the platform administrator.',
+    });
+  }
   await logActivity(req.user, 'Student passport photo removed', req.params.id);
   res.json({ ok: true, hasPhoto: false });
 });
-
 
 router.post('/', adminOnly, requireFeature('student_management'), async (req, res) => {
   const student = createSchema.parse(req.body);
