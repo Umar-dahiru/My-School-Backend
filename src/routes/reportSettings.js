@@ -283,6 +283,9 @@ router.put('/snapshot', async (req, res) => {
   if(input.designId!=='per-level' && !Object.hasOwn(REPORT_DESIGNS,input.designId)){
     throw httpError(400,'Choose a registered report design.');
   }
+  if(input.settingsSnapshot.version!==input.settingsVersion){
+    throw httpError(400,'The report settings version does not match its snapshot.');
+  }
   const existing=await queryOne(
     'select report_settings_version as "settingsVersion", report_design_id as "designId", report_settings_snapshot as "settingsSnapshot" from report_periods where school_id=$1 and academic_year=$2 and term=$3',
     [req.user.schoolId,input.year,input.term]
