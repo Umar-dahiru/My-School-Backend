@@ -359,7 +359,7 @@ router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, 
 
   res.set('Cache-Control', 'private, no-store');
   res.set('Vary', 'Authorization');
-  res.type('image/jpeg').send(Buffer.from(bytes));
+  res.json({ dataUrl: 'data:image/jpeg;base64,' + encodeBase64(bytes) });
 });
 
 router.delete('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
