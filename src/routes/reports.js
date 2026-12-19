@@ -13,6 +13,7 @@ import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
 import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
 import { mapReportCardToDocumentData } from '../utils/documentReportCardData.js';
+import { cumulativeScoreOrNull } from '../utils/cumulativeScore.js';
 
 const router = Router();
 
@@ -967,7 +968,7 @@ router.get('/class/:classId/cumulative', async (req, res) => {
       const termScores = {};
       for (const term of terms) {
         const record = entry.terms[term]?.records.find((item) => item.subjectId === subject.id);
-        termScores[term] = record ? Number(record.total) : null;
+        termScores[term] = cumulativeScoreOrNull(record);
       }
       const available = terms.map((term) => termScores[term]).filter((value) => value !== null);
       return {
