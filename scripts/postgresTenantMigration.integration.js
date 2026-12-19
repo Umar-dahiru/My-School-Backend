@@ -815,7 +815,7 @@ async function main() {
       const { expireFeatureSubscriptions } = await import('../src/services/featureSubscriptionExpiry.js');
       const expiryResult = await expireFeatureSubscriptions();
       assert.deepEqual(expiryResult, {
-        schoolsProcessed: 3,
+        schoolsProcessed: 4,
         subscriptionsExpired: 2,
         failures: [],
       }, 'The scheduled expiry service must update expired rows independently for each tenant.');
