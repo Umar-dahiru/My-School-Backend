@@ -844,6 +844,7 @@ export function reportCardData(report, card, school) {
     },
     summary: {
       totalSubjects: subjects.length,
+      subjectsOffered: subjects.length,
       totalScoreObtained: complete ? card.total : null,
       totalPossibleScore: null,
       studentAverage: complete ? card.average : null,
@@ -876,7 +877,7 @@ export function reportCardData(report, card, school) {
       settingsSnapshot: card.development.settingsSnapshot || null,
     } : null,
     developmentSettings: report.extras?.developmentSettings?.settings || {},
-    promotionData: {
+    promotionDetails: {
       status: promotionAvailable ? (card.promotionDecision || card.promotionRecommendation || null) : null,
       promotedToClass: promotionAvailable ? (card.promotedToClass || null) : null,
     },
