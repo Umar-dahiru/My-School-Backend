@@ -274,6 +274,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       enrolledSubjects: [...enrolled.entries()].map(([subjectId, subject]) => ({ subjectId, subject })),
       subjectsCount: enrolled.size,
       total,
+      // Maximum score follows this student's enrolled subjects and each subject's active CA/exam configuration.
       totalPossibleScore: [...enrolled.keys()].reduce((sum, subjectId) => {
         const config = studentScores.get(subjectId)?.gradingConfig || fallbackGradingConfig;
         return sum + Number(config.examMarks || 0) + (config.caMarks || []).slice(0, Number(config.caCount || 0)).reduce((value, mark) => value + Number(mark || 0), 0);
