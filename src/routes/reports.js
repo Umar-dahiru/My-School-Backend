@@ -858,7 +858,6 @@ export function reportCardData(report, card, school) {
       average: complete ? card.average : 'Pending',
       grade: complete ? (card.grade || '—') : 'Pending',
       position: complete ? (card.position ?? 'Not ranked') : 'Pending',
-      classAverage: null,
     },
     attendance: {
       daysPresent: attendance.present ?? null,
@@ -907,14 +906,6 @@ export function reportCardData(report, card, school) {
     promotion: promotionAvailable ? (card.promotionDecision || card.promotionRecommendation || null) : null,
     classSize: report.students.length,
     learningAreas: /nursery|early years/i.test(report.class.level || '') ? subjects.map((subject,index)=>({id:subject.subjectId || 'learning-area-'+index,learningArea:subject.subject,grade:subject.grade,remark:subject.remark})) : [],
-    attendanceLegacy: {
-      opened: attendance.opened ?? null,
-      present: attendance.present ?? null,
-      late: attendance.late ?? null,
-      absent: attendance.absent ?? null,
-      percent: attendance.percent ?? null,
-      status: attendance.status || (attendance.percent == null ? 'Not available' : (Number(attendance.percent) >= 75 ? 'Satisfactory' : 'Needs review')),
-    },
     teacherComment: card.teacherComment || card.classTeacherComment || card.development?.teacherComment || '',
     headTeacherComment: card.headTeacherComment || '',
     principalComment: card.principalComment || '',
