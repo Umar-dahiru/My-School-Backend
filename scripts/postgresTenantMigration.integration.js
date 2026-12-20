@@ -62,8 +62,8 @@ const migrationPaths = [
   '20261215_nextech_school_sections.sql',
   '20261222_fixed_report_card_settings.sql',
   '20261223_fixed_report_card_settings_hardening.sql',
-  '../migrations/20261214_parent_accounts_and_password_resets.sql',
-  '../migrations/20261220_profile_pictures.sql',
+  '../../migrations/20261214_parent_accounts_and_password_resets.sql',
+  '../../migrations/20261220_profile_pictures.sql',
 ];
 
 const tenantTables = [
