@@ -23,5 +23,11 @@ alter table parent_school_profiles force row level security;
 drop policy if exists parent_school_profiles_tenant_policy on parent_school_profiles;
 create policy parent_school_profiles_tenant_policy
   on parent_school_profiles
-  using (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
-  with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+  using (
+    school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    or current_setting('app.platform_auth', true) = 'true'
+  )
+  with check (
+    school_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    or current_setting('app.platform_auth', true) = 'true'
+  );
