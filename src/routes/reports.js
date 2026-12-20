@@ -798,7 +798,7 @@ export function reportCardData(report, card, school) {
   const header = report.extras?.header || {};
   const reportSettings = report.extras || {};
   const promotionAvailable = report.term === 'Third Term';
-  const gradeKey = gradeKeyForConfig(gradingConfig).map(item => ({
+  const gradeKey = gradeKeyForConfig(report.gradingConfig).map(item => ({
     range: item.range,
     grade: item.grade,
     label: item.remark,
