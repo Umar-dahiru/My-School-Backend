@@ -20,4 +20,12 @@ test('passed and failed counts partition subjects with numeric results', () => {
   assert.equal(report.summary.passed + report.summary.failed, report.summary.subjectsWithResults);
   assert.equal(report.summary.overallTotal,'Pending');
   assert.equal(report.summary.average,'Pending');
+  assert.equal(report.summary.totalScoreObtained,null);
+  assert.equal(report.summary.totalPossibleScore,null);
+  assert.equal(report.summary.classAverage,null);
+  assert.equal(report.attendance.daysPresent,null);
+  assert.equal(report.attendance.daysAbsent,null);
+  assert.equal(report.attendance.totalSchoolDays,null);
+  assert.ok(Array.isArray(report.grading.gradeKey));
+  assert.equal(report.promotionDetails.status,null);
 });
