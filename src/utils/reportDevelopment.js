@@ -1,3 +1,35 @@
+export const DEVELOPMENT_TRAITS = Object.freeze({
+  affective: [
+    { id: 'punctuality', label: 'Punctuality' },
+    { id: 'neatness', label: 'Neatness' },
+    { id: 'honesty', label: 'Honesty' },
+    { id: 'cooperation', label: 'Cooperation' },
+    { id: 'self_control', label: 'Self-control' },
+    { id: 'reliability', label: 'Reliability' },
+    { id: 'politeness', label: 'Politeness' },
+    { id: 'responsibility', label: 'Responsibility' },
+  ],
+  psychomotor: [
+    { id: 'handwriting', label: 'Handwriting' },
+    { id: 'drawing', label: 'Drawing and painting' },
+    { id: 'crafts', label: 'Crafts' },
+    { id: 'sports', label: 'Games/Sports' },
+    { id: 'communication', label: 'Communication' },
+    { id: 'creativity', label: 'Creativity' },
+  ],
+});
+
+export const REPORT_TEMPLATE_TRAITS = Object.freeze({
+  comingKings: {
+    affective: ['punctuality', 'neatness', 'cooperation', 'responsibility'],
+    psychomotor: ['handwriting', 'communication', 'sports', 'creativity'],
+  },
+  citadelDemo: {
+    affective: ['punctuality', 'neatness', 'honesty', 'self_control', 'reliability', 'politeness'],
+    psychomotor: ['handwriting', 'crafts', 'drawing', 'sports'],
+  },
+});
+
 export const DEFAULT_DEVELOPMENT_SETTINGS = {
   ratingScale: [
     { score: 5, label: 'Excellent' },
@@ -6,31 +38,16 @@ export const DEFAULT_DEVELOPMENT_SETTINGS = {
     { score: 2, label: 'Fair' },
     { score: 1, label: 'Poor' },
   ],
-  affectiveTraits: [
-    { id: 'punctuality', label: 'Punctuality' },
-    { id: 'neatness', label: 'Neatness' },
-    { id: 'honesty', label: 'Honesty' },
-    { id: 'obedience', label: 'Obedience' },
-    { id: 'attentiveness', label: 'Attentiveness' },
-    { id: 'perseverance', label: 'Perseverance' },
-    { id: 'cooperation', label: 'Cooperation' },
-    { id: 'self_control', label: 'Self-control' },
-    { id: 'leadership', label: 'Leadership' },
-  ],
-  psychomotorTraits: [
-    { id: 'handwriting', label: 'Handwriting' },
-    { id: 'drawing', label: 'Drawing and painting' },
-    { id: 'sports', label: 'Sports' },
-    { id: 'handwork', label: 'Handwork' },
-    { id: 'verbal_expression', label: 'Verbal expression' },
-    { id: 'coordination', label: 'Physical coordination' },
-  ],
+  affectiveTraits: DEVELOPMENT_TRAITS.affective,
+  psychomotorTraits: DEVELOPMENT_TRAITS.psychomotor,
 };
 
-export function mergeDevelopmentSettings(saved) {
+export function mergeDevelopmentSettings(saved, templateId = 'comingKings') {
+  const selected = REPORT_TEMPLATE_TRAITS[templateId] || REPORT_TEMPLATE_TRAITS.comingKings;
+  const byId = group => new Map(DEVELOPMENT_TRAITS[group].map(item => [item.id, item]));
   return {
     ratingScale: saved?.ratingScale || DEFAULT_DEVELOPMENT_SETTINGS.ratingScale,
-    affectiveTraits: saved?.affectiveTraits || DEFAULT_DEVELOPMENT_SETTINGS.affectiveTraits,
-    psychomotorTraits: saved?.psychomotorTraits || DEFAULT_DEVELOPMENT_SETTINGS.psychomotorTraits,
+    affectiveTraits: selected.affective.map(id => byId('affective').get(id)).filter(Boolean),
+    psychomotorTraits: selected.psychomotor.map(id => byId('psychomotor').get(id)).filter(Boolean),
   };
 }
