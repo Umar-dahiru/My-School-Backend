@@ -66,7 +66,7 @@ export function gradeForConfig(total, config = DEFAULT_GRADING_CONFIG) {
   if (total == null || !Number.isFinite(Number(total))) return { grade: '-', remark: '-' };
   const score = Number(total);
   const row = config.grades.find((grade) => score >= grade.min) || config.grades.at(-1);
-  return { grade: row.grade, remark: row.remark };
+  return { grade: row.grade, remark: row.remark, color: row.color || null };
 }
 
 /** Build the printable grade key from the same configuration used for grading. */
