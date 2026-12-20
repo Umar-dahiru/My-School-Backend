@@ -28,7 +28,8 @@ const ADMIN_COLUMNS = `
   u.phone,
   sm.id as "membershipId",
   sm.status,
-  sm.created_at as "createdAt"
+  sm.created_at as "createdAt",
+  sm.profile_photo_path is not null as "hasProfilePhoto"
 `;
 
 router.get('/', async (req, res) => {
