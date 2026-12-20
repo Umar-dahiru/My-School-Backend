@@ -238,6 +238,7 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
             subscription.grace_ends_at as "graceEndsAt",
             subscription.ends_at as "endsAt",
             subscription.tier_code as "tierCode",
+            coalesce((select st.allow_parent_profile_photos from settings st where st.school_id = l.school_id), false) as "allowParentProfilePhotos",
             exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto"
        from parent_student_links l
        join schools s on s.id = l.school_id
