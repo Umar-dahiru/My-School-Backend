@@ -512,6 +512,7 @@ router.get('/class/:classId/development', async (req, res) => {
     'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
     [currentTenantId(), canonicalLevel(classRow.level)]
   );
+  const templateId = req.query.templateId === 'citadelDemo' ? 'citadelDemo' : 'comingKings';
   const { rows } = await query(
     `select student_id as "studentId", ratings,
             teacher_comment as "teacherComment",
@@ -527,7 +528,8 @@ router.get('/class/:classId/development', async (req, res) => {
     year,
     term,
     settingsVersion: settingsRow?.version || 1,
-    settings: mergeDevelopmentSettings(settingsRow?.settings),
+    settings: mergeDevelopmentSettings(settingsRow?.settings, templateId),
+    templateId,
     records: rows,
   });
 });
