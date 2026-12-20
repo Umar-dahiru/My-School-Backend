@@ -1,0 +1,30 @@
+# NEXTECH SMS: project rules
+
+## Stage
+- Development only. No school uses the system yet. All data in the current database is test data.
+- Do not create separate production/dev databases, Workers or paid services. When I get my first real school, we will plan a separate production environment then. Remind me of this at that time.
+
+## Branches and hosting
+- main is for production. It stays untouched and has no hosting until launch.
+- The dev branch is where all work is pushed. Render (frontend) and the existing Cloudflare Worker (backend) host the dev branch for testing.
+- Merge feature branches into dev first, then delete the feature branch and any preview site.
+- Never delete a branch before it is merged.
+
+## Storage
+- Photos and profile pictures use Cloudflare KV for now, because I have no card for R2 yet.
+- All storage goes through one storage adapter file. The rest of the app never calls KV directly.
+- No automatic KV to R2 switch. When I get R2, we plan a one-time migration.
+- Photos are private: served only through the Worker, with a staff login or a valid QR token. No public URLs.
+
+## Architecture
+- Stay on Cloudflare Workers. Workers return small JSON or file responses. No PDF or QR image generation on the Worker.
+- Heavy work (resize, compress, QR drawing, PDF building) happens in the browser. Compress photos once in the browser. Never recompress on the server.
+
+## Product
+- Tier 3 is being opened for development. Features: student passport photos, QR verification on result sheets, profile pictures for staff, admin and parents.
+- Result sheets use a library of finished templates. Each school section picks one, and schools adjust only colors and fonts. All templates share the same building blocks (header, student details, photo, subject table, summaries, attendance, grade key, comments, QR).
+
+## How to work
+- Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
+- Ask me before billing changes or deleting things I might still need.
+- End every reply with 3 lines: what changed, what is risky, what needs my decision.
