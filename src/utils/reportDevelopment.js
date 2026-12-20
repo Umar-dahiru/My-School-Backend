@@ -23,6 +23,7 @@ export const REPORT_TEMPLATE_TRAITS = Object.freeze({
   comingKings: {
     affective: ['punctuality', 'neatness', 'cooperation', 'responsibility'],
     psychomotor: ['handwriting', 'communication', 'sports', 'creativity'],
+    labels: { sports: 'Sports' },
   },
   citadelDemo: {
     affective: ['punctuality', 'neatness', 'honesty', 'self_control', 'reliability', 'politeness'],
@@ -48,6 +49,6 @@ export function mergeDevelopmentSettings(saved, templateId = 'comingKings') {
   return {
     ratingScale: saved?.ratingScale || DEFAULT_DEVELOPMENT_SETTINGS.ratingScale,
     affectiveTraits: selected.affective.map(id => byId('affective').get(id)).filter(Boolean),
-    psychomotorTraits: selected.psychomotor.map(id => byId('psychomotor').get(id)).filter(Boolean),
+    psychomotorTraits: selected.psychomotor.map(id => { const trait = byId('psychomotor').get(id); return trait ? { ...trait, label: selected.labels?.[id] || trait.label } : null; }).filter(Boolean),
   };
 }
