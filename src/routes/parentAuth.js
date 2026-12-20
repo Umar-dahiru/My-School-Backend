@@ -431,10 +431,10 @@ router.post('/parent-profile-photo', authenticate, async (req, res) => {
     throw httpError(503, 'Profile photo storage is temporarily unavailable.');
   }
   await runWithPlatformContext(() => query(
-    \`insert into parent_school_profiles (school_id, parent_id, profile_photo_path)
+    `insert into parent_school_profiles (school_id, parent_id, profile_photo_path)
      values ($1, $2, $3)
      on conflict (school_id, parent_id) do update
-       set profile_photo_path = excluded.profile_photo_path, updated_at = now()\`,
+       set profile_photo_path = excluded.profile_photo_path, updated_at = now()`,
     [input.schoolId, req.user.id, path]
   ));
   res.set('Cache-Control', 'private, no-store');
