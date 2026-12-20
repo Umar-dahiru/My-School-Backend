@@ -28,6 +28,9 @@
 - Report templates consume the existing `buildClassReport()` and `reportCardData()` output; do not add a second scoring, grading, ranking or averaging engine. Do not add database fields solely to imitate sample sheets. Missing table values render as a dash and empty header lines are hidden. Cumulative term tables are postponed.
 - The frontend CI workflow must run on pushes and pull requests targeting `dev` as well as the existing protected branches.
 
+- Development assessments use the fixed 14-trait master catalog and each report template's declared trait mapping. Existing rating values, legacy keys and historical settings snapshots are preserved; non-master traits are hidden, not deleted. The existing rating scale remains authoritative.
+- Grading bands may carry an optional hex colour in the existing JSONB config; missing colours receive best-to-worst defaults. Report totals and class averages are calculated only inside `buildClassReport()`.
+
 ## How to work
 - Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
 - Ask me before billing changes or deleting things I might still need.
