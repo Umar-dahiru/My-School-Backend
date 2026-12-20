@@ -401,11 +401,14 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       [currentTenantId(), studentIds, session.from, session.to]
     ) : { rows: [] };
     const { rows: decisions } = studentIds.length ? await query(
-      `select distinct on (student_id) student_id as "studentId", action,
-              to_class_id as "toClassId"
-         from student_class_history
-        where school_id = $1 and student_id = any($2) and academic_year = $3
-        order by student_id, created_at desc`,
+      `select distinct on (history.student_id) history.student_id as "studentId",
+              history.action, history.to_class_id as "toClassId",
+              destination.name as "toClassName"
+         from student_class_history history
+         left join classes destination
+           on destination.school_id = history.school_id and destination.id = history.to_class_id
+        where history.school_id = $1 and history.student_id = any($2) and history.academic_year = $3
+        order by history.student_id, history.created_at desc`,
       [currentTenantId(), studentIds, year]
     ) : { rows: [] };
     const averageByStudent = new Map(sessionAverages.map((item) => [item.studentId, item.average]));
@@ -413,7 +416,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       item.studentId,
       item.counted > 0 ? Math.round((item.attended / item.counted) * 100) : null,
     ]));
-    const decisionByStudent = new Map(decisions.map((item) => [item.studentId, item.action]));
+    const decisionByStudent = new Map(decisions.map((item) => [item.studentId, item]));
 
     rows.forEach((row) => {
       if (term !== 'Third Term') {
@@ -430,10 +433,11 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       row.promotionRecommendation = recommendation.recommendation;
       row.promotionReasons = recommendation.reasons;
       const decision = decisionByStudent.get(row.student.id);
-      row.promotionDecision = decision === 'Promoted' ? 'Promoted'
-        : decision === 'Repeated' ? 'Repeated'
-        : decision === 'Graduated' ? 'Graduated'
+      row.promotionDecision = decision?.action === 'Promoted' ? 'Promoted'
+        : decision?.action === 'Repeated' ? 'Repeated'
+        : decision?.action === 'Graduated' ? 'Graduated'
         : 'Pending admin confirmation';
+      row.promotedToClass = decision?.toClassName || null;
     });
   }
 
@@ -781,6 +785,7 @@ export function reportCardData(report, card, school) {
       total: numeric(record?.total),
       grade: record?.grade ?? null,
       remark: record?.remark ?? null,
+      gradeColor: record?.gradeColor ?? null,
     };
   });
   const withResults = subjects.filter(subject => typeof subject.total === 'number' && Number.isFinite(subject.total));
@@ -788,15 +793,26 @@ export function reportCardData(report, card, school) {
   const passed = withResults.filter(subject => subject.total >= 40).length;
   const failed = withResults.filter(subject => subject.total < 40).length;
   const attendance = card.attendance || {};
-  const gradeKey = [
-    { range:'80-100', grade:'A', label:'Excellent' },
-    { range:'70-79', grade:'B', label:'Very Good' },
-    { range:'60-69', grade:'C', label:'Good' },
-    { range:'50-59', grade:'D', label:'Credit' },
-    { range:'40-49', grade:'E', label:'Pass' },
-    { range:'0-39', grade:'F', label:'Fail' },
-  ];
+  const gradingConfig = report.gradingConfig || {};
+  const header = report.extras?.header || {};
+  const reportSettings = report.extras || {};
+  const promotionAvailable = report.term === 'Third Term';
+  const gradeKey = gradeKeyForConfig(gradingConfig).map(item => ({
+    range: item.range,
+    grade: item.grade,
+    label: item.remark,
+    color: item.color ?? null,
+  }));
   return {
+    school: {
+      name: school?.schoolName || school?.shortName || '',
+      address: school?.address || '',
+      motto: header.motto || '',
+      phone: header.phone || '',
+      email: header.email || '',
+      website: school?.website || school?.websiteUrl || '',
+      logoUrl: header.showLogo === false ? null : (school?.logo || null),
+    },
     student: {
       id: card.student.id,
       name: card.student.name,
@@ -806,13 +822,75 @@ export function reportCardData(report, card, school) {
       level: report.class.level,
       photoUrl: card.student.photoUrl ?? null,
     },
-    classPosition: complete ? (card.position ?? 'Not ranked') : 'Pending',
-    promotion: card.promotionDecision || card.promotionRecommendation || 'Pending',
-    classSize: report.students.length,
+    academic: {
+      session: report.year,
+      term: report.term,
+      reportTitle: header.title || 'STUDENT REPORT CARD',
+      dateIssued: new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }),
+    },
+    class: {
+      id: report.class.id,
+      name: report.class.name,
+      level: report.class.level,
+      size: report.students.length,
+    },
     subjects,
-    learningAreas: /nursery|early years/i.test(report.class.level || '') ? subjects.map((subject,index)=>({id:subject.subjectId || 'learning-area-'+index,learningArea:subject.subject,grade:subject.grade,remark:subject.remark})) : [],
-    development: card.development ? { ratings:card.development.ratings || {}, teacherComment:card.development.teacherComment || '', settingsSnapshot:card.development.settingsSnapshot || null } : null,
+    grading: {
+      caCount: Number.isInteger(gradingConfig.caCount) ? gradingConfig.caCount : null,
+      caMarks: Array.isArray(gradingConfig.caMarks) ? gradingConfig.caMarks : [],
+      examMarks: gradingConfig.examMarks ?? null,
+      gradeKey,
+    },
+    summary: {
+      totalSubjects: subjects.length,
+      totalScoreObtained: complete ? card.total : null,
+      totalPossibleScore: null,
+      studentAverage: complete ? card.average : null,
+      classAverage: null,
+      positionInClass: complete ? (card.position ?? null) : null,
+      classSize: report.students.length,
+      subjectsWithResults: withResults.length,
+      passed,
+      failed,
+    },
     attendance: {
+      daysPresent: attendance.present ?? null,
+      daysAbsent: attendance.absent ?? null,
+      totalSchoolDays: null,
+    },
+    development: card.development ? {
+      ratings: card.development.ratings || {},
+      teacherComment: card.development.teacherComment || '',
+      settingsSnapshot: card.development.settingsSnapshot || null,
+    } : null,
+    developmentSettings: report.extras?.developmentSettings?.settings || {},
+    promotion: {
+      status: promotionAvailable ? (card.promotionDecision || card.promotionRecommendation || null) : null,
+      promotedToClass: promotionAvailable ? (card.promotedToClass || null) : null,
+    },
+    nextTerm: {
+      begins: report.nextTermBegins || null,
+      fees: report.extras?.fee?.amount ?? null,
+      feeNote: report.extras?.fee?.note || '',
+    },
+    comments: {
+      classTeacher: card.teacherComment || card.classTeacherComment || card.development?.teacherComment || '',
+      principal: card.principalComment || '',
+    },
+    signatures: {
+      classTeacherName: card.classTeacherName || '',
+      classTeacherImage: card.classTeacherSignature || null,
+      principalName: report.extras?.signature?.name || '',
+      principalImage: report.extras?.signature?.image || null,
+    },
+    reportSettings,
+    nextTermBegins: report.nextTermBegins || null,
+    // Backward-compatible fields used by the current report renderer.
+    classPosition: complete ? (card.position ?? 'Pending') : 'Pending',
+    promotion: promotionAvailable ? (card.promotionDecision || card.promotionRecommendation || null) : null,
+    classSize: report.students.length,
+    learningAreas: /nursery|early years/i.test(report.class.level || '') ? subjects.map((subject,index)=>({id:subject.subjectId || 'learning-area-'+index,learningArea:subject.subject,grade:subject.grade,remark:subject.remark})) : [],
+    attendanceLegacy: {
       opened: attendance.opened ?? null,
       present: attendance.present ?? null,
       late: attendance.late ?? null,
@@ -820,29 +898,12 @@ export function reportCardData(report, card, school) {
       percent: attendance.percent ?? null,
       status: attendance.status || (attendance.percent == null ? 'Not available' : (Number(attendance.percent) >= 75 ? 'Satisfactory' : 'Needs review')),
     },
-    summary: {
-      subjectsOffered: subjects.length,
-      subjectsWithResults: withResults.length,
-      passed,
-      failed,
-      overallTotal: complete ? withResults.reduce((sum, subject) => sum + subject.total, 0) : 'Pending',
-      average: complete ? card.average : 'Pending',
-      grade: complete ? (card.grade || '—') : 'Pending',
-      position: complete ? (card.position ?? 'Not ranked') : 'Pending',
-    },
-    nextTermBegins: report.nextTermBegins || null,
-    teacherComment: card.teacherComment || card.classTeacherComment || '',
+    teacherComment: card.teacherComment || card.classTeacherComment || card.development?.teacherComment || '',
     headTeacherComment: card.headTeacherComment || '',
     principalComment: card.principalComment || '',
-    signatures: {
-      teacherName: card.headTeacherName || card.classTeacherName || '',
-      teacherImage: card.headTeacherSignature || card.classTeacherSignature || card.teacherSignature || null,
-      principalName: report.extras?.signature?.name || '',
-      principalImage: report.extras?.signature?.image || null,
-    },
+    gradeKey,
   };
 }
-
 async function buildBrowserReportPayload(classId, year, term, { includeVerification = false, verifyBaseUrl = '' } = {}) {
   const onlyApproved = await approvalRequired();
   const report = await buildClassReport(classId, year, term, {
