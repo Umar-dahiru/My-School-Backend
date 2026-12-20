@@ -447,7 +447,11 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
   const schoolId = z.string().uuid().parse(req.query.schoolId);
   await assertParentPhotoSchool(req.user.id, schoolId);
   const profile = await runWithPlatformContext(() => queryOne(
-    'update parent_school_profiles set profile_photo_path = null, updated_at = now() where school_id = $1 and parent_id = $2 returning profile_photo_path as "photoPath"',
+    'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
+    [schoolId, req.user.id]
+  ));
+  await runWithPlatformContext(() => query(
+    'update parent_school_profiles set profile_photo_path = null, updated_at = now() where school_id = $1 and parent_id = $2',
     [schoolId, req.user.id]
   ));
   if (profile?.photoPath) {
