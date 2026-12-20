@@ -274,6 +274,10 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       enrolledSubjects: [...enrolled.entries()].map(([subjectId, subject]) => ({ subjectId, subject })),
       subjectsCount: enrolled.size,
       total,
+      totalPossibleScore: [...enrolled.keys()].reduce((sum, subjectId) => {
+        const config = studentScores.get(subjectId)?.gradingConfig || fallbackGradingConfig;
+        return sum + Number(config.examMarks || 0) + (config.caMarks || []).slice(0, Number(config.caCount || 0)).reduce((value, mark) => value + Number(mark || 0), 0);
+      }, 0),
       average: roundedAverage,
       ...(overallGrade || {}),
       missing,
@@ -310,6 +314,13 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
       row.headTeacherComment = savedComment;
     }
   });
+
+  // Class average is derived once from the completed student averages.
+  const completeAverages = rows.filter(row => row.average != null).map(row => row.average);
+  const classAverage = completeAverages.length
+    ? Math.round((completeAverages.reduce((sum, value) => sum + value, 0) / completeAverages.length) * 100) / 100
+    : null;
+  rows.forEach(row => { row.classAverage = classAverage; });
 
   // Dense ranking: only complete result sets are eligible.
   const ranked = rows.filter((row) =>
@@ -862,9 +873,9 @@ export function reportCardData(report, card, school) {
       totalSubjects: subjects.length,
       subjectsOffered: subjects.length,
       totalScoreObtained: complete ? card.total : null,
-      totalPossibleScore: null,
+      totalPossibleScore: card.totalPossibleScore ?? null,
       studentAverage: complete ? card.average : null,
-      classAverage: null,
+      classAverage: card.classAverage ?? null,
       positionInClass: complete ? (card.position ?? null) : null,
       classSize: report.students.length,
       subjectsWithResults: withResults.length,
