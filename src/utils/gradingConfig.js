@@ -1,17 +1,19 @@
 import { query, currentTenantId } from '../db.js';
 
+const DEFAULT_GRADE_COLORS = ['#15803d', '#65a30d', '#ca8a04', '#ea580c', '#dc2626', '#991b1b'];
+
 export const DEFAULT_GRADING_CONFIG = Object.freeze({
   version: 1,
   caCount: 3,
   caMarks: [10, 10, 10],
   examMarks: 70,
   grades: [
-    { min: 80, grade: 'A', remark: 'Excellent' },
-    { min: 70, grade: 'B', remark: 'Very Good' },
-    { min: 60, grade: 'C', remark: 'Good' },
-    { min: 50, grade: 'D', remark: 'Credit' },
-    { min: 40, grade: 'E', remark: 'Pass' },
-    { min: 0, grade: 'F', remark: 'Fail' },
+    { min: 80, grade: 'A', remark: 'Excellent', color: DEFAULT_GRADE_COLORS[0] },
+    { min: 70, grade: 'B', remark: 'Very Good', color: DEFAULT_GRADE_COLORS[1] },
+    { min: 60, grade: 'C', remark: 'Good', color: DEFAULT_GRADE_COLORS[2] },
+    { min: 50, grade: 'D', remark: 'Credit', color: DEFAULT_GRADE_COLORS[3] },
+    { min: 40, grade: 'E', remark: 'Pass', color: DEFAULT_GRADE_COLORS[4] },
+    { min: 0, grade: 'F', remark: 'Fail', color: DEFAULT_GRADE_COLORS[5] },
   ],
 });
 
@@ -32,7 +34,7 @@ export function validateLevelConfig(input) {
   const total = input.examMarks + input.caMarks.slice(0, input.caCount).reduce((a, b) => a + b, 0);
   if (total !== 100) throw new Error(`CA and exam maximum marks must add up to 100 (currently ${total}).`);
   if (!Array.isArray(input.grades) || input.grades.length !== 6) throw new Error('Exactly six grade bands are required (A to F).');
-  const grades = input.grades.map((g) => ({ min: Number(g.min), grade: String(g.grade), remark: String(g.remark).trim() }));
+  const grades = input.grades.map((g, index) => ({ min: Number(g.min), grade: String(g.grade), remark: String(g.remark).trim(), color: /^#[0-9a-fA-F]{6}$/.test(g.color || '') ? g.color : DEFAULT_GRADE_COLORS[index] }));
   const expected = ['A', 'B', 'C', 'D', 'E', 'F'];
   if (grades.some((g, i) => g.grade !== expected[i] || !Number.isInteger(g.min) || g.min < 0 || g.min > 100 || !g.remark || g.remark.length > 40)) {
     throw new Error('Grades must be A, B, C, D, E and F with valid minimum marks and remarks.');
@@ -73,6 +75,7 @@ export function gradeKeyForConfig(config = DEFAULT_GRADING_CONFIG) {
     range: `${grade.min}-${index === 0 ? 100 : config.grades[index - 1].min - 1}`,
     grade: grade.grade,
     remark: grade.remark,
+    color: grade.color || DEFAULT_GRADE_COLORS[index],
   }));
 }
 
