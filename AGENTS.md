@@ -39,3 +39,6 @@
 - Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
 - Ask me before billing changes or deleting things I might still need.
 - End every reply with 3 lines: what changed, what is risky, what needs my decision.
+
+- The agent-designed Step 6 report samples are named Classic Green (`classic-green-sample`) and Classic Blue (`classic-blue-sample`). Their template palettes are fixed by the design definition and must not be overwritten by generic report appearance settings.
+- Fake School PDF fixtures must derive each summary total, maximum possible score and average from the exact subject rows rendered in that PDF. Keep two-CA and three-CA fixtures independently calculated.
