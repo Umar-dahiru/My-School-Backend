@@ -31,6 +31,10 @@
 - Development assessments use the fixed 14-trait master catalog and each report template's declared trait mapping. Existing rating values, legacy keys and historical settings snapshots are preserved; non-master traits are hidden, not deleted. The existing rating scale remains authoritative.
 - Grading bands may carry an optional hex colour in the existing JSONB config; missing colours receive best-to-worst defaults. Report totals and class averages are calculated only inside `buildClassReport()`.
 
+- Legacy development trait keys `obedience`, `attentiveness`, `perseverance`, `leadership`, `handwork`, `verbal_expression`, and `coordination` remain hidden and preserved. Do not map or migrate them.
+- Grading settings remain unchanged in tier classification for now. Before launch, remind the owner to decide whether grading settings should be Tier 3.
+- The Coming King's Academy and Citadel Demo Academy result sheets are sample templates. Both must use shared PDF building blocks and equal-height behaviour/skills tables; the template library must remain easy to extend.
+
 ## How to work
 - Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
 - Ask me before billing changes or deleting things I might still need.
