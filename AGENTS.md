@@ -22,7 +22,8 @@
 
 ## Product
 - Tier 3 is being opened for development. Features: student passport photos, QR verification on result sheets, profile pictures for staff, admin and parents.
-- Result sheets use a library of finished templates. Each school section picks one, and schools adjust only colors and fonts. All templates share the same building blocks (header, student details, photo, subject table, summaries, attendance, grade key, comments, QR).
+- Result sheets use a library of finished templates. Each school section picks one; schools cannot rearrange templates. Color and font customization is postponed. The supplied sample sheets are examples, and the library must support adding many templates. All templates share the same building blocks (header, student details, photo, subject table, summaries, attendance, grade key, comments, QR).
+- Keep the existing per-section report settings for headings, dates, fees, signatures, layout visibility and grading keys. Do not add school-level fixed-design settings. Do not expose custom trait or rating-scale editors; existing development ratings and snapshots must be preserved.
 
 ## How to work
 - Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
