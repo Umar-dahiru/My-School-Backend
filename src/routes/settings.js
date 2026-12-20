@@ -23,7 +23,8 @@ const SELECT_SETTINGS = `
          next_term_begins::text as "nextTermBegins",
          attendance_edit_days   as "attendanceEditDays",
          promotion_pass_mark    as "promotionPassMark",
-         promotion_min_attendance as "promotionMinAttendance"
+         promotion_min_attendance as "promotionMinAttendance",
+         allow_parent_profile_photos as "allowParentProfilePhotos"
     from settings
    where school_id = $1
 `;
@@ -47,6 +48,7 @@ const settingsSchema = z.object({
   attendanceEditDays: z.number().int().min(0, 'Use 0 or more days').max(60, 'Use 60 days or fewer').optional(),
   promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
+  allowParentProfilePhotos: z.boolean().optional(),
 
   educationSections: z.record(
     z.object({ electivesEnabled: z.boolean() }).strict()
@@ -85,6 +87,7 @@ router.get('/', async (req, res) => {
     attendanceEditDays: 3,
     promotionPassMark: 40,
     promotionMinAttendance: 0,
+    allowParentProfilePhotos: false,
   };
 
   // Replace legacy product-name placeholders with the school's registered name.
@@ -164,6 +167,7 @@ router.put('/', adminOnly, async (req, res) => {
                 attendance_edit_days = coalesce($10::int, attendance_edit_days),
                 promotion_pass_mark = coalesce($11::int, promotion_pass_mark),
                 promotion_min_attendance = coalesce($12::int, promotion_min_attendance),
+                allow_parent_profile_photos = coalesce($16::boolean, allow_parent_profile_photos),
                 next_term_begins = case when $13::boolean then $14::date else next_term_begins end
           where school_id = $15`,
         [
@@ -182,6 +186,7 @@ router.put('/', adminOnly, async (req, res) => {
           input.nextTermBegins !== undefined,
           input.nextTermBegins || null,
           req.user.schoolId,
+          input.allowParentProfilePhotos ?? null,
         ]
       );
 
