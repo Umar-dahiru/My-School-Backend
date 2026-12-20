@@ -25,6 +25,9 @@
 - Result sheets use a library of finished templates. Each school section picks one; schools cannot rearrange templates. Color and font customization is postponed. The supplied sample sheets are examples, and the library must support adding many templates. All templates share the same building blocks (header, student details, photo, subject table, summaries, attendance, grade key, comments, QR).
 - Keep the existing per-section report settings for headings, dates, fees, signatures, layout visibility and grading keys. Do not add school-level fixed-design settings. Do not expose custom trait or rating-scale editors; existing development ratings and snapshots must be preserved.
 
+- Report templates consume the existing `buildClassReport()` and `reportCardData()` output; do not add a second scoring, grading, ranking or averaging engine. Do not add database fields solely to imitate sample sheets. Missing table values render as a dash and empty header lines are hidden. Cumulative term tables are postponed.
+- The frontend CI workflow must run on pushes and pull requests targeting `dev` as well as the existing protected branches.
+
 ## How to work
 - Explain each step briefly before writing code. Keep code minimal, plain syntax, no new dependencies without asking me.
 - Ask me before billing changes or deleting things I might still need.
