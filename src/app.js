@@ -18,6 +18,7 @@ import publicFeaturesRoutes from './routes/publicFeatures.js';
 import brandingRoutes from './routes/branding.js';
 import dashboardRoutes from './routes/dashboard.js';
 import studentRoutes from './routes/students.js';
+import profilePhotoRoutes from './routes/profilePhotos.js';
 import teacherRoutes from './routes/teachers.js';
 import adminAccountRoutes from './routes/admins.js';
 import promotionRoutes from './routes/promotions.js';
@@ -107,6 +108,7 @@ app.use('/api/billing', createBillingRouter());
 
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/students', studentRoutes);
+app.use('/api/profile-photos', profilePhotoRoutes);
 app.use('/api/teachers', teacherRoutes);
 app.use('/api/admins', adminAccountRoutes);
 app.use('/api/promotions', promotionRoutes);
