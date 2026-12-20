@@ -2,9 +2,9 @@ name: Backend CI
 
 on:
   push:
-    branches: [main, testing, testing-environment]
+    branches: [main, dev, testing, testing-environment]
   pull_request:
-    branches: [main, testing, testing-environment]
+    branches: [main, dev, testing, testing-environment]
 
 permissions:
   contents: read
