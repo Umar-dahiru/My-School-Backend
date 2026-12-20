@@ -17,7 +17,7 @@ function storage() {
 }
 
 function decodeJpeg(dataUrl) {
-  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
   if (!match) throw httpError(400, 'Upload a JPEG profile picture.');
   let binary;
   try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded picture is not valid JPEG data.'); }
@@ -98,9 +98,10 @@ router.post('/me', async (req, res) => {
 
 router.delete('/me', async (req, res) => {
   const membership = await queryOne(
-    'update school_memberships set profile_photo_path = null, updated_at = now() where school_id = $1 and user_id = $2 returning profile_photo_path as "photoPath"',
+    'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
     [req.user.schoolId, req.user.id]
   );
+  await query('update school_memberships set profile_photo_path = null, updated_at = now() where school_id = $1 and user_id = $2', [req.user.schoolId, req.user.id]);
   if (membership?.photoPath) await deletePhoto(membership.photoPath);
   await logActivity(req.user, 'Profile picture removed', req.user.name);
   return res.json({ ok: true, hasPhoto: false });
@@ -163,10 +164,11 @@ router.delete('/:role/:id', adminOnly, async (req, res) => {
   if (!membershipRole) throw httpError(400, 'Only teacher or administrator pictures can be managed here.');
   const id = z.string().uuid().parse(req.params.id);
   const member = await queryOne(
-    'update school_memberships set profile_photo_path = null, updated_at = now() where school_id = $1 and user_id = $2 and role = $3 returning profile_photo_path as "photoPath"',
+    'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2 and role = $3',
     [req.user.schoolId, id, membershipRole]
   );
   if (!member) throw httpError(404, 'Staff member not found in this school.');
+  await query('update school_memberships set profile_photo_path = null, updated_at = now() where school_id = $1 and user_id = $2 and role = $3', [req.user.schoolId, id, membershipRole]);
   if (member.photoPath) await deletePhoto(member.photoPath);
   await logActivity(req.user, 'Staff profile picture removed', id);
   return res.json({ ok: true, hasPhoto: false });
