@@ -559,8 +559,22 @@ router.put('/class/:classId/development', async (req, res) => {
     throw httpError(400, 'A student can appear only once in a save request.');
   }
 
+  const { rows: existingDevelopmentRows } = studentIds.length ? await query(
+    `select student_id as "studentId", ratings
+       from report_student_development_assessments
+      where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
+        and student_id = any($5::uuid[])`,
+    [currentTenantId(), req.params.classId, input.year, input.term, studentIds]
+  ) : { rows: [] };
+  const existingRatings = new Map(existingDevelopmentRows.map(row => [row.studentId, row.ratings || {}]));
+
   for (const record of input.records) {
-    for (const [group, allowed] of [['affective', allowedAffective], ['psychomotor', allowedPsychomotor]]) {
+    const previous = existingRatings.get(record.studentId) || {};
+    const allowedForRecord = {
+      affective: new Set([...allowedAffective, ...Object.keys(previous.affective || {})]),
+      psychomotor: new Set([...allowedPsychomotor, ...Object.keys(previous.psychomotor || {})]),
+    };
+    for (const [group, allowed] of [['affective', allowedForRecord.affective], ['psychomotor', allowedForRecord.psychomotor]]) {
       for (const [traitId, score] of Object.entries(record.ratings[group])) {
         if (!allowed.has(traitId)) throw httpError(400, `Unknown ${group} assessment trait: ${traitId}.`);
         if (score !== null && !allowedScores.has(score)) throw httpError(400, `Invalid rating for ${traitId}.`);
