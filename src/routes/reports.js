@@ -813,7 +813,7 @@ export function reportCardData(report, card, school) {
       total: numeric(record?.total),
       grade: record?.grade ?? null,
       remark: record?.remark ?? null,
-      gradeColor: record?.gradeColor ?? null,
+      gradeColor: record?.color ?? record?.gradeColor ?? null,
     };
   });
   const withResults = subjects.filter(subject => typeof subject.total === 'number' && Number.isFinite(subject.total));
