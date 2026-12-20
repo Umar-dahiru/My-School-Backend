@@ -777,6 +777,7 @@ export function reportCardData(report, card, school) {
     const numeric = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
     return {
       no: index + 1,
+      subjectId: enrolled.subjectId,
       subject: enrolled.subject,
       ca1: numeric(record?.ca1),
       ca2: numeric(record?.ca2),
@@ -852,11 +853,22 @@ export function reportCardData(report, card, school) {
       subjectsWithResults: withResults.length,
       passed,
       failed,
+      overallTotal: complete ? card.total : 'Pending',
+      average: complete ? card.average : 'Pending',
+      grade: complete ? (card.grade || '—') : 'Pending',
+      position: complete ? (card.position ?? 'Not ranked') : 'Pending',
+      classAverage: null,
     },
     attendance: {
       daysPresent: attendance.present ?? null,
       daysAbsent: attendance.absent ?? null,
       totalSchoolDays: null,
+      opened: attendance.opened ?? null,
+      present: attendance.present ?? null,
+      late: attendance.late ?? null,
+      absent: attendance.absent ?? null,
+      percent: attendance.percent ?? null,
+      status: attendance.status || (attendance.percent == null ? 'Not available' : (Number(attendance.percent) >= 75 ? 'Satisfactory' : 'Needs review')),
     },
     development: card.development ? {
       ratings: card.development.ratings || {},
@@ -864,7 +876,7 @@ export function reportCardData(report, card, school) {
       settingsSnapshot: card.development.settingsSnapshot || null,
     } : null,
     developmentSettings: report.extras?.developmentSettings?.settings || {},
-    promotion: {
+    promotionData: {
       status: promotionAvailable ? (card.promotionDecision || card.promotionRecommendation || null) : null,
       promotedToClass: promotionAvailable ? (card.promotedToClass || null) : null,
     },
@@ -880,10 +892,14 @@ export function reportCardData(report, card, school) {
     signatures: {
       classTeacherName: card.classTeacherName || '',
       classTeacherImage: card.classTeacherSignature || null,
+      teacherName: card.headTeacherName || card.classTeacherName || '',
+      teacherImage: card.headTeacherSignature || card.classTeacherSignature || card.teacherSignature || null,
       principalName: report.extras?.signature?.name || '',
       principalImage: report.extras?.signature?.image || null,
     },
     reportSettings,
+    period: report.extras?.period || {},
+    fees: { [report.class.level]: report.extras?.fee || {} },
     nextTermBegins: report.nextTermBegins || null,
     // Backward-compatible fields used by the current report renderer.
     classPosition: complete ? (card.position ?? 'Pending') : 'Pending',
