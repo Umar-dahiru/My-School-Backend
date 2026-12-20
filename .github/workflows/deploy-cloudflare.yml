@@ -1,27 +1,26 @@
-name: Deploy Nextech SMS API to Cloudflare
+name: Deploy Nextech SMS API to Cloudflare (Dev)
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nextech-cloudflare-production
+  group: nextech-cloudflare-dev
   cancel-in-progress: false
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-cloudflare]')
-    name: Deploy Nextech API Worker
+    name: Deploy Nextech API Worker (Dev)
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: dev
 
       - uses: actions/setup-node@v4
         with:
