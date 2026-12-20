@@ -3,7 +3,7 @@ import { httpError } from '../middleware/errors.js';
 import { createSubscriptionAccess } from '../middleware/tierAccess.js';
 
 const subscriptionAccess = createSubscriptionAccess();
-const TIER_3_DEVELOPMENT_FEATURES = new Set(['student_passport_photos', 'result_qr_verification']);
+const TIER_3_DEVELOPMENT_FEATURES = new Set(['student_passport_photos', 'result_qr_verification', 'document_designer']);
 
 export const FEATURE_TIER_LEVELS = Object.freeze({
   student_management: 1,
