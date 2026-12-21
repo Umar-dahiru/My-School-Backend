@@ -11,6 +11,7 @@ import { authenticate } from '../middleware/auth.js';
 import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
+import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 
 const router = Router();
 const signupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
@@ -236,7 +237,9 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
             subscription.trial_ends_at as "trialEndsAt",
             subscription.grace_ends_at as "graceEndsAt",
             subscription.ends_at as "endsAt",
-            subscription.tier_code as "tierCode"
+            subscription.tier_code as "tierCode",
+            coalesce((select st.allow_parent_profile_photos from settings st where st.school_id = l.school_id), false) as "allowParentProfilePhotos",
+            exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto"
        from parent_student_links l
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
@@ -346,5 +349,117 @@ router.post('/reset-parent-password', resetLimiter, async (req, res) => {
   if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
   res.json({ message: 'Your Parent Portal password has been reset. You can now sign in.' });
 });
+
+
+const parentProfilePhotoSchema = z.object({
+  schoolId: z.string().uuid(),
+  dataUrl: z.string().min(1).max(140_000).optional(),
+});
+
+function parentPhotoStorage() {
+  const storage = currentProfilePhotoStorage();
+  if (!storage) throw httpError(503, 'Profile photo storage is not configured. Please contact the school administrator.');
+  return storage;
+}
+
+function decodeParentJpeg(dataUrl) {
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  if (!match) throw httpError(400, 'Upload a JPEG profile picture.');
+  let binary;
+  try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded picture is not valid JPEG data.'); }
+  if (!binary || binary.length > 100 * 1024) throw httpError(413, 'Profile pictures must be 100 KB or smaller.');
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw httpError(400, 'The uploaded file is not a valid JPEG image.');
+  }
+  return bytes;
+}
+
+function encodeParentJpeg(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return 'data:image/jpeg;base64,' + btoa(binary);
+}
+
+async function assertParentPhotoSchool(parentId, schoolId) {
+  const link = await runWithPlatformContext(() => queryOne(
+    "select 1 from parent_student_links where school_id = $1 and parent_id = $2 and status = 'approved' limit 1",
+    [schoolId, parentId]
+  ));
+  if (!link) throw httpError(403, 'An approved parent link to this school is required.');
+}
+
+router.get('/parent-profile-photo', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const schoolId = z.string().uuid().parse(req.query.schoolId);
+  await assertParentPhotoSchool(req.user.id, schoolId);
+  const profile = await runWithPlatformContext(() => queryOne(
+    'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
+    [schoolId, req.user.id]
+  ));
+  if (!profile?.photoPath) throw httpError(404, 'No profile picture is set for this school.');
+  let bytes;
+  try { bytes = await parentPhotoStorage().get(profile.photoPath); }
+  catch (error) {
+    console.error('Parent profile photo KV read failed:', error.message);
+    throw httpError(503, 'Profile photo storage is temporarily unavailable.');
+  }
+  if (!bytes) throw httpError(404, 'The saved profile picture is no longer available.');
+  res.set('Cache-Control', 'private, max-age=60, must-revalidate');
+  res.set('Vary', 'Authorization');
+  res.set('X-Content-Type-Options', 'nosniff');
+  return res.json({ dataUrl: encodeParentJpeg(bytes) });
+});
+
+router.post('/parent-profile-photo', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = parentProfilePhotoSchema.parse(req.body);
+  if (!input.dataUrl) throw httpError(400, 'Choose a profile picture.');
+  await assertParentPhotoSchool(req.user.id, input.schoolId);
+  const setting = await runWithPlatformContext(() => queryOne(
+    'select allow_parent_profile_photos as "allowed" from settings where school_id = $1',
+    [input.schoolId]
+  ));
+  if (!setting?.allowed) throw httpError(403, 'This school has disabled parent profile picture uploads.');
+  const bytes = decodeParentJpeg(input.dataUrl);
+  const path = 'profiles/' + input.schoolId + '/parent' + req.user.id + '.jpg';
+  try { await parentPhotoStorage().save({ path, bytes }); }
+  catch (error) {
+    console.error('Parent profile photo KV save failed:', error.message);
+    throw httpError(503, 'Profile photo storage is temporarily unavailable.');
+  }
+  await runWithPlatformContext(() => query(
+    `insert into parent_school_profiles (school_id, parent_id, profile_photo_path)
+     values ($1, $2, $3)
+     on conflict (school_id, parent_id) do update
+       set profile_photo_path = excluded.profile_photo_path, updated_at = now()`,
+    [input.schoolId, req.user.id, path]
+  ));
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Vary', 'Authorization');
+  return res.json({ ok: true, hasPhoto: true, dataUrl: input.dataUrl });
+});
+
+router.delete('/parent-profile-photo', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const schoolId = z.string().uuid().parse(req.query.schoolId);
+  await assertParentPhotoSchool(req.user.id, schoolId);
+  const profile = await runWithPlatformContext(() => queryOne(
+    'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
+    [schoolId, req.user.id]
+  ));
+  await runWithPlatformContext(() => query(
+    'update parent_school_profiles set profile_photo_path = null, updated_at = now() where school_id = $1 and parent_id = $2',
+    [schoolId, req.user.id]
+  ));
+  if (profile?.photoPath) {
+    try { await parentPhotoStorage().delete(profile.photoPath); }
+    catch (error) { console.error('Parent profile photo KV delete failed:', error.message); }
+  }
+  return res.json({ ok: true, hasPhoto: false });
+});
+
 
 export default router;

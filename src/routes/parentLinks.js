@@ -13,6 +13,7 @@ router.get('/requests', async (req, res) => {
     `select l.id, l.student_id as "studentId", st.full_name as "studentName",
             st.admission_no as "admissionNumber", c.name as "className",
             l.parent_id as "parentId", p.full_name as "parentName",
+            exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto",
             p.email as "parentEmail", p.phone as "parentPhone",
             l.relationship, l.status, l.requested_at as "requestedAt"
        from parent_student_links l

@@ -40,7 +40,8 @@ const TEACHER_COLUMNS = `
   coalesce(stp.qualification, u.qualification) as qualification,
   coalesce(stp.employment_date, u.employment_date) as "employmentDate",
   case when u.status = 'active' then sm.status else 'disabled' end as status,
-  sm.id as "membershipId"
+  sm.id as "membershipId",
+  sm.profile_photo_path is not null as "hasProfilePhoto"
 `;
 
 const TEACHER_JOIN = `
@@ -81,7 +82,7 @@ router.get('/', async (req, res) => {
        left join classes c on c.school_id = ta.school_id and c.id = ta.class_id
        left join subjects s on s.school_id = ta.school_id and s.id = ta.subject_id
        ${filter.where}
-      group by u.id, sm.id, stp.school_id, stp.user_id
+      group by u.id, sm.id, sm.profile_photo_path, stp.school_id, stp.user_id
       order by coalesce(stp.display_name, u.name)`,
     filter.params
   );
