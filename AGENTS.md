@@ -44,3 +44,9 @@
 - Fake School PDF fixtures must derive each summary total, maximum possible score and average from the exact subject rows rendered in that PDF. Keep two-CA and three-CA fixtures independently calculated.
 
 - Step 6 frontend report template library has four sample IDs: `classic-green-sample`, `classic-blue-sample`, `coming-kings-original-sample`, and `citadel-original-sample`. Keep backend report data template-neutral and preserve the shared report data contract; no new database fields for these designs.
+
+## Result sheet layout upgrade
+- Frontend report templates now select layout variants while the shared browser PDF renderer owns presentation. Keep backend report data template-neutral.
+- Principal name and signature are existing per-section report settings; preserve the existing `reportSettings.levels[section]` response contract. Do not add database fields for template presentation.
+- Result sheets must not expose cumulative averages or introduce additional scoring, grading, ranking, or averaging calculations. QR verification remains gated by the existing Tier 3 setting.
+- No backend PDF/QR generation, new Workers, databases, dependencies, or Step 7 work.
