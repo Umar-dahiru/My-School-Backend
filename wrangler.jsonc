@@ -10,12 +10,6 @@
   "observability": {
     "enabled": true
   },
-  "kv_namespaces": [
-    {
-      "binding": "STUDENT_PHOTOS",
-      "id": "925a84fb666645eca5db8307aeb94169"
-    }
-  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
