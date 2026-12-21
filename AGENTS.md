@@ -42,3 +42,5 @@
 
 - The agent-designed Step 6 report samples are named Classic Green (`classic-green-sample`) and Classic Blue (`classic-blue-sample`). Their template palettes are fixed by the design definition and must not be overwritten by generic report appearance settings.
 - Fake School PDF fixtures must derive each summary total, maximum possible score and average from the exact subject rows rendered in that PDF. Keep two-CA and three-CA fixtures independently calculated.
+
+- Step 6 frontend report template library has four sample IDs: `classic-green-sample`, `classic-blue-sample`, `coming-kings-original-sample`, and `citadel-original-sample`. Keep backend report data template-neutral and preserve the shared report data contract; no new database fields for these designs.
