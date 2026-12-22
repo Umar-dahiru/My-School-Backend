@@ -35,3 +35,14 @@ test('fixed report settings reject nursery-only designs for secondary levels',()
   const alias={...valid,designByLevel:{...valid.designByLevel,jss:'nursery-ratings'}};
   assert.equal(reportCardSettingsSchema.safeParse(alias).success,false);
 });
+
+
+test('all four approved Step 6 sample templates are selectable for each school section',()=>{
+  const sampleIds=['classic-green-sample','classic-blue-sample','coming-kings-original-sample','citadel-original-sample'];
+  for(const designId of sampleIds){
+    for(const level of ['nursery','primary','jss','sss']){
+      const designByLevel={...valid.designByLevel,[level]:designId};
+      assert.equal(reportCardSettingsSchema.safeParse({...valid,designByLevel}).success,true,designId+' should be allowed for '+level);
+    }
+  }
+});
