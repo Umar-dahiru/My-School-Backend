@@ -456,7 +456,10 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
   ));
   if (profile?.photoPath) {
     try { await parentPhotoStorage().delete(profile.photoPath); }
-    catch (error) { console.error('Parent profile photo KV delete failed:', error.message); }
+    catch (error) {
+      console.error('Parent profile photo KV delete failed:', error.message);
+      throw httpError(503, 'Your profile picture was cleared, but stored-file cleanup is pending. Please contact the school administrator.');
+    }
   }
   return res.json({ ok: true, hasPhoto: false });
 });
