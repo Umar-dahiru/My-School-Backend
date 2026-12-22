@@ -20,6 +20,10 @@ const REPORT_DESIGNS = {
   'classic-green': ['nursery','primary','jss','sss'],
   'modern-banner': ['primary','jss','sss'],
   'nigerian-dense': ['primary','jss','sss'],
+  'classic-green-sample': ['nursery','primary','jss','sss'],
+  'classic-blue-sample': ['nursery','primary','jss','sss'],
+  'coming-kings-original-sample': ['nursery','primary','jss','sss'],
+  'citadel-original-sample': ['nursery','primary','jss','sss'],
 };
 const reportLevelKey = level => { const value=String(level||'').toLowerCase(); if(/nursery|early[_\s-]*years|pre.?school|pre.?nursery/.test(value))return 'nursery'; if(/primary|elementary/.test(value))return 'primary'; if(/junior|jss/.test(value))return 'jss'; if(/senior|sss/.test(value))return 'sss'; return value.replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''); };
 const designSupportsLevel = (designId, level) => { const key=reportLevelKey(level); return REPORT_DESIGNS[designId]?.includes(key) || (key!=='nursery' && ['classic-green','modern-banner','nigerian-dense'].includes(designId)); };
