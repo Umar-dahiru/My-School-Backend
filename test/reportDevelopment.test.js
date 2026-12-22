@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEVELOPMENT_TRAITS, REPORT_TEMPLATE_TRAITS, mergeDevelopmentSettings } from '../src/utils/reportDevelopment.js';
+import { DEVELOPMENT_TRAITS, REPORT_TEMPLATE_TRAITS, mergeDevelopmentSettings, reportTemplateTraitIdForDesign } from '../src/utils/reportDevelopment.js';
 
 test('development master catalog contains exactly fourteen unique traits', () => {
   const all = [...DEVELOPMENT_TRAITS.affective, ...DEVELOPMENT_TRAITS.psychomotor];
@@ -23,4 +23,12 @@ test('Citadel sample uses its approved behavior and skills traits', () => {
   const settings = mergeDevelopmentSettings(null, 'citadelDemo');
   assert.deepEqual(settings.affectiveTraits.map(item => item.id), REPORT_TEMPLATE_TRAITS.citadelDemo.affective);
   assert.deepEqual(settings.psychomotorTraits.map(item => item.id), REPORT_TEMPLATE_TRAITS.citadelDemo.psychomotor);
+});
+
+
+test('sample template IDs select the agreed teacher rating trait sets',()=>{
+  assert.equal(reportTemplateTraitIdForDesign('classic-green-sample'),'comingKings');
+  assert.equal(reportTemplateTraitIdForDesign('coming-kings-original-sample'),'comingKings');
+  assert.equal(reportTemplateTraitIdForDesign('classic-blue-sample'),'citadelDemo');
+  assert.equal(reportTemplateTraitIdForDesign('citadel-original-sample'),'citadelDemo');
 });
