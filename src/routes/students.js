@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { requireFeature, hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
+import { canManageStudentPhoto } from '../utils/studentPhotoAccess.js';
 import { SqlFilter, getPagination, emptyToNull } from '../utils/filters.js';
 import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/educationSettings.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
@@ -307,10 +308,13 @@ router.post('/:id/photo', requireFeature('student_passport_photos'), async (req,
   if (!parsed.success) throw httpError(400, 'Choose a valid passport photo and try again.');
 
   const student = await queryOne(
-    'select id from students where school_id = $1 and id = $2',
+    'select id, class_id as "classId" from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
   );
   if (!student) throw httpError(404, 'Student not found.');
+  if (!(await canManageStudentPhoto(req.user, student.classId))) {
+    throw httpError(403, 'You can only manage photos for students in your assigned classes.');
+  }
 
   const bytes = decodeJpegDataUrl(parsed.data.dataUrl);
   const storage = studentPhotoStorage();
@@ -364,10 +368,13 @@ router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, 
 
 router.delete('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
   const student = await queryOne(
-    'select photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    'select photo_path as "photoPath", class_id as "classId" from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
   );
   if (!student) throw httpError(404, 'Student not found.');
+  if (!(await canManageStudentPhoto(req.user, student.classId))) {
+    throw httpError(403, 'You can only manage photos for students in your assigned classes.');
+  }
   if (!student.photoPath) return res.json({ ok: true, hasPhoto: false });
 
   await query('update students set photo_path = null where school_id = $1 and id = $2', [req.user.schoolId, req.params.id]);
