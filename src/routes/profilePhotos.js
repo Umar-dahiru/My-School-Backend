@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
@@ -75,7 +75,7 @@ async function deletePhoto(path) {
 }
 
 // A school member can manage only their own profile picture.
-router.get('/me', async (req, res) => {
+router.get('/me', requireRole('admin', 'teacher'), async (req, res) => {
   const membership = await queryOne(
     'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
     [req.user.schoolId, req.user.id]
@@ -83,7 +83,7 @@ router.get('/me', async (req, res) => {
   return readPhoto(membership?.photoPath, res);
 });
 
-router.post('/me', async (req, res) => {
+router.post('/me', requireRole('admin', 'teacher'), async (req, res) => {
   const { dataUrl } = photoSchema.parse(req.body);
   const path = `profiles/${req.user.schoolId}/${req.user.membershipRole === 'school_admin' ? 'admin' : 'teacher'}${req.user.id}.jpg`;
   await savePhoto(path, dataUrl);
@@ -96,7 +96,7 @@ router.post('/me', async (req, res) => {
   return res.json({ ok: true, hasPhoto: true, dataUrl });
 });
 
-router.delete('/me', async (req, res) => {
+router.delete('/me', requireRole('admin', 'teacher'), async (req, res) => {
   const membership = await queryOne(
     'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
     [req.user.schoolId, req.user.id]
@@ -109,7 +109,7 @@ router.delete('/me', async (req, res) => {
 
 // School staff can see staff pictures in their own school. Parent pictures are
 // visible only to school staff/admin and only after an approved school link.
-router.get('/:role/:id', async (req, res) => {
+router.get('/:role/:id', requireRole('admin', 'teacher'), async (req, res) => {
   const role = req.params.role;
   const id = z.string().uuid().parse(req.params.id);
   if (role === 'parent') {
