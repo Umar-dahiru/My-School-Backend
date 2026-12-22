@@ -11,7 +11,7 @@ import { adminOnly } from '../middleware/auth.js';
 import { approvedOnly as approvedSql } from '../utils/approval.js';
 import { loadReportExtras, canonicalLevel } from '../utils/reportExtras.js';
 import { recommend, sessionDates } from '../utils/promotionRule.js';
-import { mergeDevelopmentSettings } from '../utils/reportDevelopment.js';
+import { mergeDevelopmentSettings, reportTemplateTraitIdForDesign } from '../utils/reportDevelopment.js';
 import { mapReportCardToDocumentData } from '../utils/documentReportCardData.js';
 import { cumulativeScoreOrNull } from '../utils/cumulativeScore.js';
 
@@ -516,7 +516,7 @@ async function selectedDevelopmentTemplate(schoolId, level) {
   const key = canonicalLevel(level);
   const row = await queryOne('select settings from report_card_settings where school_id = $1', [schoolId]);
   const designId = row?.settings?.designByLevel?.[key] || (key === 'nursery' ? 'nursery-ratings' : 'classic-green-sample');
-  return ['classic-blue-sample','citadel-original-sample'].includes(designId) ? 'citadelDemo' : 'comingKings';
+  return reportTemplateTraitIdForDesign(designId);
 }
 
 router.get('/class/:classId/development', async (req, res) => {
