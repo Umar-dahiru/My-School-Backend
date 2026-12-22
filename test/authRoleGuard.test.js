@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { requireNonParentAccount } from '../src/routes/auth.js';
+import { requireRole } from '../src/middleware/auth.js';
 
 test('parent tokens cannot access school/platform user profile, language or password handlers', () => {
   let received;
@@ -22,5 +23,25 @@ test('school members and platform administrators can use their account settings'
       called = true;
     });
     assert.equal(called, true);
+  }
+});
+
+
+test('profile photo staff routes allow only school administrators and teachers', () => {
+  for (const role of ['admin', 'teacher']) {
+    let passed = false;
+    requireRole('admin', 'teacher')({ user: { role } }, {}, (error) => {
+      assert.equal(error, undefined);
+      passed = true;
+    });
+    assert.equal(passed, true);
+  }
+
+  for (const role of ['parent', 'platform_admin', 'student', undefined]) {
+    let received;
+    requireRole('admin', 'teacher')({ user: role ? { role } : {} }, {}, (error) => {
+      received = error;
+    });
+    assert.equal(received?.status, 403);
   }
 });
