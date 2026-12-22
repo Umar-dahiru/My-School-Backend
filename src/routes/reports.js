@@ -513,7 +513,12 @@ function assertSomethingApproved(report, onlyApproved) {
  * Read section-specific development assessment settings and saved ratings.
  */
 async function selectedDevelopmentTemplate(schoolId, level) {
-  const key = canonicalLevel(level);
+  const value = String(level || '').toLowerCase();
+  const key = /nursery|early[_\\s-]*years|pre.?school|pre.?nursery/.test(value) ? 'nursery'
+    : /primary|elementary/.test(value) ? 'primary'
+    : /junior|jss/.test(value) ? 'jss'
+    : /senior|sss/.test(value) ? 'sss'
+    : value.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const row = await queryOne('select settings from report_card_settings where school_id = $1', [schoolId]);
   const designId = row?.settings?.designByLevel?.[key] || (key === 'nursery' ? 'nursery-ratings' : 'classic-green-sample');
   return reportTemplateTraitIdForDesign(designId);
