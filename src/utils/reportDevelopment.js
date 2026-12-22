@@ -52,3 +52,7 @@ export function mergeDevelopmentSettings(saved, templateId = 'comingKings') {
     psychomotorTraits: selected.psychomotor.map(id => { const trait = byId('psychomotor').get(id); return trait ? { ...trait, label: selected.labels?.[id] || trait.label } : null; }).filter(Boolean),
   };
 }
+
+export function reportTemplateTraitIdForDesign(designId) {
+  return ['classic-blue-sample', 'citadel-original-sample'].includes(designId) ? 'citadelDemo' : 'comingKings';
+}
