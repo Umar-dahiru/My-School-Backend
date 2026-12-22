@@ -966,7 +966,8 @@ async function buildBrowserReportPayload(classId, year, term, { includeVerificat
     school: {
       name: school?.schoolName || school?.shortName || 'School',
       address: school?.address || '',
-      logoUrl: report.extras?.header?.showLogo === false ? null : (school?.logo || null),
+      // Header logo is part of the fixed template; legacy showLogo is retained but ignored.
+      logoUrl: school?.logo || null,
     },
     reportTitle: report.extras?.header?.title || 'STUDENT REPORT CARD',
     term: report.term,
