@@ -512,6 +512,13 @@ function assertSomethingApproved(report, onlyApproved) {
 /**
  * Read section-specific development assessment settings and saved ratings.
  */
+async function selectedDevelopmentTemplate(schoolId, level) {
+  const key = canonicalLevel(level);
+  const row = await queryOne('select settings from report_card_settings where school_id = $1', [schoolId]);
+  const designId = row?.settings?.designByLevel?.[key] || (key === 'nursery' ? 'nursery-ratings' : 'classic-green-sample');
+  return ['classic-blue-sample','citadel-original-sample'].includes(designId) ? 'citadelDemo' : 'comingKings';
+}
+
 router.get('/class/:classId/development', async (req, res) => {
   const { year, term } = periodSchema.parse(req.query);
   const classRow = await queryOne('select id, name, level from classes where school_id = $1 and id = $2', [currentTenantId(), req.params.classId]);
@@ -524,7 +531,7 @@ router.get('/class/:classId/development', async (req, res) => {
     'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
     [currentTenantId(), canonicalLevel(classRow.level)]
   );
-  const templateId = req.query.templateId === 'citadelDemo' ? 'citadelDemo' : 'comingKings';
+  const templateId = await selectedDevelopmentTemplate(currentTenantId(), classRow.level);
   const { rows } = await query(
     `select student_id as "studentId", ratings,
             teacher_comment as "teacherComment",
@@ -562,7 +569,8 @@ router.put('/class/:classId/development', async (req, res) => {
     'select settings, version from report_level_development_settings where school_id = $1 and level = $2',
     [currentTenantId(), canonicalLevel(classRow.level)]
   );
-  const settings = mergeDevelopmentSettings(settingsRow?.settings);
+  const templateId = await selectedDevelopmentTemplate(currentTenantId(), classRow.level);
+  const settings = mergeDevelopmentSettings(settingsRow?.settings, templateId);
   const version = settingsRow?.version || 1;
   const allowedScores = new Set(settings.ratingScale.map((item) => item.score));
   const allowedAffective = new Set(settings.affectiveTraits.map((item) => item.id));
