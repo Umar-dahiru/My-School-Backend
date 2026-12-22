@@ -362,7 +362,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
     );
     extras.developmentSettings = {
       version: developmentSettingsRow?.version || 1,
-      settings: mergeDevelopmentSettings(developmentSettingsRow?.settings),
+      settings: mergeDevelopmentSettings(developmentSettingsRow?.settings, await selectedDevelopmentTemplate(currentTenantId(), classRow.level)),
     };
 
     const { rows: developmentRows } = studentIds.length ? await query(
