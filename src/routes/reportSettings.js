@@ -54,7 +54,7 @@ const REPORT_CARD_DEFAULT_SHOW = Object.fromEntries(REPORT_SHOW_KEYS.map(key => 
 function defaultReportCardSettings(levels = []) {
   return {
     version: 1,
-    designByLevel: Object.fromEntries(levels.map(level => [reportLevelKey(level), reportLevelKey(level)==='nursery'?'nursery-ratings':'classic-green'])),
+    designByLevel: Object.fromEntries(levels.map(level => [reportLevelKey(level), 'classic-green-sample'])),
     look: { accent:'#2f7a5f', textSize:'normal' },
     show: { ...REPORT_CARD_DEFAULT_SHOW },
     footerText:'',
