@@ -37,20 +37,14 @@ router.get('/:token',verificationLimiter,async(req,res)=>{
   // Only look up the photo after the public token has been verified. The
   // public SQL lookup remains restricted to non-sensitive report metadata.
   const photo = await queryOne(
-    `select s.photo_path as "photoPath",
-            coalesce((rcs.settings->'show'->>'verificationPhoto')::boolean, false) as "showPhoto"
-       from report_card_verification_tokens t
-       join students s on s.id=t.student_id and s.school_id=t.school_id
-       left join report_card_settings rcs on rcs.school_id=t.school_id
-      where t.token_hash=$1
-      limit 1`,
+    'select report_card_verification_photo_path($1) as path',
     [tokenHash]
   );
   let photoDataUrl = null;
-  if (photo?.showPhoto && photo.photoPath) {
+  if (photo?.path) {
     const storage = currentStudentPhotoStorage();
     if (storage) {
-      const bytes = await storage.get(photo.photoPath);
+      const bytes = await storage.get(photo.path);
       if (bytes?.length) photoDataUrl = `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
     }
   }
