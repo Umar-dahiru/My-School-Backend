@@ -128,6 +128,12 @@ router.put('/sheet', async (req, res) => {
       [currentSchoolId(), input.classId, input.year, input.term, input.totalSchoolDays, req.user.id]
     );
     const sheetId = saved.rows[0].id;
+    // Term attendance is part of the report; revoke the issued link in this period.
+    await client.query(
+      `delete from report_card_verification_tokens
+        where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4`,
+      [currentSchoolId(), input.classId, input.year, input.term]
+    );
     await client.query('delete from term_attendance_records where school_id = $1 and sheet_id = $2', [currentSchoolId(), sheetId]);
     await client.query(
       `insert into term_attendance_records
