@@ -23,6 +23,7 @@ export async function saveOfficialScores(client, input) {
 
   const before = new Map(existing.map((row) => [row.student_id, row]));
   const changes = [];
+  const verificationChangedStudentIds = new Set();
   let created = 0;
   let updated = 0;
 
@@ -45,19 +46,23 @@ export async function saveOfficialScores(client, input) {
       ]
     );
     if (old) updated += 1; else created += 1;
+    if (!old || scoresChanged(old, record)) verificationChangedStudentIds.add(record.studentId);
     if (scoresChanged(old, record)) changes.push({ record, old });
   }
 
-  if (changes.length > 0) {
-    const changedStudentIds = changes.map((change) => change.record.studentId);
-    // A published verification link represents the exact approved scores at issue time.
-    // Revoke it in the same transaction whenever any score on that student's report changes.
+  if (verificationChangedStudentIds.size > 0) {
+    // A published verification link represents the exact report data at issue time.
+    // Revoke it for both first-time score entries and later score corrections.
     await client.query(
       `delete from report_card_verification_tokens
         where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
           and student_id = any($5::uuid[])`,
-      [schoolId, classId, year, term, changedStudentIds]
+      [schoolId, classId, year, term, [...verificationChangedStudentIds]]
     );
+  }
+
+  if (changes.length > 0) {
+    const changedStudentIds = changes.map((change) => change.record.studentId);
     const { rows: students } = await client.query(
       'select id, full_name, admission_no from students where school_id = $1 and id = any($2)',
       [schoolId, changedStudentIds]
