@@ -50,6 +50,14 @@ export async function saveOfficialScores(client, input) {
 
   if (changes.length > 0) {
     const changedStudentIds = changes.map((change) => change.record.studentId);
+    // A published verification link represents the exact approved scores at issue time.
+    // Revoke it in the same transaction whenever any score on that student's report changes.
+    await client.query(
+      `delete from report_card_verification_tokens
+        where school_id = $1 and class_id = $2 and academic_year = $3 and term = $4
+          and student_id = any($5::uuid[])`,
+      [schoolId, classId, year, term, changedStudentIds]
+    );
     const { rows: students } = await client.query(
       'select id, full_name, admission_no from students where school_id = $1 and id = any($2)',
       [schoolId, changedStudentIds]
