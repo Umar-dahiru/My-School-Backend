@@ -29,7 +29,7 @@ const reportLevelKey = level => { const value=String(level||'').toLowerCase(); i
 const designSupportsLevel = (designId, level) => { const key=reportLevelKey(level); return REPORT_DESIGNS[designId]?.includes(key) || (key!=='nursery' && ['classic-green','modern-banner','nigerian-dense'].includes(designId)); };
 
 const REPORT_SHOW_KEYS = [
-  'photo','verificationQr','stamp','watermark','pageBorder','attendance','resultSummary','gradeKey',
+  'photo','verificationQr','verificationPhoto','stamp','watermark','pageBorder','attendance','resultSummary','gradeKey',
   'schoolSummary','affective','psychomotor','comments','nextTermAndFees','position','promotion',
   'classSize','classAverage','subjectPosition','remarkColumn','ca3Column',
 ];
