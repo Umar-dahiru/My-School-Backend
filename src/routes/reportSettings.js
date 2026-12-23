@@ -244,7 +244,7 @@ router.get('/', async (req, res) => {
     layouts,
     gradeKeys,
     sections: sectionNames,
-    reportCardSettings: { ...reportCardSettings, version: savedCardSettings?.version || reportCardSettings.version },
+    reportCardSettings: { ...defaultReportCardSettings(sectionNames), ...reportCardSettings, show: { ...REPORT_CARD_DEFAULT_SHOW, ...(reportCardSettings.show || {}) }, version: savedCardSettings?.version || reportCardSettings.version },
   });
 });
 
