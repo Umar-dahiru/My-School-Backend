@@ -46,7 +46,7 @@ export const reportCardSettingsSchema = z.object({
     accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Choose a valid six-digit colour.'),
     textSize: z.enum(['small','normal','large']),
   }).strict(),
-  show: z.object(Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key,key === 'verificationPhoto' ? z.boolean().default(false) : z.boolean()])).strict(),
+  show: z.object(Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key,key === 'verificationPhoto' ? z.boolean().default(false) : z.boolean()]))).strict(),
   footerText: z.string().max(80, 'Footer text must be 80 characters or fewer.').optional().default(''),
 }).strict();
 
