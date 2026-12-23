@@ -535,6 +535,12 @@ export function createAiRouter(dependencies = {}) {
           locked.term, input.finalText, req.user.id]
       );
       await client.query(
+        `delete from report_card_verification_tokens
+          where school_id = $1 and student_id = $2 and class_id = $3
+            and academic_year = $4 and term = $5`,
+        [schoolId(), locked.student_id, locked.class_id, locked.academic_year, locked.term]
+      );
+      await client.query(
         `update ai_comment_drafts set status = 'approved', updated_at = now()
           where school_id = $1 and id = $2`,
         [schoolId(), draftId]
