@@ -44,8 +44,13 @@ router.get('/:token',verificationLimiter,async(req,res)=>{
   if (photo?.path) {
     const storage = currentStudentPhotoStorage();
     if (storage) {
-      const bytes = await storage.get(photo.path);
-      if (bytes?.length) photoDataUrl = `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+      try {
+        const bytes = await storage.get(photo.path);
+        if (bytes?.length) photoDataUrl = `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+      } catch {
+        // Photo display is optional; verification metadata remains available
+        // when the KV read is temporarily unavailable.
+      }
     }
   }
   res.json({verified:true,...result,photo:photoDataUrl});
