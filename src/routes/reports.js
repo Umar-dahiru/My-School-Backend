@@ -637,6 +637,12 @@ router.put('/class/:classId/development', async (req, res) => {
           version, snapshot, req.user.id,
         ]
       );
+      await client.query(
+        `delete from report_card_verification_tokens
+          where school_id = $1 and student_id = $2 and class_id = $3
+            and academic_year = $4 and term = $5`,
+        [currentTenantId(), record.studentId, req.params.classId, input.year, input.term]
+      );
     }
   });
 
