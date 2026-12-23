@@ -6,7 +6,7 @@ const settings={
   version:1,
   designByLevel:{nursery:'nursery-ratings',primary:'classic-green',jss:'modern-banner',sss:'nigerian-dense'},
   look:{accent:'#2f7a5f',textSize:'normal'},
-  show:{photo:true,verificationQr:false,stamp:false,watermark:false,pageBorder:false,attendance:true,resultSummary:true,gradeKey:true,schoolSummary:true,affective:true,psychomotor:true,comments:true,nextTermAndFees:true,position:true,promotion:true,classSize:true,classAverage:true,subjectPosition:true,remarkColumn:true,ca3Column:true},
+  show:{photo:true,verificationQr:false,verificationPhoto:false,stamp:false,watermark:false,pageBorder:false,attendance:true,resultSummary:true,gradeKey:true,schoolSummary:true,affective:true,psychomotor:true,comments:true,nextTermAndFees:true,position:true,promotion:true,classSize:true,classAverage:true,subjectPosition:true,remarkColumn:true,ca3Column:true},
   footerText:'',
 };
 
