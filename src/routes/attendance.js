@@ -221,6 +221,12 @@ router.put('/bulk', async (req, res) => {
   }
 
   await transaction(async (client) => {
+    // Attendance contributes to the published report; invalidate affected sheets.
+    await client.query(
+      `delete from report_card_verification_tokens
+        where school_id = $1 and class_id = $2 and student_id = any($3::uuid[])`,
+      [currentSchoolId(), input.classId, studentIds]
+    );
     await client.query(
       `insert into attendance (school_id, student_id, class_id, attendance_date, status, marked_by)
        select $1::uuid, s.student_id, $3::uuid, $4::date, s.status, $5::uuid
