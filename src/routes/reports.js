@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { config } from '../config.js';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { createReportVerificationToken } from '../utils/reportVerificationToken.js';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
 import { httpError } from '../middleware/errors.js';
@@ -987,20 +988,17 @@ async function buildBrowserReportPayload(classId, year, term, { includeVerificat
   const students = await Promise.all(report.students.map(async card => {
     const item=reportCardData(report,card,school);
     if(includeVerification) {
-      const token=createHmac('sha256',process.env.JWT_SECRET)
-        .update([currentTenantId(),card.student.id,report.class.id,year,term].join(':'))
-        .digest('base64url');
+      const token=createReportVerificationToken();
       const tokenHash=createHash('sha256').update(token).digest('hex');
       await query(
         `insert into report_card_verification_tokens
-          (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name,average)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9)
          on conflict (school_id,student_id,class_id,academic_year,term)
          do update set token_hash=excluded.token_hash,school_name=excluded.school_name,
-           student_name=excluded.student_name,class_name=excluded.class_name,average=excluded.average,issued_at=now()`,
+           student_name=excluded.student_name,class_name=excluded.class_name,issued_at=now(),average=null`,
         [currentTenantId(),card.student.id,report.class.id,year,term,tokenHash,
-          school?.schoolName||school?.shortName||'School',card.student.name||'Student',report.class.name,
-          typeof item.summary?.average==='number'?item.summary.average:null]
+          school?.schoolName||school?.shortName||'School',card.student.name||'Student',report.class.name]
       );
       item.verifyUrl=`${verifyBaseUrl.replace(/\/$/,'')}/verify/${token}`;
     }
