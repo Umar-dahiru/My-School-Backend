@@ -29,7 +29,7 @@ router.get('/:token',verificationLimiter,async(req,res)=>{
   if(!token.success)throw httpError(404,'This report verification link is invalid or unavailable.');
   const tokenHash=createHash('sha256').update(token.data).digest('hex');
   const result=await queryOne(
-    'select school_name as school,student_name as name,class_name as class,term,academic_year as "session",issued_at as "issuedAt" from report_card_verification_lookup($1)',
+    'select school_name as school,student_name as name,class_name as class,term,academic_year as "session",issued_at as "issuedAt",brand_color as "brandColor" from report_card_verification_lookup($1)',
     [tokenHash]
   );
   if(!result)throw httpError(404,'This report verification link is invalid or unavailable.');
