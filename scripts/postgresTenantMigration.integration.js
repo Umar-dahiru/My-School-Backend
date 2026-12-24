@@ -257,6 +257,50 @@ async function main() {
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
 
+    // Exercise the public lookup with a synthetic fixture in this disposable database.
+    // The hash is test data only; no real verification token is created or logged.
+    const verificationFixtureHash = 'a'.repeat(64);
+    await client.query(
+      "update students set photo_path = 'integration-test-photo.jpg' where id = $1 and school_id = $2",
+      [legacyIds.student, legacySchoolId],
+    );
+    await client.query(
+      "update report_card_settings set settings = jsonb_set(settings, '{show,verificationPhoto}', 'true'::jsonb, true) where school_id = $1",
+      [legacySchoolId],
+    );
+    await client.query(
+      `insert into report_card_verification_tokens
+        (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name)
+       values($1,$2,$3,'2026/2027','First Term',$4,'Legacy Test School','Legacy Student','Primary 1')`,
+      [legacySchoolId, legacyIds.student, legacyIds.class, verificationFixtureHash],
+    );
+    const verificationFixture = await client.query(
+      'select school_name,student_name,class_name,term,academic_year,issued_at,brand_color from report_card_verification_lookup($1)',
+      [verificationFixtureHash],
+    );
+    assert.equal(verificationFixture.rows.length, 1);
+    assert.equal(verificationFixture.rows[0].brand_color, '#2f7a5f',
+      'The lookup must return the issuing school report-card accent.');
+    assert.ok(verificationFixture.rows[0].issued_at instanceof Date,
+      'The lookup must return issued_at as a timestamp.');
+    const enabledPhotoPath = await client.query(
+      'select report_card_verification_photo_path($1) as path',
+      [verificationFixtureHash],
+    );
+    assert.equal(enabledPhotoPath.rows[0].path, 'integration-test-photo.jpg',
+      'The photo lookup must return the issuing student photo only when enabled.');
+    await client.query(
+      "update report_card_settings set settings = jsonb_set(settings, '{show,verificationPhoto}', 'false'::jsonb, true) where school_id = $1",
+      [legacySchoolId],
+    );
+    const disabledPhotoPath = await client.query(
+      'select report_card_verification_photo_path($1) as path',
+      [verificationFixtureHash],
+    );
+    assert.equal(disabledPhotoPath.rows[0].path, null,
+      'The photo lookup must respect the school photo visibility toggle.');
+    console.log('Verified tenant-bound brand colour and photo-toggle behavior for a synthetic report token.');
+
     const migratedReportSettings = await client.query(
       'select version, settings from report_card_settings where school_id=$1',
       [legacySchoolId],
