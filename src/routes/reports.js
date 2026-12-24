@@ -104,6 +104,7 @@ async function findClassStudents(classId, year, term = null) {
             s.admission_no as "admissionNo",
             s.full_name as name,
             s.gender,
+            (s.photo_path is not null) as "hasPhoto",
             s.elective_subject_id as "electiveSubjectId"
        from students s
       where s.school_id = $1 and (
@@ -869,6 +870,7 @@ export function reportCardData(report, card, school) {
       gender: card.student.gender ?? null,
       className: report.class.name,
       level: report.class.level,
+      hasPhoto: card.student.hasPhoto === true,
       photoUrl: card.student.photoUrl ?? null,
     },
     academic: {
