@@ -260,6 +260,8 @@ async function main() {
     // Exercise the public lookup with a synthetic fixture in this disposable database.
     // The hash is test data only; no real verification token is created or logged.
     const verificationFixtureHash = 'a'.repeat(64);
+    await client.query('begin');
+    try {
     await client.query(
       "update students set photo_path = 'integration-test-photo.jpg' where id = $1 and school_id = $2",
       [legacyIds.student, legacySchoolId],
@@ -300,6 +302,9 @@ async function main() {
     assert.equal(disabledPhotoPath.rows[0].path, null,
       'The photo lookup must respect the school photo visibility toggle.');
     console.log('Verified tenant-bound brand colour and photo-toggle behavior for a synthetic report token.');
+    } finally {
+      await client.query('rollback');
+    }
 
     const migratedReportSettings = await client.query(
       'select version, settings from report_card_settings where school_id=$1',
