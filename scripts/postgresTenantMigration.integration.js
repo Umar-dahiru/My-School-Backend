@@ -62,6 +62,10 @@ const migrationPaths = [
   '20261215_nextech_school_sections.sql',
   '20261222_fixed_report_card_settings.sql',
   '20261223_fixed_report_card_settings_hardening.sql',
+  '20261221_report_card_verification.sql',
+  '20261223_report_verification_privacy.sql',
+  '20261223_report_verification_photo.sql',
+  '20261224_report_verification_lookup_contract.sql',
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '../../migrations/20261220_profile_pictures.sql',
 ];
@@ -108,6 +112,26 @@ async function main() {
       await client.query(sql);
       console.log(`Fresh-install validation applied ${migration}`);
     }
+    // The public verification route selects this exact lookup contract.
+    // Executing the projection with LIMIT 0 validates every required return column
+    // without exposing or creating any real verification token.
+    const verificationProjection = await client.query(
+      'select school_name as school, student_name as name, class_name as class, term, academic_year as "session", issued_at as "issuedAt", brand_color as "brandColor" from report_card_verification_lookup($1) limit 0',
+      ['0'.repeat(64)],
+    );
+    assert.deepEqual(
+      verificationProjection.fields.map((field) => field.name),
+      ['school', 'name', 'class', 'term', 'session', 'issuedAt', 'brandColor'],
+      'The public lookup must return every field selected by the verification route.',
+    );
+    const photoFunction = await client.query(
+      "select to_regprocedure('public.report_card_verification_photo_path(text)') is not null as exists, report_card_verification_photo_path($1) is null as invalid_token_has_no_photo",
+      ['0'.repeat(64)],
+    );
+    assert.deepEqual(photoFunction.rows[0], { exists: true, invalid_token_has_no_photo: true },
+      'The photo lookup must exist and never return a photo path for an invalid token.');
+    console.log('Verified public report lookup columns and invalid-token photo protection.');
+
     const tierSeed = await client.query(
       'select code, price_per_student_kobo, minimum_invoice_kobo, is_available, availability_status from tiers order by sort_order',
     );
