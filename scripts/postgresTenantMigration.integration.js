@@ -68,6 +68,7 @@ const migrationPaths = [
   '20261224_report_verification_lookup_contract.sql',
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '../../migrations/20261220_profile_pictures.sql',
+  '20261225_nextech_refresh_sessions.sql',
 ];
 
 const tenantTables = [
