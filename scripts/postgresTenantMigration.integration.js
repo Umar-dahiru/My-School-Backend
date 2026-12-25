@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
+import { createHash } from 'node:crypto';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -1190,6 +1191,14 @@ async function main() {
         "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'teacher', 'active')",
         [schoolAId, teacherUser.rows[0].id],
       );
+      const resetUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('admin', 'Password Reset Admin', 'school-reset@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      await client.query(
+        "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'school_admin', 'active')",
+        [schoolAId, resetUser.rows[0].id],
+      );
 
       const app = (await import('../src/app.js')).default;
       const runtimeDb = await import('../src/db.js');
@@ -1389,6 +1398,52 @@ async function main() {
           origin: 'https://tenant-b.nextech.test',
         });
         assert.equal(refreshAfterLogout.status, 401, 'A logged-out refresh token must no longer work.');
+
+        const resetRequest = await request('/api/auth/forgot-school-password', {
+          method: 'POST',
+          body: { identifier: 'school-reset@nextech.test' },
+          clientIp: '198.51.100.28',
+        });
+        assert.equal(resetRequest.status, 200,
+          'Staff password recovery must accept an identifier without a school code.');
+        assert.equal(resetRequest.body.message,
+          'If an active school account matches those details, a password reset link will be sent shortly.');
+
+        const resetToken = 'school-reset-token-for-integration-123456';
+        const resetTokenHash = createHash('sha256').update(resetToken).digest('hex');
+        await client.query(
+          "insert into school_password_resets (user_id, school_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '30 minutes')",
+          [resetUser.rows[0].id, schoolAId, resetTokenHash],
+        );
+        const newSchoolPassword = 'NewSchoolPassword!234';
+        const resetPasswordResult = await request('/api/auth/reset-school-password', {
+          method: 'POST',
+          body: { token: resetToken, newPassword: newSchoolPassword },
+          clientIp: '198.51.100.29',
+        });
+        assert.equal(resetPasswordResult.status, 200,
+          'A valid staff reset token must change the global password without requiring a school code.');
+        const reusedResetToken = await request('/api/auth/reset-school-password', {
+          method: 'POST',
+          body: { token: resetToken, newPassword: newSchoolPassword },
+          clientIp: '198.51.100.29',
+        });
+        assert.equal(reusedResetToken.status, 400, 'A staff reset token must be single-use.');
+        const oldPasswordAfterReset = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'school-reset@nextech.test', password },
+          clientIp: '198.51.100.30',
+        });
+        assert.equal(oldPasswordAfterReset.status, 401);
+        assert.equal(oldPasswordAfterReset.body.error, 'Invalid email or password.');
+        const newPasswordAfterReset = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'school-reset@nextech.test', password: newSchoolPassword },
+          clientIp: '198.51.100.31',
+        });
+        assert.equal(newPasswordAfterReset.status, 200);
+        assert.equal(newPasswordAfterReset.body.user.schoolId, schoolAId,
+          'The new global password must restore the correct school membership without a school code.');
 
         const platformLoginResult = await request('/api/auth/platform-login', {
           method: 'POST',
@@ -1593,6 +1648,18 @@ async function main() {
           },
         });
         assert.equal(createdStudentB.status, 201, 'A second school with its own Tier 2 trial receives Tier 1 student management.');
+        const teacherLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'tenant-teacher@nextech.test', password },
+          clientIp: '198.51.100.44',
+        });
+        assert.equal(teacherLogin.status, 200, 'A teacher with one active membership should sign in without a school chooser.');
+        assert.equal(teacherLogin.body.user.role, 'teacher');
+        const teacherForeignStudentRead = await request('/api/students/' + createdStudentB.body.id, {
+          token: teacherLogin.body.token,
+        });
+        assert.equal(teacherForeignStudentRead.status, 404,
+          'A School A teacher must not access a School B student by guessing its ID.');
         const studentsB = await request('/api/students', { token: loginB.body.token });
         assert.equal(studentsB.status, 200);
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
