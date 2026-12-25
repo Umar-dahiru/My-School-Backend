@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { clientIpKeyGenerator } from '../src/utils/clientIp.js';
 import { PARENT_AUTH_RATE_LIMIT_OPTIONS, PARENT_EMAIL_VERIFICATION_POLICY } from '../src/routes/parentAuth.js';
 import { PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT } from '../src/routes/publicSchoolApplications.js';
+import { AUTH_REFRESH_RATE_LIMIT_OPTIONS } from '../src/routes/auth.js';
 
 test('uses Cloudflare edge client IPv4 when the Worker bridge has no req.ip', () => {
   const previous = process.env.CLOUDFLARE_WORKER;
@@ -61,4 +62,18 @@ test('public school registration rate limit uses the Cloudflare-aware client IP 
   assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.keyGenerator, clientIpKeyGenerator);
   assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.windowMs, 60 * 60 * 1000);
   assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.limit, 5);
+});
+
+test('refresh limiter isolates sessions behind a shared school NAT', () => {
+  const request = (cookie) => ({
+    ip: '203.0.113.10',
+    headers: { cookie: `nextech_refresh=${cookie}` },
+    get() { return null; },
+  });
+  const first = AUTH_REFRESH_RATE_LIMIT_OPTIONS.keyGenerator(request('session-one'));
+  const second = AUTH_REFRESH_RATE_LIMIT_OPTIONS.keyGenerator(request('session-two'));
+  assert.notEqual(first, second);
+  assert.equal(first, AUTH_REFRESH_RATE_LIMIT_OPTIONS.keyGenerator(request('session-one')));
+  assert.equal(AUTH_REFRESH_RATE_LIMIT_OPTIONS.limit, 10);
+  assert.equal(AUTH_REFRESH_RATE_LIMIT_OPTIONS.windowMs, 15 * 60 * 1000);
 });
