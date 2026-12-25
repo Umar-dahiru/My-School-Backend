@@ -46,7 +46,7 @@ export const config = {
   databaseUrl,
   databaseSsl: useSsl,
   jwtSecret,
-  jwtExpires: process.env.JWT_EXPIRES || '8h',
+  jwtExpires: '15m',
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:8080')
     .split(',')
     .map((origin) => origin.trim())
