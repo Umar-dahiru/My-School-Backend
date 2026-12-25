@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clientIpKeyGenerator } from '../src/utils/clientIp.js';
 import { PARENT_AUTH_RATE_LIMIT_OPTIONS, PARENT_EMAIL_VERIFICATION_POLICY } from '../src/routes/parentAuth.js';
+import { PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT } from '../src/routes/publicSchoolApplications.js';
 
 test('uses Cloudflare edge client IPv4 when the Worker bridge has no req.ip', () => {
   const previous = process.env.CLOUDFLARE_WORKER;
@@ -54,4 +55,10 @@ test('Parent email verification uses the documented ten-minute, three-attempt po
     expiresMinutes: 10,
     maxAttempts: 3,
   });
+});
+
+test('public school registration rate limit uses the Cloudflare-aware client IP key', () => {
+  assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.keyGenerator, clientIpKeyGenerator);
+  assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.windowMs, 60 * 60 * 1000);
+  assert.equal(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT.limit, 5);
 });
