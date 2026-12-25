@@ -694,6 +694,7 @@ async function main() {
     // an actual school-owned billing table. The service account is privileged,
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
+    await client.query('grant nextech_worker to nextech_tenant_probe');
     await client.query('grant usage on schema public to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on auth_refresh_sessions to nextech_tenant_probe');
     await client.query('grant select on parent_accounts to nextech_tenant_probe');
@@ -1211,7 +1212,9 @@ async function main() {
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'SELECT') as can_read_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'INSERT') as can_insert_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'UPDATE') as can_update_refresh_sessions,
-                has_table_privilege(current_user, 'auth_refresh_sessions', 'DELETE') as can_delete_refresh_sessions`,
+                has_table_privilege(current_user, 'auth_refresh_sessions', 'DELETE') as can_delete_refresh_sessions,
+                has_table_privilege(current_user, 'school_password_resets', 'SELECT') as can_read_school_password_resets,
+                has_table_privilege(current_user, 'school_password_resets', 'UPDATE') as can_update_school_password_resets`,
       ));
       console.log('Tenant API runtime database privileges:', JSON.stringify(runtimePrivilegeProbe.rows[0]));
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_announcements, true,
@@ -1224,6 +1227,8 @@ async function main() {
       assert.equal(runtimePrivilegeProbe.rows[0].can_insert_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_delete_refresh_sessions, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_school_password_resets, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_update_school_password_resets, true);
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
