@@ -663,6 +663,7 @@ async function main() {
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on auth_refresh_sessions to nextech_tenant_probe');
+    await client.query('grant select on parent_accounts to nextech_tenant_probe');
     await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
     await client.query('grant select on platform_admins to nextech_tenant_probe');
     await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
@@ -1142,6 +1143,11 @@ async function main() {
         "insert into platform_admins (user_id, status) values ($1, 'active')",
         [platformUser.rows[0].id],
       );
+      await client.query(
+        `insert into parent_accounts (full_name, email, phone, password_hash, status, email_verified_at)
+         values ('Integration Parent', 'parent-refresh@nextech.test', '08000000000', $1, 'active', now())`,
+        [passwordHash],
+      );
 
       const app = (await import('../src/app.js')).default;
       const runtimeDb = await import('../src/db.js');
@@ -1248,6 +1254,36 @@ async function main() {
           origin: 'https://tenant-b.nextech.test',
         });
         assert.equal(refreshAfterLogout.status, 401, 'A logged-out refresh token must no longer work.');
+
+        const platformLogin = await request('/api/auth/platform-login', {
+          method: 'POST',
+          body: { email: 'platform-login@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.30',
+        });
+        assert.equal(platformLogin.status, 200, 'Platform login must create a refresh session.');
+        const platformCookie = platformLogin.headers.get('set-cookie')?.split(';')[0];
+        const platformRefresh = await request('/api/auth/refresh', {
+          method: 'POST', cookie: platformCookie, refreshHeader: true, origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(platformRefresh.status, 200, 'Platform refresh must rotate successfully.');
+        const platformPayload = JSON.parse(Buffer.from(platformRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(platformPayload.kind, 'platform_admin');
+
+        const parentLogin = await request('/api/auth/parent-login', {
+          method: 'POST',
+          body: { email: 'parent-refresh@nextech.test', password },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.31',
+        });
+        assert.equal(parentLogin.status, 200, 'Parent login must create a refresh session.');
+        const parentCookie = parentLogin.headers.get('set-cookie')?.split(';')[0];
+        const parentRefresh = await request('/api/auth/refresh', {
+          method: 'POST', cookie: parentCookie, refreshHeader: true, origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(parentRefresh.status, 200, 'Parent refresh must rotate successfully.');
+        const parentPayload = JSON.parse(Buffer.from(parentRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(parentPayload.kind, 'parent');
         const unknownDomainLogin = await request('/api/auth/login', {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
