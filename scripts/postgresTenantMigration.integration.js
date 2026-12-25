@@ -1733,8 +1733,7 @@ async function main() {
         const approvedSchoolLogin = await request('/api/auth/login', {
           method: 'POST',
           body: {
-            schoolCode: approvedApplication.body.school.schoolCode,
-            email: 'new-school-admin@nextech.test',
+            identifier: 'new-school-admin@nextech.test',
             password: 'NextechNewSchoolPassword!234',
           },
           clientIp: '198.51.100.16',
