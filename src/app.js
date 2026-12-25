@@ -71,7 +71,7 @@ const corsOrigin = (origin, callback) => {
     .catch((error) => callback(error));
 };
 
-app.use(cors({ origin: corsOrigin }));
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 
 if (!config.isProduction) {
