@@ -1221,31 +1221,43 @@ async function main() {
         const accessPayload = JSON.parse(Buffer.from(loginA.body.token.split('.')[1], 'base64url').toString('utf8'));
         assert.equal(accessPayload.exp - accessPayload.iat, 15 * 60, 'Access tokens must expire after 15 minutes.');
 
-        const refreshA = await request('/api/auth/refresh', {
-          method: 'POST',
-          cookie: loginACookie,
-          refreshHeader: true,
-          sessionType: 'school_member',
-          origin: 'https://tenant-a.nextech.test',
-        });
-        assert.equal(refreshA.status, 200, 'A valid refresh cookie must rotate successfully.');
-        assert.ok(refreshA.body.token);
+        const concurrentRefreshResults = await Promise.all([
+          request('/api/auth/refresh', {
+            method: 'POST', cookie: loginACookie, refreshHeader: true,
+            sessionType: 'school_member', origin: 'https://tenant-a.nextech.test',
+          }),
+          request('/api/auth/refresh', {
+            method: 'POST', cookie: loginACookie, refreshHeader: true,
+            sessionType: 'school_member', origin: 'https://tenant-a.nextech.test',
+          }),
+        ]);
+        const refreshA = concurrentRefreshResults.find((result) => result.status === 200);
+        const concurrentRefreshA = concurrentRefreshResults.find((result) => result.status === 409);
+        assert.ok(refreshA?.body.token, 'One concurrent refresh request must rotate successfully.');
+        assert.ok(concurrentRefreshA, 'The simultaneous old-token request must receive a retryable response.');
+        assert.equal(concurrentRefreshA.headers.get('set-cookie'), null,
+          'A concurrent refresh response must not clear the cookie set by the successful request.');
         const rotatedCookie = refreshA.headers.get('set-cookie')?.split(';')[0];
         assert.ok(rotatedCookie && rotatedCookie !== loginACookie, 'Refresh must rotate the opaque cookie.');
-        const replayedRefresh = await request('/api/auth/refresh', {
-          method: 'POST',
-          cookie: loginACookie,
-          refreshHeader: true,
-          sessionType: 'school_member',
-          origin: 'https://tenant-a.nextech.test',
+
+        const retriedConcurrentRefresh = await request('/api/auth/refresh', {
+          method: 'POST', cookie: rotatedCookie, refreshHeader: true,
+          sessionType: 'school_member', origin: 'https://tenant-a.nextech.test',
         });
-        assert.equal(replayedRefresh.status, 401, 'Reusing a rotated refresh token must be rejected.');
+        assert.equal(retriedConcurrentRefresh.status, 200,
+          'A concurrent tab must be able to retry with the newly rotated cookie.');
+        const latestCookie = retriedConcurrentRefresh.headers.get('set-cookie')?.split(';')[0];
+        assert.ok(latestCookie && latestCookie !== rotatedCookie);
+
+        await new Promise((resolve) => setTimeout(resolve, 10_100));
+        const replayedRefresh = await request('/api/auth/refresh', {
+          method: 'POST', cookie: loginACookie, refreshHeader: true,
+          sessionType: 'school_member', origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(replayedRefresh.status, 401, 'Reusing a rotated refresh token after the concurrency grace period must be rejected.');
         const familyRevokedRefresh = await request('/api/auth/refresh', {
-          method: 'POST',
-          cookie: rotatedCookie,
-          refreshHeader: true,
-          sessionType: 'school_member',
-          origin: 'https://tenant-a.nextech.test',
+          method: 'POST', cookie: latestCookie, refreshHeader: true,
+          sessionType: 'school_member', origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(familyRevokedRefresh.status, 401, 'Refresh-token replay must revoke the complete session family.');
         const loginBCookie = loginB.headers.get('set-cookie')?.split(';')[0];
