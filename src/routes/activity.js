@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { query, queryOne } from '../db.js';
+import { requireRole } from '../middleware/auth.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 
 // The activity log is append-only: there are no edit or delete routes.
