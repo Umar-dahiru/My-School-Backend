@@ -69,6 +69,7 @@ const migrationPaths = [
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '../../migrations/20261220_profile_pictures.sql',
   '20261225_nextech_refresh_sessions.sql',
+  '20261225_nextech_unique_user_phones.sql',
 ];
 
 const tenantTables = [
@@ -113,6 +114,36 @@ async function main() {
       await client.query(sql);
       console.log(`Fresh-install validation applied ${migration}`);
     }
+    const phoneFormats = await client.query(
+      "select normalize_ng_mobile_phone($1) as local, normalize_ng_mobile_phone($2) as international, normalize_ng_mobile_phone($3) as bare_international",
+      ['0803 123 4567', '+234 803 123 4567', '2348031234567'],
+    );
+    assert.deepEqual(phoneFormats.rows[0], {
+      local: '08031234567',
+      international: '08031234567',
+      bare_international: '08031234567',
+    }, 'Nigerian phone formats must normalize to one local representation.');
+    const phoneOwner = await client.query(
+      "insert into users (role, name, email, password_hash, phone) values ('admin', 'Phone Index Owner', 'phone-index-owner@nextech.test', 'test-hash', '08031234567') returning phone",
+    );
+    assert.equal(phoneOwner.rows[0].phone, '08031234567',
+      'The database trigger must store the canonical local phone format.');
+    await assert.rejects(
+      client.query(
+        "insert into users (role, name, email, password_hash, phone) values ('admin', 'Phone Index Duplicate', 'phone-index-duplicate@nextech.test', 'test-hash', '+2348031234567')",
+      ),
+      (error) => error.code === '23505' && error.constraint === 'users_phone_unique',
+      'Equivalent local and international phone formats must not create duplicate accounts.',
+    );
+    await assert.rejects(
+      client.query(
+        "insert into users (role, name, email, password_hash, phone) values ('admin', 'Invalid Phone', 'phone-index-invalid@nextech.test', 'test-hash', '12345')",
+      ),
+      (error) => error.code === '22023',
+      'Invalid Nigerian phone numbers must not be stored.',
+    );
+    console.log('Verified normalized Nigerian phone storage and global uniqueness.');
+
     // The public verification route selects this exact lookup contract.
     // Executing the projection with LIMIT 0 validates every required return column
     // without exposing or creating any real verification token.
@@ -956,7 +987,7 @@ async function main() {
       const password = 'NextechIntegrationPassword!234';
       const passwordHash = await bcrypt.hash(password, 10);
       const schoolUser = await client.query(
-        "insert into users (role, name, email, password_hash, status) values ('admin', 'Tenant Login Admin', 'tenant-login@nextech.test', $1, 'active') returning id",
+        "insert into users (role, name, email, password_hash, phone, status) values ('admin', 'Tenant Login Admin', 'tenant-login@nextech.test', $1, '08031234567', 'active') returning id",
         [passwordHash],
       );
       const schoolUserId = schoolUser.rows[0].id;
@@ -965,6 +996,7 @@ async function main() {
         [schoolAId, schoolBId, schoolUserId],
       );
       const membershipAId = schoolMemberships.rows.find((row) => row.school_id === schoolAId).id;
+      const membershipBId = schoolMemberships.rows.find((row) => row.school_id === schoolBId).id;
       const academicClasses = await client.query(
         "insert into classes (school_id, name, level, status) values ($1, 'Tenant A Primary 1', 'Primary', 'active'), ($2, 'Tenant B Primary 1', 'Primary', 'active') returning id, school_id, name",
         [schoolAId, schoolBId],
@@ -1150,6 +1182,14 @@ async function main() {
          values ('Integration Parent', 'parent-refresh@nextech.test', '08000000000', $1, 'active', now())`,
         [passwordHash],
       );
+      const teacherUser = await client.query(
+        "insert into users (role, name, email, password_hash, status) values ('teacher', 'Tenant A Teacher', 'tenant-teacher@nextech.test', $1, 'active') returning id",
+        [passwordHash],
+      );
+      await client.query(
+        "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'teacher', 'active')",
+        [schoolAId, teacherUser.rows[0].id],
+      );
 
       const app = (await import('../src/app.js')).default;
       const runtimeDb = await import('../src/db.js');
@@ -1196,15 +1236,87 @@ async function main() {
       };
 
       try {
-        const loginA = await request('/api/auth/login', {
+        const pendingEmailLogin = await request('/api/auth/login', {
           method: 'POST',
-          body: { email: 'tenant-login@nextech.test', password },
+          body: { identifier: 'tenant-login@nextech.test', password },
           origin: 'https://tenant-a.nextech.test',
           clientIp: '198.51.100.11',
         });
-        const loginB = await request('/api/auth/login', {
+        assert.equal(pendingEmailLogin.status, 200);
+        assert.equal(pendingEmailLogin.body.requiresSchoolSelection, true,
+          'A user with multiple active school memberships must choose a school after password verification.');
+        assert.equal(pendingEmailLogin.body.schools.length, 2);
+        assert.equal(pendingEmailLogin.body.token, undefined,
+          'No school session may be issued before the user selects a membership.');
+
+        const wrongPasswordLogin = await request('/api/auth/login', {
           method: 'POST',
-          body: { email: 'tenant-login@nextech.test', password },
+          body: { identifier: 'tenant-login@nextech.test', password: 'WrongPassword!234' },
+          clientIp: '198.51.100.16',
+        });
+        const unknownEmailLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'unknown@nextech.test', password },
+          clientIp: '198.51.100.17',
+        });
+        assert.equal(wrongPasswordLogin.status, 401);
+        assert.equal(unknownEmailLogin.status, 401);
+        assert.equal(wrongPasswordLogin.body.error, 'Invalid email or password.');
+        assert.equal(unknownEmailLogin.body.error, wrongPasswordLogin.body.error,
+          'Unknown identities and wrong passwords must return the same generic message.');
+        assert.equal(wrongPasswordLogin.body.requiresSchoolSelection, undefined);
+        assert.equal(unknownEmailLogin.body.requiresSchoolSelection, undefined);
+
+        const disabledAccount = await client.query(
+          "update users set status = 'disabled' where id = $1",
+          [schoolUserId],
+        );
+        assert.equal(disabledAccount.rowCount, 1);
+        const disabledLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'tenant-login@nextech.test', password },
+          clientIp: '198.51.100.18',
+        });
+        assert.equal(disabledLogin.status, 401);
+        assert.equal(disabledLogin.body.error, 'Invalid email or password.',
+          'Disabled accounts must use the same generic login error.');
+        await client.query("update users set status = 'active' where id = $1", [schoolUserId]);
+
+        const invalidSchoolChoice = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: {
+            challengeToken: pendingEmailLogin.body.challengeToken,
+            membershipId: '00000000-0000-4000-8000-000000000000',
+          },
+          clientIp: '198.51.100.19',
+        });
+        assert.equal(invalidSchoolChoice.status, 401);
+        assert.equal(invalidSchoolChoice.body.error, 'Invalid email or password.');
+
+        const pendingPhoneLogin = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: '+234 803 123 4567', password },
+          clientIp: '198.51.100.20',
+        });
+        assert.equal(pendingPhoneLogin.status, 200);
+        assert.equal(pendingPhoneLogin.body.requiresSchoolSelection, true,
+          'A Nigerian phone number in international format must resolve the same global identity.');
+
+        const loginA = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: {
+            challengeToken: pendingEmailLogin.body.challengeToken,
+            membershipId: membershipAId,
+          },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.11',
+        });
+        const loginB = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: {
+            challengeToken: pendingPhoneLogin.body.challengeToken,
+            membershipId: membershipBId,
+          },
           origin: 'https://tenant-b.nextech.test',
           clientIp: '198.51.100.12',
         });
@@ -1221,7 +1333,6 @@ async function main() {
         assert.match(loginA.headers.get('set-cookie') || '', /Partitioned/i);
         const accessPayload = JSON.parse(Buffer.from(loginA.body.token.split('.')[1], 'base64url').toString('utf8'));
         assert.equal(accessPayload.exp - accessPayload.iat, 15 * 60, 'Access tokens must expire after 15 minutes.');
-
         const concurrentRefreshResults = await Promise.all([
           request('/api/auth/refresh', {
             method: 'POST', cookie: loginACookie, refreshHeader: true,
@@ -1318,11 +1429,13 @@ async function main() {
         assert.equal(parentPayload.exp - parentPayload.iat, 15 * 60, 'Refreshed parent access tokens must expire after 15 minutes.');
         const unknownDomainLogin = await request('/api/auth/login', {
           method: 'POST',
-          body: { email: 'tenant-login@nextech.test', password },
+          body: { identifier: 'tenant-login@nextech.test', password },
           origin: 'https://unregistered.nextech.test',
-          clientIp: '198.51.100.13',
+          clientIp: '198.51.100.22',
         });
-        assert.equal(unknownDomainLogin.status, 401, 'Unregistered domains must not resolve to a tenant.');
+        assert.equal(unknownDomainLogin.status, 200,
+          'School selection must resolve from verified membership, not an unregistered browser hostname.');
+        assert.equal(unknownDomainLogin.body.requiresSchoolSelection, true);
         const brandingA = await request('/api/public/branding', {
           origin: 'https://tenant-a.nextech.test',
         });
@@ -1331,13 +1444,14 @@ async function main() {
         const brandingBySchoolCode = await request('/api/public/branding?schoolCode=NXT-AAAAAA');
         assert.equal(brandingBySchoolCode.status, 200);
         assert.equal(brandingBySchoolCode.body.schoolName, 'Tenant A School');
-        const codeLoginA = await request('/api/auth/login', {
+        const schoolCodeOnlyLogin = await request('/api/auth/login', {
           method: 'POST',
           body: { schoolCode: 'NXT-AAAAAA', email: 'tenant-login@nextech.test', password },
-          clientIp: '198.51.100.14',
+          clientIp: '198.51.100.23',
         });
-        assert.equal(codeLoginA.status, 200, 'School-code login must resolve an active tenant without a verified custom domain.');
-        assert.equal(codeLoginA.body.user.schoolId, schoolAId);
+        assert.equal(schoolCodeOnlyLogin.status, 401,
+          'School code must not be accepted as a substitute for the email-or-phone identifier.');
+        assert.equal(schoolCodeOnlyLogin.body.error, 'Invalid email or password.');
         assert.equal(loginA.body.user.schoolId, schoolAId);
         assert.equal(loginB.body.user.schoolId, schoolBId);
         assert.notEqual(loginA.body.user.membershipId, loginB.body.user.membershipId);
@@ -1592,9 +1706,9 @@ async function main() {
 
         const platformAsSchool = await request('/api/auth/login', {
           method: 'POST',
-          body: { email: 'platform-login@nextech.test', password },
+          body: { identifier: 'platform-login@nextech.test', password },
           origin: 'https://tenant-a.nextech.test',
-          clientIp: '198.51.100.17',
+          clientIp: '198.51.100.21',
         });
         assert.equal(platformAsSchool.status, 401, 'Active platform identities must not authenticate as school members.');
 
@@ -1611,14 +1725,14 @@ async function main() {
         for (let attempt = 1; attempt <= 5; attempt += 1) {
           const deniedLogin = await request('/api/auth/login', {
             method: 'POST',
-            body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+            body: { identifier: 'unknown@nextech.test', password: 'invalid-password' },
             clientIp: rateLimitedIp,
           });
           assert.equal(deniedLogin.status, 401, `Login attempt ${attempt} should reach credential validation.`);
         }
         const blockedLogin = await request('/api/auth/login', {
           method: 'POST',
-          body: { schoolCode: 'INVALID', email: 'unknown@nextech.test', password: 'invalid-password' },
+          body: { identifier: 'unknown@nextech.test', password: 'invalid-password' },
           clientIp: rateLimitedIp,
         });
         assert.equal(blockedLogin.status, 429, 'The sixth login attempt from one IP must be rate limited.');
