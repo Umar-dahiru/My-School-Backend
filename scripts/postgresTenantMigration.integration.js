@@ -1296,6 +1296,7 @@ async function main() {
         assert.equal(platformRefresh.status, 200, 'Platform refresh must rotate successfully.');
         const platformPayload = JSON.parse(Buffer.from(platformRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
         assert.equal(platformPayload.kind, 'platform_admin');
+        assert.equal(platformPayload.exp - platformPayload.iat, 15 * 60, 'Refreshed platform access tokens must expire after 15 minutes.');
 
         const parentLogin = await request('/api/auth/parent-login', {
           method: 'POST',
@@ -1314,6 +1315,7 @@ async function main() {
         assert.equal(parentRefresh.status, 200, 'Parent refresh must rotate successfully.');
         const parentPayload = JSON.parse(Buffer.from(parentRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
         assert.equal(parentPayload.kind, 'parent');
+        assert.equal(parentPayload.exp - parentPayload.iat, 15 * 60, 'Refreshed parent access tokens must expire after 15 minutes.');
         const unknownDomainLogin = await request('/api/auth/login', {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
