@@ -175,7 +175,7 @@ router.post('/parent-login', loginLimiter, async (req, res) => {
   }
   const token = createAccessToken(jwt, { sub: parent.id, kind: 'parent' });
   const refreshToken = await createRefreshSession({ parentId: parent.id });
-  setRefreshCookie(req, res, refreshToken);
+  setRefreshCookie(req, res, refreshToken, 'parent');
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
