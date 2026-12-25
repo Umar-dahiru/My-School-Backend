@@ -4,7 +4,11 @@ import { runWithPlatformContext, transaction } from '../db.js';
 
 export const ACCESS_TOKEN_TTL = '15m';
 export const REFRESH_TOKEN_TTL_DAYS = 7;
-const REFRESH_COOKIE_NAME = 'nextech_refresh';
+const REFRESH_COOKIE_NAMES = Object.freeze({
+  school_member: 'nextech_refresh_school',
+  platform_admin: 'nextech_refresh_platform',
+  parent: 'nextech_refresh_parent',
+});
 const REFRESH_COOKIE_PATH = '/api/auth';
 const REFRESH_COOKIE_MAX_AGE = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
 
@@ -26,25 +30,31 @@ function cookieAttributes(req, maxAge) {
   return attributes.join('; ');
 }
 
-export function readRefreshCookie(req) {
+export function readRefreshCookie(req, sessionType) {
+  const cookieName = REFRESH_COOKIE_NAMES[sessionType];
+  if (!cookieName) return null;
   const header = req.headers.cookie || '';
   for (const part of header.split(';')) {
     const separator = part.indexOf('=');
     if (separator < 0) continue;
-    if (part.slice(0, separator).trim() !== REFRESH_COOKIE_NAME) continue;
+    if (part.slice(0, separator).trim() !== cookieName) continue;
     try { return decodeURIComponent(part.slice(separator + 1).trim()); }
     catch { return null; }
   }
   return null;
 }
 
-export function setRefreshCookie(req, res, token) {
-  const value = `${REFRESH_COOKIE_NAME}=${encodeURIComponent(token)}; ${cookieAttributes(req, REFRESH_COOKIE_MAX_AGE)}`;
+export function setRefreshCookie(req, res, token, sessionType) {
+  const cookieName = REFRESH_COOKIE_NAMES[sessionType];
+  if (!cookieName) throw new TypeError('A valid refresh session type is required.');
+  const value = `${cookieName}=${encodeURIComponent(token)}; ${cookieAttributes(req, REFRESH_COOKIE_MAX_AGE)}`;
   res.append('Set-Cookie', value);
 }
 
-export function clearRefreshCookie(req, res) {
-  const value = `${REFRESH_COOKIE_NAME}=; ${cookieAttributes(req, 0)}; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+export function clearRefreshCookie(req, res, sessionType) {
+  const cookieName = REFRESH_COOKIE_NAMES[sessionType];
+  if (!cookieName) return;
+  const value = `${cookieName}=; ${cookieAttributes(req, 0)}; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
   res.append('Set-Cookie', value);
 }
 
