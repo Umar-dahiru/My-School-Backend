@@ -258,6 +258,40 @@ async function main() {
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
 
+    const refreshSessionSecurity = await client.query(
+      `select c.relrowsecurity as rls_enabled,
+              c.relforcerowsecurity as rls_forced,
+              has_table_privilege('nextech_worker','public.auth_refresh_sessions','SELECT') as can_select,
+              has_table_privilege('nextech_worker','public.auth_refresh_sessions','INSERT') as can_insert,
+              has_table_privilege('nextech_worker','public.auth_refresh_sessions','UPDATE') as can_update,
+              has_table_privilege('nextech_worker','public.auth_refresh_sessions','DELETE') as can_delete,
+              pg_get_expr(p.polqual,p.polrelid) as using_policy,
+              pg_get_expr(p.polwithcheck,p.polrelid) as check_policy
+         from pg_class c
+         join pg_policy p on p.polrelid = c.oid
+        where c.oid = 'public.auth_refresh_sessions'::regclass
+          and p.polname = 'auth_refresh_sessions_scoped_access'`,
+    );
+    assert.equal(refreshSessionSecurity.rows.length, 1, 'Refresh-session RLS policy must exist.');
+    assert.deepEqual(
+      refreshSessionSecurity.rows[0],
+      {
+        rls_enabled: true,
+        rls_forced: true,
+        can_select: true,
+        can_insert: true,
+        can_update: true,
+        can_delete: true,
+        using_policy: refreshSessionSecurity.rows[0].using_policy,
+        check_policy: refreshSessionSecurity.rows[0].check_policy,
+      },
+      'The Worker role must have CRUD privileges while forced RLS protects refresh sessions.',
+    );
+    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\\.platform_auth/);
+    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\\.user_id/);
+    assert.match(refreshSessionSecurity.rows[0].check_policy, /app\\.user_id/);
+
+
     // Exercise the public lookup with a synthetic fixture in this disposable database.
     // The hash is test data only; no real verification token is created or logged.
     const verificationFixtureHash = 'a'.repeat(64);
