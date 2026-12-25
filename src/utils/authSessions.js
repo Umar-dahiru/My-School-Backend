@@ -14,15 +14,16 @@ export function createAccessToken(jwt, payload) {
   return jwt.sign(payload, config.jwtSecret, { expiresIn: ACCESS_TOKEN_TTL });
 }
 
-function cookieOptions(req) {
+function cookieAttributes(req, maxAge) {
   const secure = config.isProduction || req.secure || req.get('x-forwarded-proto') === 'https';
-  return {
-    httpOnly: true,
-    secure,
-    sameSite: secure ? 'none' : 'lax',
-    path: REFRESH_COOKIE_PATH,
-    maxAge: REFRESH_COOKIE_MAX_AGE,
-  };
+  const attributes = [
+    `Path=${REFRESH_COOKIE_PATH}`,
+    `Max-Age=${Math.max(0, Math.floor(maxAge / 1000))}`,
+    'HttpOnly',
+    `SameSite=${secure ? 'None' : 'Lax'}`,
+  ];
+  if (secure) attributes.push('Secure', 'Partitioned');
+  return attributes.join('; ');
 }
 
 export function readRefreshCookie(req) {
@@ -38,12 +39,13 @@ export function readRefreshCookie(req) {
 }
 
 export function setRefreshCookie(req, res, token) {
-  res.cookie(REFRESH_COOKIE_NAME, token, cookieOptions(req));
+  const value = `${REFRESH_COOKIE_NAME}=${encodeURIComponent(token)}; ${cookieAttributes(req, REFRESH_COOKIE_MAX_AGE)}`;
+  res.append('Set-Cookie', value);
 }
 
 export function clearRefreshCookie(req, res) {
-  const { maxAge: _maxAge, ...options } = cookieOptions(req);
-  res.clearCookie(REFRESH_COOKIE_NAME, options);
+  const value = `${REFRESH_COOKIE_NAME}=; ${cookieAttributes(req, 0)}; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  res.append('Set-Cookie', value);
 }
 
 export async function createRefreshSession({ userId = null, parentId = null, schoolId = null, membershipId = null }) {
