@@ -14,6 +14,8 @@ test('access and refresh token lifetimes match the approved policy', () => {
   assert.match(sessions, /ACCESS_TOKEN_TTL = '15m'/);
   assert.match(sessions, /REFRESH_TOKEN_TTL_DAYS = 7/);
   assert.match(sessions, /expiresIn: ACCESS_TOKEN_TTL/);
+  assert.match(sessions, /'HttpOnly'/);
+  assert.match(sessions, /'Partitioned'/);
 });
 
 test('refresh tokens are random, hashed at rest, rotated, and replay revokes the family', () => {
