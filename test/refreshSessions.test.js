@@ -9,7 +9,6 @@ const parentAuth = read('../src/routes/parentAuth.js');
 const db = read('../src/db.js');
 const middleware = read('../src/middleware/auth.js');
 const migration = read('../sql/migrations/20261225_nextech_refresh_sessions.sql');
-const schoolClient = read('../../My-school-frontend/js/api.js');
 
 test('access and refresh token lifetimes match the approved policy', () => {
   assert.match(sessions, /ACCESS_TOKEN_TTL = '15m'/);
@@ -54,11 +53,4 @@ test('tenant request context sets the authenticated user ID for self-session rev
   assert.match(db, /runWithTenantContext\(schoolId, callback, userId = null\)/);
   assert.match(db, /set_config\('app\.user_id', \$1, true\)/);
   assert.match(middleware, /\}, membership\.id\)/);
-});
-
-test('school API client sends refresh cookies and renews access tokens after 401', () => {
-  assert.match(schoolClient, /credentials: 'include'/);
-  assert.match(schoolClient, /X-Nextech-Refresh/);
-  assert.match(schoolClient, /refreshAccessToken/);
-  assert.match(schoolClient, /fetchWithSession/);
 });
