@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
@@ -19,6 +19,7 @@ import {
 import { getLevelGradingConfig, validateScoreRecord } from '../utils/gradingConfig.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 function currentSchoolId() {
   const schoolId = currentTenantId();
