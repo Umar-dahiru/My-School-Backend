@@ -46,6 +46,22 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - [ ] Tier 2 email broadcast/templates
 - [ ] Tier 2 fee categories and Paid/Owe status
 
+## Phase 6 — Step 1 security audit: refresh-session implementation
+
+The dev implementation now uses 15-minute signed access tokens and 7-day opaque refresh sessions for school members, platform administrators, and parents.
+
+- Refresh tokens are generated from 32 random bytes; only SHA-256 hashes are stored.
+- Refresh tokens rotate on use. Reuse of a rotated token revokes the complete session family.
+- Refresh tokens are delivered only in an HttpOnly cookie scoped to `/api/auth`; deployed cookies use Secure and SameSite=None for the cross-origin frontend/API arrangement.
+- Refresh requests require the `X-Nextech-Refresh: 1` header and are rate-limited.
+- Logout, password changes, and password resets revoke refresh sessions.
+- Refresh checks current account, school, and membership status before issuing a new access token.
+- The refresh-session table has forced RLS. Platform authentication context manages sessions; school-member request context can revoke only that member's own sessions.
+- Runtime database grants are explicit for `nextech_worker` and `nextech_api`. The Cloudflare Hyperdrive connection uses `nextech_worker`, which does not have BYPASSRLS.
+- The migration is additive and included in the disposable PostgreSQL migration integration sequence.
+
+Implementation is in progress on `dev`. Do not treat the feature as deployed or browser-verified until backend/frontend CI, Cloudflare deployment, and live refresh/logout/replay checks pass.
+
 ## Known security-policy differences
 - JWT expiry still defaults to 8 hours; the target remains 15-minute access plus 7-day refresh. Refresh-token rotation and session revocation are not implemented.
 - School and platform login are limited to 5 requests per client IP per minute.
