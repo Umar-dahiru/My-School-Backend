@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canViewClass } from '../utils/access.js';
@@ -9,6 +9,7 @@ import { electivesEnabledForLevel } from '../utils/educationSettings.js';
 import { SqlFilter } from '../utils/filters.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 
 const classSchema = z.object({
