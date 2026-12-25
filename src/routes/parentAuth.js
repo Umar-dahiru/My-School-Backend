@@ -12,11 +12,23 @@ import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
+import { clientIpKeyGenerator } from '../utils/clientIp.js';
 
 const router = Router();
-const signupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false });
+
+// Use the edge-provided client IP in Cloudflare Workers. The default Express
+// req.ip can resolve to the Worker bridge address and collapse all parents
+// into one rate-limit bucket (or fail to distinguish clients).
+export const PARENT_AUTH_RATE_LIMIT_OPTIONS = Object.freeze({
+  signup: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  verify: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  login: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  forgot: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  reset: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+});
+const signupLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.signup);
+const verifyLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.verify);
+const loginLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.login);
 const signupSchema = z.object({
   fullName: z.string().trim().min(2).max(150),
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
@@ -37,8 +49,8 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 const DUMMY_PARENT_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
-const forgotLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const forgotLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.forgot);
+const resetLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.reset);
 const forgotSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()) });
 const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
