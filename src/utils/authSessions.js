@@ -82,7 +82,7 @@ export async function rotateRefreshSession(rawToken) {
   return runWithPlatformContext(() => transaction(async (client) => {
     const session = (await client.query(
       `select id, family_id, user_id, parent_id, school_id, membership_id,
-              expires_at, revoked_at, replaced_by_hash
+              expires_at, revoked_at, replaced_by_hash, last_used_at
          from auth_refresh_sessions
         where token_hash = $1
         for update`,
@@ -93,6 +93,10 @@ export async function rotateRefreshSession(rawToken) {
 
     if (session.revoked_at) {
       if (session.replaced_by_hash) {
+        const lastUsedAt = session.last_used_at ? new Date(session.last_used_at).getTime() : 0;
+        if (lastUsedAt && Date.now() - lastUsedAt <= 10_000) {
+          return { status: 'recently_rotated', familyId: session.family_id };
+        }
         await client.query(
           'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where family_id = $1',
           [session.family_id],
