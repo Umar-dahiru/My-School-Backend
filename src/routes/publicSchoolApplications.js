@@ -4,15 +4,19 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { queryOne, transaction, runWithPlatformContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
+import { clientIpKeyGenerator } from '../utils/clientIp.js';
 
 const router = Router();
-const limiter = rateLimit({
+
+export const PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT = Object.freeze({
   windowMs: 60 * 60 * 1000,
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKeyGenerator,
   message: { error: 'Too many registration attempts. Try again later.' },
 });
+const limiter = rateLimit(PUBLIC_SCHOOL_APPLICATION_RATE_LIMIT);
 
 const schema = z.object({
   schoolName: z.string().trim().min(2).max(160),
