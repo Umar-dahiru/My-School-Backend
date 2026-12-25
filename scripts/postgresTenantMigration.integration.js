@@ -662,6 +662,7 @@ async function main() {
     // so all tenant assertions deliberately run after SET LOCAL ROLE.
     await client.query("create role nextech_tenant_probe login password 'nextech_probe_only' nosuperuser nobypassrls");
     await client.query('grant usage on schema public to nextech_tenant_probe');
+    await client.query('grant select, insert, update, delete on auth_refresh_sessions to nextech_tenant_probe');
     await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
     await client.query('grant select on platform_admins to nextech_tenant_probe');
     await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
@@ -1148,7 +1149,11 @@ async function main() {
         `select current_user as database_role,
                 has_table_privilege(current_user, 'announcements', 'SELECT') as can_read_announcements,
                 has_table_privilege(current_user, 'announcements', 'UPDATE') as can_update_announcements,
-                has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts`,
+                has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts,
+                has_table_privilege(current_user, 'auth_refresh_sessions', 'SELECT') as can_read_refresh_sessions,
+                has_table_privilege(current_user, 'auth_refresh_sessions', 'INSERT') as can_insert_refresh_sessions,
+                has_table_privilege(current_user, 'auth_refresh_sessions', 'UPDATE') as can_update_refresh_sessions,
+                has_table_privilege(current_user, 'auth_refresh_sessions', 'DELETE') as can_delete_refresh_sessions`,
       ));
       console.log('Tenant API runtime database privileges:', JSON.stringify(runtimePrivilegeProbe.rows[0]));
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_announcements, true,
@@ -1157,6 +1162,10 @@ async function main() {
         'The runtime database role must be allowed to rename section labels on announcements.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_assessment_drafts, true,
         'The runtime database role must be allowed to read tenant-scoped assessment drafts for report settings.');
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_refresh_sessions, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_insert_refresh_sessions, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_update_refresh_sessions, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_delete_refresh_sessions, true);
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
