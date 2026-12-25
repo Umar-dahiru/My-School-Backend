@@ -13,6 +13,10 @@ import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
+import {
+  createAccessToken, createRefreshSession, readRefreshCookie, setRefreshCookie, clearRefreshCookie,
+  rotateRefreshSession, revokeRefreshFamilyByToken, revokeRefreshFamilyById,
+} from '../utils/authSessions.js';
 
 const router = Router();
 
@@ -57,6 +61,7 @@ const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit:
 const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
+const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
 
 export function requireNonParentAccount(req, _res, next) {
@@ -133,17 +138,19 @@ router.post('/login', loginLimiter, async (req, res) => {
     await logActivity(user, 'Login', 'Signed in');
   });
 
-  const token = jwt.sign(
-    {
-      sub: account.id,
-      role,
-      schoolId: account.school_id,
-      membershipId: account.membership_id,
-      kind: 'school_member',
-    },
-    config.jwtSecret,
-    { expiresIn: config.jwtExpires }
-  );
+  const token = createAccessToken(jwt, {
+    sub: account.id,
+    role,
+    schoolId: account.school_id,
+    membershipId: account.membership_id,
+    kind: 'school_member',
+  });
+  const refreshToken = await createRefreshSession({
+    userId: account.id,
+    schoolId: account.school_id,
+    membershipId: account.membership_id,
+  });
+  setRefreshCookie(req, res, refreshToken);
 
   res.json({ token, user });
 });
@@ -176,11 +183,9 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
     role: 'platform_admin',
     isPlatformAdmin: true,
   };
-  const token = jwt.sign(
-    { sub: account.id, role: 'platform_admin', kind: 'platform_admin' },
-    config.jwtSecret,
-    { expiresIn: config.jwtExpires }
-  );
+  const token = createAccessToken(jwt, { sub: account.id, role: 'platform_admin', kind: 'platform_admin' });
+  const refreshToken = await createRefreshSession({ userId: account.id });
+  setRefreshCookie(req, res, refreshToken);
 
   res.json({ token, user });
 });
@@ -257,6 +262,7 @@ router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req
       [passwordHash, reset.user_id]
     );
     if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+    await client.query('update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where user_id = $1', [reset.user_id]);
     await client.query(
       'update platform_admin_password_resets set used_at = now() where user_id = $1 and used_at is null',
       [reset.user_id]
@@ -365,6 +371,7 @@ router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, re
       [passwordHash, reset.user_id, reset.school_id]
     );
     if (updated.rowCount !== 1) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
+    await client.query('update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where user_id = $1', [reset.user_id]);
 
     // Passwords belong to the global user identity, so invalidate every outstanding
     // school reset token for this user after a successful password change.
@@ -376,6 +383,87 @@ router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, re
   }));
   if (!changed) throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
   res.json({ message: 'Your school account password has been reset. You can now sign in.' });
+});
+
+router.post('/refresh', refreshLimiter, async (req, res) => {
+  if (req.get('x-nextech-refresh') !== '1') {
+    clearRefreshCookie(req, res);
+    throw httpError(403, 'A trusted application refresh request is required.');
+  }
+  const rawToken = readRefreshCookie(req);
+  if (!rawToken) {
+    clearRefreshCookie(req, res);
+    throw httpError(401, 'Your session has expired. Sign in again.');
+  }
+
+  const rotated = await rotateRefreshSession(rawToken);
+  if (rotated.status !== 'rotated') {
+    clearRefreshCookie(req, res);
+    throw httpError(401, 'Your session has expired or was already used. Sign in again.');
+  }
+
+  let payload;
+  let user;
+  if (rotated.parentId) {
+    const parent = await runWithPlatformContext(() => queryOne(
+      `select id, full_name, email, phone, status, email_verified_at
+         from parent_accounts where id = $1`,
+      [rotated.parentId],
+    ));
+    if (parent?.status === 'active' && parent.email_verified_at) {
+      payload = { sub: parent.id, kind: 'parent' };
+      user = { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone || '', role: 'parent' };
+    }
+  } else if (rotated.schoolId && rotated.membershipId) {
+    const account = await runWithPlatformContext(() => queryOne(
+      `select u.id, u.name, u.email, u.phone, u.status,
+              u.preferred_language as "preferredLanguage",
+              sm.id as "membershipId", sm.role as "membershipRole", sm.status as "membershipStatus",
+              s.id as "schoolId", s.school_code as "schoolCode", s.name as "schoolName", s.status as "schoolStatus"
+         from users u
+         join school_memberships sm on sm.user_id = u.id
+         join schools s on s.id = sm.school_id
+        where u.id = $1 and sm.id = $2 and sm.school_id = $3`,
+      [rotated.userId, rotated.membershipId, rotated.schoolId],
+    ));
+    if (account?.status === 'active' && account.membershipStatus === 'active' && account.schoolStatus === 'active') {
+      const role = account.membershipRole === 'school_admin' ? 'admin' : account.membershipRole;
+      payload = { sub: account.id, role, schoolId: account.schoolId, membershipId: account.membershipId, kind: 'school_member' };
+      user = {
+        id: account.id, name: account.name, email: account.email, phone: account.phone || '',
+        role, membershipRole: account.membershipRole, membershipId: account.membershipId,
+        schoolId: account.schoolId, schoolCode: account.schoolCode, schoolName: account.schoolName,
+        preferredLanguage: account.preferredLanguage || 'en', isPlatformAdmin: false,
+      };
+    }
+  } else if (rotated.userId) {
+    const account = await runWithPlatformContext(() => queryOne(
+      `select u.id, u.name, u.email, u.phone, u.status, pa.status as "platformStatus"
+         from users u join platform_admins pa on pa.user_id = u.id
+        where u.id = $1`,
+      [rotated.userId],
+    ));
+    if (account?.status === 'active' && account.platformStatus === 'active') {
+      payload = { sub: account.id, role: 'platform_admin', kind: 'platform_admin' };
+      user = { ...account, role: 'platform_admin', isPlatformAdmin: true };
+    }
+  }
+
+  if (!payload) {
+    await revokeRefreshFamilyById(rotated.familyId);
+    clearRefreshCookie(req, res);
+    throw httpError(401, 'Your account or school membership is no longer active. Sign in again.');
+  }
+
+  setRefreshCookie(req, res, rotated.token);
+  res.json({ token: createAccessToken(jwt, payload), user });
+});
+
+router.post('/logout', async (req, res) => {
+  const rawToken = readRefreshCookie(req);
+  if (rawToken) await revokeRefreshFamilyByToken(rawToken);
+  clearRefreshCookie(req, res);
+  res.json({ ok: true });
 });
 
 router.get('/me', authenticate, (req, res) => res.json({ user: req.user }));
@@ -403,10 +491,7 @@ router.patch('/language', authenticate, requireNonParentAccount, async (req, res
   res.json({ preferredLanguage });
 });
 
-router.post('/logout', authenticate, async (req, res) => {
-  if (!req.user.isPlatformAdmin) await logActivity(req.user, 'Logout', 'Signed out');
-  res.json({ ok: true });
-});
+
 
 router.post('/change-password', authenticate, requireNonParentAccount, async (req, res) => {
   const { currentPassword, newPassword } = passwordSchema.parse(req.body);
@@ -416,6 +501,7 @@ router.post('/change-password', authenticate, requireNonParentAccount, async (re
   }
   const newHash = await bcrypt.hash(newPassword, 10);
   await query('update users set password_hash = $1 where id = $2', [newHash, req.user.id]);
+  await query('update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where user_id = $1', [req.user.id]);
   if (!req.user.isPlatformAdmin) await logActivity(req.user, 'Password changed');
   res.json({ ok: true });
 });
