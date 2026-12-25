@@ -67,8 +67,9 @@ export const AUTH_REFRESH_RATE_LIMIT_OPTIONS = Object.freeze({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const token = readRefreshCookie(req) || 'missing-refresh-cookie';
-    const tokenKey = createHash('sha256').update(token).digest('hex');
+    const sessionType = req.get('x-nextech-session-type') || 'unknown';
+    const token = readRefreshCookie(req, sessionType) || 'missing-refresh-cookie';
+    const tokenKey = createHash('sha256').update(`${sessionType}:${token}`).digest('hex');
     return `${clientIpKeyGenerator(req)}:${tokenKey}`;
   },
 });
@@ -161,7 +162,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     schoolId: account.school_id,
     membershipId: account.membership_id,
   });
-  setRefreshCookie(req, res, refreshToken);
+  setRefreshCookie(req, res, refreshToken, 'school_member');
 
   res.json({ token, user });
 });
@@ -196,7 +197,7 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
   };
   const token = createAccessToken(jwt, { sub: account.id, role: 'platform_admin', kind: 'platform_admin' });
   const refreshToken = await createRefreshSession({ userId: account.id });
-  setRefreshCookie(req, res, refreshToken);
+  setRefreshCookie(req, res, refreshToken, 'platform_admin');
 
   res.json({ token, user });
 });
@@ -397,26 +398,41 @@ router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, re
 });
 
 router.post('/refresh', refreshLimiter, async (req, res) => {
+  const sessionType = req.get('x-nextech-session-type');
+  if (!['school_member', 'platform_admin', 'parent'].includes(sessionType)) {
+    throw httpError(403, 'A valid account session type is required.');
+  }
   if (req.get('x-nextech-refresh') !== '1') {
-    clearRefreshCookie(req, res);
+    clearRefreshCookie(req, res, sessionType);
     throw httpError(403, 'A trusted application refresh request is required.');
   }
-  const rawToken = readRefreshCookie(req);
+  const rawToken = readRefreshCookie(req, sessionType);
   if (!rawToken) {
-    clearRefreshCookie(req, res);
+    clearRefreshCookie(req, res, sessionType);
     throw httpError(401, 'Your session has expired. Sign in again.');
   }
 
   const rotated = await rotateRefreshSession(rawToken);
   if (rotated.status !== 'rotated') {
-    clearRefreshCookie(req, res);
+    clearRefreshCookie(req, res, sessionType);
     throw httpError(401, 'Your session has expired or was already used. Sign in again.');
+  }
+
+  const typeMatches = sessionType === 'parent'
+    ? Boolean(rotated.parentId)
+    : sessionType === 'school_member'
+      ? Boolean(rotated.userId && rotated.schoolId && rotated.membershipId && !rotated.parentId)
+      : Boolean(rotated.userId && !rotated.schoolId && !rotated.membershipId && !rotated.parentId);
+  if (!typeMatches) {
+    await revokeRefreshFamilyById(rotated.familyId);
+    clearRefreshCookie(req, res, sessionType);
+    throw httpError(401, 'This refresh session belongs to a different account type. Sign in again.');
   }
 
   let payload;
   let user;
   try {
-    if (rotated.parentId) {
+    if (sessionType === 'parent') {
       const parent = await runWithPlatformContext(() => queryOne(
         `select id, full_name, email, phone, status, email_verified_at
            from parent_accounts where id = $1`,
@@ -426,7 +442,7 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
         payload = { sub: parent.id, kind: 'parent' };
         user = { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone || '', role: 'parent' };
       }
-    } else if (rotated.schoolId && rotated.membershipId) {
+    } else if (sessionType === 'school_member') {
       const account = await runWithPlatformContext(() => queryOne(
         `select u.id, u.name, u.email, u.phone, u.status,
                 u.preferred_language as "preferredLanguage",
@@ -449,7 +465,7 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
           preferredLanguage: account.preferredLanguage || 'en', isPlatformAdmin: false,
         };
       }
-    } else if (rotated.userId) {
+    } else {
       const account = await runWithPlatformContext(() => queryOne(
         `select u.id, u.name, u.email, u.phone, u.status, pa.status as "platformStatus"
            from users u join platform_admins pa on pa.user_id = u.id
@@ -462,29 +478,30 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
       }
     }
   } catch (error) {
-    setRefreshCookie(req, res, rotated.token);
+    setRefreshCookie(req, res, rotated.token, sessionType);
     console.error('Refresh account validation failed:', error.message);
     throw httpError(503, 'Your session could not be renewed right now. Please retry.');
   }
 
   if (!payload) {
     await revokeRefreshFamilyById(rotated.familyId);
-    clearRefreshCookie(req, res);
+    clearRefreshCookie(req, res, sessionType);
     throw httpError(401, 'Your account or school membership is no longer active. Sign in again.');
   }
 
-  setRefreshCookie(req, res, rotated.token);
+  setRefreshCookie(req, res, rotated.token, sessionType);
   res.json({ token: createAccessToken(jwt, payload), user });
 });
 
 router.post('/logout', async (req, res) => {
-  if (req.get('x-nextech-refresh') !== '1') {
-    clearRefreshCookie(req, res);
+  const sessionType = req.get('x-nextech-session-type');
+  if (!['school_member', 'platform_admin', 'parent'].includes(sessionType)
+      || req.get('x-nextech-refresh') !== '1') {
     throw httpError(403, 'A trusted application logout request is required.');
   }
-  const rawToken = readRefreshCookie(req);
+  const rawToken = readRefreshCookie(req, sessionType);
   if (rawToken) await revokeRefreshFamilyByToken(rawToken);
-  clearRefreshCookie(req, res);
+  clearRefreshCookie(req, res, sessionType);
   res.json({ ok: true });
 });
 
