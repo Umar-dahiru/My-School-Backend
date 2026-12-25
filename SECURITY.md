@@ -68,7 +68,7 @@ On the Nextech Neon project, the Cloudflare Worker connection role `nextech_work
 
 The current Nextech React dev site is configured to use the Cloudflare Worker API. Render service inventory also shows older API services still active, including `My-School-BackendI` on the GitHub `main` branch and legacy service(s) on `ibnu-abbas` / `smartschool-deployment`. The current React site's API configuration does not reference the `My-School-BackendI` URL. Render exposes the presence of `DATABASE_URL` but not its value, so the database project and database role used by those services could not be verified. Do not assume they share the Nextech database or that they are safe to disable. They were not modified during this audit. Confirm ownership and intended use before suspending or deleting any of them.
 
-The `academic_coordinator` membership value exists in the schema, but its permission matrix is not yet defined. Class, student, dashboard, and activity routes now fail closed for that role instead of inheriting broad administrator-style reads. Do not assign this role for operational use until its intended read/write scope is approved and implemented.
+The `academic_coordinator` membership value exists in the schema, but its permission matrix is not yet defined. Class, student, dashboard, activity, assessment, result, and exam routes now fail closed for that role instead of inheriting broad administrator-style reads. Do not assign this role for operational use until its intended read/write scope is approved and implemented.
 
 ## Known security-policy differences
 - JWT expiry still defaults to 8 hours; the target remains 15-minute access plus 7-day refresh. Refresh-token rotation and session revocation are not implemented.
