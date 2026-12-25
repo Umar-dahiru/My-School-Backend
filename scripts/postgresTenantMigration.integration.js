@@ -1183,6 +1183,7 @@ async function main() {
             ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             ...(token ? { authorization: 'Bearer ' + token } : {}),
             ...(origin ? { origin } : {}),
+            'x-forwarded-proto': 'https',
             ...(clientIp ? { 'x-forwarded-for': clientIp } : {}),
             ...(cookie ? { cookie } : {}),
             ...(refreshHeader ? { 'x-nextech-refresh': '1' } : {}),
@@ -1213,6 +1214,9 @@ async function main() {
         const loginACookie = loginA.headers.get('set-cookie')?.split(';')[0];
         assert.match(loginACookie || '', /^nextech_refresh=/, 'School login must set the HttpOnly refresh cookie.');
         assert.match(loginA.headers.get('set-cookie') || '', /HttpOnly/i);
+        assert.match(loginA.headers.get('set-cookie') || '', /Secure/i);
+        assert.match(loginA.headers.get('set-cookie') || '', /SameSite=None/i);
+        assert.match(loginA.headers.get('set-cookie') || '', /Partitioned/i);
         const accessPayload = JSON.parse(Buffer.from(loginA.body.token.split('.')[1], 'base64url').toString('utf8'));
         assert.equal(accessPayload.exp - accessPayload.iat, 15 * 60, 'Access tokens must expire after 15 minutes.');
 
