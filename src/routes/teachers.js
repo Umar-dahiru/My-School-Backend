@@ -10,6 +10,7 @@ import { logActivity } from '../utils/activity.js';
 import { SqlFilter, emptyToNull } from '../utils/filters.js';
 import { assertNotActivePlatformAdmin } from '../utils/membership.js';
 import { resolveInitialTeacherPassword } from '../utils/teacherCredentials.js';
+import { normalizePhone } from '../utils/phone.js';
 
 const router = Router();
 
@@ -23,7 +24,13 @@ const optionalDate = z.preprocess(
 const teacherSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().email().transform((email) => email.toLowerCase()),
-  phone: z.string().trim().min(1),
+  phone: z.string().trim().min(1).max(40)
+    .superRefine((value, context) => {
+      if (!normalizePhone(value)) {
+        context.addIssue({ code: 'custom', message: 'Enter a valid Nigerian mobile number.' });
+      }
+    })
+    .transform((value) => normalizePhone(value)),
   gender: z.enum(['Male', 'Female']).optional(),
   qualification: z.string().trim().default(''),
   employmentDate: optionalDate,
@@ -151,6 +158,12 @@ router.post('/', requireFeature('teacher_management'), async (req, res) => {
          returning id, name, email, phone, status`,
         [teacher.name, teacher.email, passwordHash, teacher.phone]
       )).rows[0];
+    } else if (!user.phone) {
+      const updated = await client.query(
+        "update users set phone = $1 where id = $2 and (phone is null or phone = '') returning phone",
+        [teacher.phone, user.id]
+      );
+      if (updated.rows[0]) user.phone = updated.rows[0].phone;
     }
 
     await assertNotActivePlatformAdmin(client, user.id);
@@ -206,6 +219,11 @@ router.put('/:id', async (req, res) => {
     if (existing.email.toLowerCase() !== teacher.email) {
       throw httpError(409, 'Email is a global sign-in identity and cannot be changed from one school profile.');
     }
+
+    await client.query(
+      "update users set phone = $1 where id = $2 and (phone is null or phone = '')",
+      [teacher.phone, req.params.id]
+    );
 
     await client.query(
       `insert into school_teacher_profiles
