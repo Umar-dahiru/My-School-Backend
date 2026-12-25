@@ -62,6 +62,8 @@ The dev implementation now uses 15-minute signed access tokens and 7-day opaque 
 
 Implementation is in progress on `dev`. Do not treat the feature as deployed or browser-verified until backend/frontend CI, Cloudflare deployment, and live refresh/logout/replay checks pass.
 
+The `academic_coordinator` membership value exists in the schema, but its permission matrix is not yet defined. Class, student, dashboard, and activity routes now fail closed for that role instead of inheriting broad administrator-style reads. Do not assign this role for operational use until its intended read/write scope is approved and implemented.
+
 ## Known security-policy differences
 - JWT expiry still defaults to 8 hours; the target remains 15-minute access plus 7-day refresh. Refresh-token rotation and session revocation are not implemented.
 - School and platform login are limited to 5 requests per client IP per minute.
