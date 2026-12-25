@@ -119,7 +119,7 @@ export async function authenticate(req, _res, next) {
   return runWithTenantContext(membership.schoolId, () => {
     req.user = user;
     return next();
-  });
+  }, membership.id);
 }
 
 export function requireSchoolMembership(req, _res, next) {
