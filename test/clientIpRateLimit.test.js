@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clientIpKeyGenerator } from '../src/utils/clientIp.js';
-import { PARENT_AUTH_RATE_LIMIT_OPTIONS } from '../src/routes/parentAuth.js';
+import { PARENT_AUTH_RATE_LIMIT_OPTIONS, PARENT_EMAIL_VERIFICATION_POLICY } from '../src/routes/parentAuth.js';
 
 test('uses Cloudflare edge client IPv4 when the Worker bridge has no req.ip', () => {
   const previous = process.env.CLOUDFLARE_WORKER;
@@ -47,4 +47,11 @@ test('all Parent Portal auth and recovery limiters use the Cloudflare-aware clie
     assert.equal(options.standardHeaders, true);
     assert.equal(options.legacyHeaders, false);
   }
+});
+
+test('Parent email verification uses the documented ten-minute, three-attempt policy', () => {
+  assert.deepEqual(PARENT_EMAIL_VERIFICATION_POLICY, {
+    expiresMinutes: 10,
+    maxAttempts: 3,
+  });
 });
