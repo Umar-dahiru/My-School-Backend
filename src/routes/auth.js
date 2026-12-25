@@ -423,7 +423,8 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
          from users u
          join school_memberships sm on sm.user_id = u.id
          join schools s on s.id = sm.school_id
-        where u.id = $1 and sm.id = $2 and sm.school_id = $3`,
+        where u.id = $1 and sm.id = $2 and sm.school_id = $3
+          and not exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')`,
       [rotated.userId, rotated.membershipId, rotated.schoolId],
     ));
     if (account?.status === 'active' && account.membershipStatus === 'active' && account.schoolStatus === 'active') {
@@ -445,7 +446,7 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
     ));
     if (account?.status === 'active' && account.platformStatus === 'active') {
       payload = { sub: account.id, role: 'platform_admin', kind: 'platform_admin' };
-      user = { ...account, role: 'platform_admin', isPlatformAdmin: true };
+      user = { id: account.id, name: account.name, email: account.email, phone: account.phone || '', role: 'platform_admin', isPlatformAdmin: true };
     }
   }
 
@@ -460,6 +461,10 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
 });
 
 router.post('/logout', async (req, res) => {
+  if (req.get('x-nextech-refresh') !== '1') {
+    clearRefreshCookie(req, res);
+    throw httpError(403, 'A trusted application logout request is required.');
+  }
   const rawToken = readRefreshCookie(req);
   if (rawToken) await revokeRefreshFamilyByToken(rawToken);
   clearRefreshCookie(req, res);
