@@ -10,6 +10,9 @@ test('school-wide student, class, dashboard, and activity views fail closed for 
     '../src/routes/students.js',
     '../src/routes/dashboard.js',
     '../src/routes/activity.js',
+    '../src/routes/assessments.js',
+    '../src/routes/results.js',
+    '../src/routes/exams.js',
   ]) {
     assert.match(source(path), /router\.use\(requireRole\('admin', 'teacher'\)\)/, path);
   }
