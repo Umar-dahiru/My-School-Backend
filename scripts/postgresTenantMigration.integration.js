@@ -1169,7 +1169,7 @@ async function main() {
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
-      const request = async (route, { method = 'GET', body, token, origin, clientIp } = {}) => {
+      const request = async (route, { method = 'GET', body, token, origin, clientIp, cookie, refreshHeader = false } = {}) => {
         const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
           method,
           headers: {
@@ -1177,6 +1177,8 @@ async function main() {
             ...(token ? { authorization: 'Bearer ' + token } : {}),
             ...(origin ? { origin } : {}),
             ...(clientIp ? { 'x-forwarded-for': clientIp } : {}),
+            ...(cookie ? { cookie } : {}),
+            ...(refreshHeader ? { 'x-nextech-refresh': '1' } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
@@ -1200,6 +1202,37 @@ async function main() {
         assert.equal(loginB.status, 200);
         assert.equal(loginA.headers.get('access-control-allow-origin'), 'https://tenant-a.nextech.test');
         assert.equal(loginB.headers.get('access-control-allow-origin'), 'https://tenant-b.nextech.test');
+        assert.equal(loginA.headers.get('access-control-allow-credentials'), 'true');
+        const loginACookie = loginA.headers.get('set-cookie')?.split(';')[0];
+        assert.match(loginACookie || '', /^nextech_refresh=/, 'School login must set the HttpOnly refresh cookie.');
+        assert.match(loginA.headers.get('set-cookie') || '', /HttpOnly/i);
+        const accessPayload = JSON.parse(Buffer.from(loginA.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(accessPayload.exp - accessPayload.iat, 15 * 60, 'Access tokens must expire after 15 minutes.');
+
+        const refreshA = await request('/api/auth/refresh', {
+          method: 'POST',
+          cookie: loginACookie,
+          refreshHeader: true,
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(refreshA.status, 200, 'A valid refresh cookie must rotate successfully.');
+        assert.ok(refreshA.body.token);
+        const rotatedCookie = refreshA.headers.get('set-cookie')?.split(';')[0];
+        assert.ok(rotatedCookie && rotatedCookie !== loginACookie, 'Refresh must rotate the opaque cookie.');
+        const replayedRefresh = await request('/api/auth/refresh', {
+          method: 'POST',
+          cookie: loginACookie,
+          refreshHeader: true,
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(replayedRefresh.status, 401, 'Reusing a rotated refresh token must be rejected.');
+        const familyRevokedRefresh = await request('/api/auth/refresh', {
+          method: 'POST',
+          cookie: rotatedCookie,
+          refreshHeader: true,
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(familyRevokedRefresh.status, 401, 'Refresh-token replay must revoke the complete session family.');
         const unknownDomainLogin = await request('/api/auth/login', {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
