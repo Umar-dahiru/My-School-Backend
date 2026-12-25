@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
+import { requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
@@ -11,6 +12,7 @@ import { SCORE_FIELDS, isOpenForEntry } from '../utils/sheetRules.js';
 import { SqlFilter, getPagination } from '../utils/filters.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 
 // ---------------------------------------------------------------
