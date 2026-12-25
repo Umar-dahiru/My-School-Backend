@@ -61,7 +61,18 @@ const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit:
 const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
-const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+export const AUTH_REFRESH_RATE_LIMIT_OPTIONS = Object.freeze({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const token = readRefreshCookie(req) || 'missing-refresh-cookie';
+    const tokenKey = createHash('sha256').update(token).digest('hex');
+    return `${clientIpKeyGenerator(req)}:${tokenKey}`;
+  },
+});
+const refreshLimiter = rateLimit(AUTH_REFRESH_RATE_LIMIT_OPTIONS);
 const hashResetToken = (token) => createHash('sha256').update(token).digest('hex');
 
 export function requireNonParentAccount(req, _res, next) {
