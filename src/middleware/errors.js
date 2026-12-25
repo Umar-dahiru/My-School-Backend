@@ -81,9 +81,10 @@ export function errorHandler(error, req, res, _next) {
 
   // PostgreSQL: duplicate value
   if (error.code === '23505') {
+    // PostgreSQL detail strings can contain conflicting key values. Keep
+    // them in server-side diagnostics only; never echo them to API clients.
     return res.status(409).json({
       error: DUPLICATE_MESSAGES[error.constraint] || 'That value already exists (duplicate).',
-      details: error.detail,
     });
   }
 
