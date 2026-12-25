@@ -74,6 +74,7 @@ Legend: **Allow** = intended authority; **Limited** = only within assigned/linke
 - Teacher management uses school memberships and school-specific profiles.
 - Some route handlers have additional `adminOnly` or assignment checks.
 - Dedicated SaaS admin endpoints and a full permission matrix enforcement test suite remain incomplete.
+- Until product-owner approval defines the Academic Coordinator permission set, the current implementation fails closed for this role on broad class, student, dashboard, activity, assessment, result, and exam routes. This is a temporary safe default, not the final proposed permission model.
 
 ## 5. Approval required
 
