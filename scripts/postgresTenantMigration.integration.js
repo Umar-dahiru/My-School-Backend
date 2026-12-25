@@ -1465,6 +1465,19 @@ async function main() {
         assert.ok(!studentsB.body.data.some((row) => row.id === createdStudent.body.id));
         assert.ok(studentsB.body.data.some((row) => row.id === createdStudentB.body.id));
 
+        const foreignStudentRead = await request('/api/students/' + createdStudent.body.id, { token: loginB.body.token });
+        assert.equal(foreignStudentRead.status, 404, 'A school cannot fetch another tenant student by guessed ID.');
+        const foreignClassRead = await request('/api/classes/' + schoolClassA.id, { token: loginB.body.token });
+        assert.ok([403, 404].includes(foreignClassRead.status), 'A school cannot fetch another tenant class by guessed ID.');
+        const foreignStudentDelete = await request('/api/students/' + createdStudent.body.id, {
+          method: 'DELETE',
+          token: loginB.body.token,
+        });
+        assert.equal(foreignStudentDelete.status, 404, 'A school cannot delete another tenant student by guessed ID.');
+        const studentsAAfterForeignDelete = await request('/api/students', { token: loginA.body.token });
+        assert.ok(studentsAAfterForeignDelete.body.data.some((row) => row.id === createdStudent.body.id),
+          'A rejected cross-tenant delete must leave the owning school's student intact.');
+
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
