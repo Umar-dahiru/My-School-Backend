@@ -67,8 +67,8 @@ test('public school registration rate limit uses the Cloudflare-aware client IP 
 test('refresh limiter isolates sessions behind a shared school NAT', () => {
   const request = (cookie) => ({
     ip: '203.0.113.10',
-    headers: { cookie: `nextech_refresh=${cookie}` },
-    get() { return null; },
+    headers: { cookie: `nextech_refresh_school=${cookie}` },
+    get(name) { return name === 'x-nextech-session-type' ? 'school_member' : null; },
   });
   const first = AUTH_REFRESH_RATE_LIMIT_OPTIONS.keyGenerator(request('session-one'));
   const second = AUTH_REFRESH_RATE_LIMIT_OPTIONS.keyGenerator(request('session-two'));
