@@ -38,3 +38,13 @@ test('uses a safe shared fallback only when no client IP is available', () => {
   const req = { ip: undefined, socket: {}, get() { return null; } };
   assert.equal(clientIpKeyGenerator(req), 'unknown');
 });
+
+import { PARENT_AUTH_RATE_LIMIT_OPTIONS } from '../src/routes/parentAuth.js';
+
+test('all Parent Portal auth and recovery limiters use the Cloudflare-aware client IP key', () => {
+  for (const [name, options] of Object.entries(PARENT_AUTH_RATE_LIMIT_OPTIONS)) {
+    assert.equal(options.keyGenerator, clientIpKeyGenerator, `${name} limiter must key by the real client IP`);
+    assert.equal(options.standardHeaders, true);
+    assert.equal(options.legacyHeaders, false);
+  }
+});
