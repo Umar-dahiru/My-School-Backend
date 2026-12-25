@@ -104,13 +104,13 @@ export function runWithPlatformContext(callback) {
   return tenantContext.run({ platformAuth: true }, callback);
 }
 
-export function runWithTenantContext(schoolId, callback) {
+export function runWithTenantContext(schoolId, callback, userId = null) {
   if (!schoolId) throw new TypeError('A school ID is required for tenant context.');
   const current = currentTenantId();
   if (current && current !== schoolId) {
     throw new Error('Attempted to switch school context inside an active request.');
   }
-  return tenantContext.run({ schoolId }, callback);
+  return tenantContext.run({ schoolId, ...(userId ? { userId } : {}) }, callback);
 }
 
 async function withRetry(run) {
@@ -133,6 +133,7 @@ async function queryInContextTransaction(text, params, context) {
     await client.query('BEGIN');
     if (context.schoolId) {
       await client.query("select set_config('app.tenant_id', $1, true)", [context.schoolId]);
+      if (context.userId) await client.query("select set_config('app.user_id', $1, true)", [context.userId]);
       if (context.identityLookup) {
         await client.query("select set_config('app.identity_lookup', 'true', true)");
       }
@@ -173,6 +174,9 @@ export async function transaction(callback) {
     await client.query('BEGIN');
     if (schoolId) {
       await client.query("select set_config('app.tenant_id', $1, true)", [schoolId]);
+      if (tenantContext.getStore()?.userId) {
+        await client.query("select set_config('app.user_id', $1, true)", [tenantContext.getStore().userId]);
+      }
       if (tenantContext.getStore()?.identityLookup) {
         await client.query("select set_config('app.identity_lookup', 'true', true)");
       }
