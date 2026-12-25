@@ -189,7 +189,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   if (mode === 'multiple') {
     const challengeToken = jwt.sign(
       { sub: account.id, kind: 'school_selection' },
-      config.jwtSecret,
+      `${config.jwtSecret}:${account.password_hash}`,
       { expiresIn: '5m' }
     );
     return res.json({
@@ -206,13 +206,35 @@ router.post('/choose-school', loginLimiter, async (req, res) => {
   const parsed = chooseSchoolSchema.safeParse(req.body);
   if (!parsed.success) throw httpError(401, SCHOOL_LOGIN_ERROR);
 
+  const decoded = jwt.decode(parsed.data.challengeToken);
+  if (!decoded || typeof decoded !== 'object' || decoded.kind !== 'school_selection' || !decoded.sub) {
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+  const challengeAccount = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.password_hash
+       from users u
+      where u.id = $1 and u.status = 'active'
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [decoded.sub]
+  ));
+  if (!challengeAccount) throw httpError(401, SCHOOL_LOGIN_ERROR);
+
   let challenge;
   try {
-    challenge = jwt.verify(parsed.data.challengeToken, config.jwtSecret);
+    // Binding the signature key to the current password hash invalidates an
+    // outstanding school-selection challenge after a password reset/change.
+    challenge = jwt.verify(
+      parsed.data.challengeToken,
+      `${config.jwtSecret}:${challengeAccount.password_hash}`
+    );
   } catch {
     throw httpError(401, SCHOOL_LOGIN_ERROR);
   }
-  if (!challenge || challenge.kind !== 'school_selection' || !challenge.sub) {
+  if (!challenge || challenge.kind !== 'school_selection' || challenge.sub !== challengeAccount.id) {
     throw httpError(401, SCHOOL_LOGIN_ERROR);
   }
 
