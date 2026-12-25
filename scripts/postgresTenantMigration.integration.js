@@ -1176,7 +1176,7 @@ async function main() {
       const httpServer = app.listen(0, '127.0.0.1');
       await new Promise((resolve) => httpServer.once('listening', resolve));
       const address = httpServer.address();
-      const request = async (route, { method = 'GET', body, token, origin, clientIp, cookie, refreshHeader = false } = {}) => {
+      const request = async (route, { method = 'GET', body, token, origin, clientIp, cookie, refreshHeader = false, sessionType } = {}) => {
         const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
           method,
           headers: {
@@ -1187,6 +1187,7 @@ async function main() {
             ...(clientIp ? { 'x-forwarded-for': clientIp } : {}),
             ...(cookie ? { cookie } : {}),
             ...(refreshHeader ? { 'x-nextech-refresh': '1' } : {}),
+            ...(sessionType ? { 'x-nextech-session-type': sessionType } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
@@ -1212,7 +1213,7 @@ async function main() {
         assert.equal(loginB.headers.get('access-control-allow-origin'), 'https://tenant-b.nextech.test');
         assert.equal(loginA.headers.get('access-control-allow-credentials'), 'true');
         const loginACookie = loginA.headers.get('set-cookie')?.split(';')[0];
-        assert.match(loginACookie || '', /^nextech_refresh=/, 'School login must set the HttpOnly refresh cookie.');
+        assert.match(loginACookie || '', /^nextech_refresh_school=/, 'School login must set the HttpOnly refresh cookie.');
         assert.match(loginA.headers.get('set-cookie') || '', /HttpOnly/i);
         assert.match(loginA.headers.get('set-cookie') || '', /Secure/i);
         assert.match(loginA.headers.get('set-cookie') || '', /SameSite=None/i);
@@ -1224,6 +1225,8 @@ async function main() {
           method: 'POST',
           cookie: loginACookie,
           refreshHeader: true,
+          sessionType: 'school_member',
+          sessionType: 'school_member',
           origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(refreshA.status, 200, 'A valid refresh cookie must rotate successfully.');
@@ -1241,6 +1244,7 @@ async function main() {
           method: 'POST',
           cookie: rotatedCookie,
           refreshHeader: true,
+          sessionType: 'school_member',
           origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(familyRevokedRefresh.status, 401, 'Refresh-token replay must revoke the complete session family.');
@@ -1249,6 +1253,7 @@ async function main() {
           method: 'POST',
           cookie: loginBCookie,
           refreshHeader: true,
+          sessionType: 'school_member',
           origin: 'https://tenant-b.nextech.test',
         });
         assert.equal(logoutB.status, 200, 'Logout must revoke the refresh-token family.');
@@ -1269,7 +1274,7 @@ async function main() {
         assert.equal(platformLoginResult.status, 200, 'Platform login must create a refresh session.');
         const platformCookie = platformLoginResult.headers.get('set-cookie')?.split(';')[0];
         const platformRefresh = await request('/api/auth/refresh', {
-          method: 'POST', cookie: platformCookie, refreshHeader: true, origin: 'https://tenant-a.nextech.test',
+          method: 'POST', cookie: platformCookie, refreshHeader: true, sessionType: 'platform_admin', origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(platformRefresh.status, 200, 'Platform refresh must rotate successfully.');
         const platformPayload = JSON.parse(Buffer.from(platformRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
@@ -1284,7 +1289,7 @@ async function main() {
         assert.equal(parentLogin.status, 200, 'Parent login must create a refresh session.');
         const parentCookie = parentLogin.headers.get('set-cookie')?.split(';')[0];
         const parentRefresh = await request('/api/auth/refresh', {
-          method: 'POST', cookie: parentCookie, refreshHeader: true, origin: 'https://tenant-a.nextech.test',
+          method: 'POST', cookie: parentCookie, refreshHeader: true, sessionType: 'parent', origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(parentRefresh.status, 200, 'Parent refresh must rotate successfully.');
         const parentPayload = JSON.parse(Buffer.from(parentRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
