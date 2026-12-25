@@ -23,6 +23,7 @@ export function notFound(_req, _res, next) {
 const DUPLICATE_MESSAGES = {
   students_admission_no_key: 'That admission number is already used by another student.',
   users_email_unique: 'That email address is already used by another account.',
+  users_phone_unique: 'That phone number is already linked to another account.',
   classes_name_key: 'A class with that name already exists.',
   subjects_name_key: 'A subject with that name already exists.',
   subjects_code_key: 'A subject with that code already exists.',
