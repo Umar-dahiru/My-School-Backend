@@ -1,0 +1,177 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { config } from '../config.js';
+import { runWithPlatformContext, transaction } from '../db.js';
+
+export const ACCESS_TOKEN_TTL = '15m';
+export const REFRESH_TOKEN_TTL_DAYS = 7;
+const REFRESH_COOKIE_NAME = 'nextech_refresh';
+const REFRESH_COOKIE_PATH = '/api/auth';
+const REFRESH_COOKIE_MAX_AGE = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+
+const hashToken = (value) => createHash('sha256').update(value).digest('hex');
+
+export function createAccessToken(jwt, payload) {
+  return jwt.sign(payload, config.jwtSecret, { expiresIn: ACCESS_TOKEN_TTL });
+}
+
+function cookieOptions(req) {
+  const secure = config.isProduction || req.secure || req.get('x-forwarded-proto') === 'https';
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? 'none' : 'lax',
+    path: REFRESH_COOKIE_PATH,
+    maxAge: REFRESH_COOKIE_MAX_AGE,
+  };
+}
+
+export function readRefreshCookie(req) {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() !== REFRESH_COOKIE_NAME) continue;
+    try { return decodeURIComponent(part.slice(separator + 1).trim()); }
+    catch { return null; }
+  }
+  return null;
+}
+
+export function setRefreshCookie(req, res, token) {
+  res.cookie(REFRESH_COOKIE_NAME, token, cookieOptions(req));
+}
+
+export function clearRefreshCookie(req, res) {
+  const { maxAge: _maxAge, ...options } = cookieOptions(req);
+  res.clearCookie(REFRESH_COOKIE_NAME, options);
+}
+
+export async function createRefreshSession({ userId = null, parentId = null, schoolId = null, membershipId = null }) {
+  const rawToken = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(rawToken);
+  const familyId = randomUUID();
+
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      `insert into auth_refresh_sessions
+        (family_id, user_id, parent_id, school_id, membership_id, token_hash, expires_at)
+       values ($1, $2, $3, $4, $5, $6, now() + ($7 * interval '1 day'))`,
+      [familyId, userId, parentId, schoolId, membershipId, tokenHash, REFRESH_TOKEN_TTL_DAYS],
+    );
+  }));
+
+  return rawToken;
+}
+
+export async function rotateRefreshSession(rawToken) {
+  if (!rawToken || rawToken.length > 256) return { status: 'invalid' };
+  const tokenHash = hashToken(rawToken);
+
+  return runWithPlatformContext(() => transaction(async (client) => {
+    const session = (await client.query(
+      `select id, family_id, user_id, parent_id, school_id, membership_id,
+              expires_at, revoked_at, replaced_by_hash
+         from auth_refresh_sessions
+        where token_hash = $1
+        for update`,
+      [tokenHash],
+    )).rows[0];
+
+    if (!session) return { status: 'invalid' };
+
+    if (session.revoked_at) {
+      if (session.replaced_by_hash) {
+        await client.query(
+          'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where family_id = $1',
+          [session.family_id],
+        );
+        return { status: 'reused', familyId: session.family_id };
+      }
+      return { status: 'invalid' };
+    }
+
+    if (new Date(session.expires_at).getTime() <= Date.now()) {
+      await client.query(
+        'update auth_refresh_sessions set revoked_at = now() where id = $1 and revoked_at is null',
+        [session.id],
+      );
+      return { status: 'expired', familyId: session.family_id };
+    }
+
+    const nextToken = randomBytes(32).toString('base64url');
+    const nextHash = hashToken(nextToken);
+    const updated = await client.query(
+      `update auth_refresh_sessions
+          set revoked_at = now(), replaced_by_hash = $2, last_used_at = now()
+        where id = $1 and revoked_at is null
+        returning id`,
+      [session.id, nextHash],
+    );
+    if (updated.rowCount !== 1) return { status: 'invalid' };
+
+    await client.query(
+      `insert into auth_refresh_sessions
+        (family_id, user_id, parent_id, school_id, membership_id, token_hash, expires_at)
+       values ($1, $2, $3, $4, $5, $6, now() + ($7 * interval '1 day'))`,
+      [session.family_id, session.user_id, session.parent_id, session.school_id,
+        session.membership_id, nextHash, REFRESH_TOKEN_TTL_DAYS],
+    );
+
+    return {
+      status: 'rotated',
+      token: nextToken,
+      familyId: session.family_id,
+      userId: session.user_id,
+      parentId: session.parent_id,
+      schoolId: session.school_id,
+      membershipId: session.membership_id,
+    };
+  }));
+}
+
+export async function revokeRefreshFamilyByToken(rawToken) {
+  if (!rawToken || rawToken.length > 256) return;
+  const tokenHash = hashToken(rawToken);
+  await runWithPlatformContext(() => transaction(async (client) => {
+    const session = (await client.query(
+      'select family_id from auth_refresh_sessions where token_hash = $1',
+      [tokenHash],
+    )).rows[0];
+    if (session) {
+      await client.query(
+        'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where family_id = $1',
+        [session.family_id],
+      );
+    }
+  }));
+}
+
+export async function revokeUserRefreshSessions(userId) {
+  if (!userId) return;
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where user_id = $1',
+      [userId],
+    );
+  }));
+}
+
+export async function revokeParentRefreshSessions(parentId) {
+  if (!parentId) return;
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where parent_id = $1',
+      [parentId],
+    );
+  }));
+}
+
+export async function revokeRefreshFamilyById(familyId) {
+  if (!familyId) return;
+  await runWithPlatformContext(() => transaction(async (client) => {
+    await client.query(
+      'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where family_id = $1',
+      [familyId],
+    );
+  }));
+}
