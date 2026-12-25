@@ -53,31 +53,38 @@ The dev implementation now uses 15-minute signed access tokens and 7-day opaque 
 - Refresh tokens are generated from 32 random bytes; only SHA-256 hashes are stored.
 - Refresh tokens rotate on use. Reuse of a rotated token revokes the complete session family.
 - Refresh tokens are delivered only in an HttpOnly, Partitioned cookie scoped to `/api/auth`; deployed cookies use Secure and SameSite=None for the cross-origin frontend/API arrangement.
-- Refresh requests require the `X-Nextech-Refresh: 1` header and are rate-limited.
+- Refresh and logout requests require the `X-Nextech-Refresh: 1` header. Refresh attempts are limited to 10 per 15 minutes per hashed refresh-session token and client IP, avoiding a shared-IP throttle for staff behind a school NAT.
 - Logout, password changes, and password resets revoke refresh sessions.
 - Refresh checks current account, school, and membership status before issuing a new access token.
 - The refresh-session table has forced RLS. Platform authentication context manages sessions; school-member request context can revoke only that member's own sessions.
-- Runtime database grants are explicit for `nextech_worker` and `nextech_api`. The Cloudflare Hyperdrive connection uses `nextech_worker`, which does not have BYPASSRLS.
+- Runtime database grants are explicit for `nextech_worker` and `nextech_api`. The Cloudflare Hyperdrive connection uses `nextech_worker`, which has `BYPASSRLS=false`. The separate `nextech_api` role has `BYPASSRLS=true` and is used by the Neon SQL connector; PostgreSQL membership metadata confirms `nextech_worker` is not a member of `nextech_api`. `nextech_api` is a member of `nextech_worker` with `INHERIT=false` and `SET=false`. Do not use `nextech_api` as an application connection role.
 - The migration is additive and included in the disposable PostgreSQL migration integration sequence.
 
-Implementation is in progress on `dev`. Do not treat the feature as deployed or browser-verified until backend/frontend CI, Cloudflare deployment, and live refresh/logout/replay checks pass.
+Implementation is deployed on `dev`. Backend CI run `51789148980` passed JavaScript/API tests, disposable PostgreSQL migration/RLS integration, and Worker bundle validation; Cloudflare dev deployment run `51789149004` passed. Frontend CI run `51788964769` passed syntax validation and the React production build; Render dev deployment commit `9df98ab2cf4cb8574bd06e762d0a830d4ca8f300` is live. The PostgreSQL integration suite exercises school, platform and parent login/refresh, token rotation, replay rejection, logout revocation, and secure cookie attributes. A real-browser check of cookie persistence and automatic renewal on the target mobile browser is still pending.
+
+
+## Additional Phase 6 remediations
+- Fixed the attendance edit-request decision SQL placeholder mismatch and added a pending-status update guard to prevent concurrent double-review; regression test added.
+- Restricted class, student, dashboard, activity, assessment, result, and exam routes to the explicitly supported school roles (admin and teacher). The academic_coordinator role now fails closed on these broad data routes until its permission matrix is defined.
+- Hardened both React and legacy cumulative-broadsheet CSV exports against spreadsheet formula injection by prefixing formula-leading cells with a text marker.
+- Reviewed the React app for raw HTML injection sinks; no dangerouslySetInnerHTML or innerHTML use was found in react-app. The legacy announcement rich-text path uses the custom HTML sanitizer before rendering.
 
 ## Infrastructure review — legacy Render API services
 
-On the Nextech Neon project, the Cloudflare Worker connection role `nextech_worker` was verified with `BYPASSRLS=false`. A separate role, `nextech_api`, has `BYPASSRLS=true`; its use by any legacy Render service could not be established because Render does not reveal `DATABASE_URL` values. Do not revoke that role's bypass attribute until all connection consumers are mapped, but treat any service using it as outside the tenant-RLS guarantee.
+On the Nextech Neon project, the Cloudflare Worker connection role `nextech_worker` was verified with `BYPASSRLS=false`. The separate `nextech_api` role has `BYPASSRLS=true` and is used by the Neon SQL connector. PostgreSQL confirms that `nextech_worker` is not a member of `nextech_api`, so the Worker cannot switch into that bypass role. Render does not reveal `DATABASE_URL` values, so the connection roles of older Render API services remain unverified. Do not use `nextech_api` for application traffic.
 
 The current Nextech React dev site is configured to use the Cloudflare Worker API. Render service inventory also shows older API services still active, including `My-School-BackendI` on the GitHub `main` branch and legacy service(s) on `ibnu-abbas` / `smartschool-deployment`. The current React site's API configuration does not reference the `My-School-BackendI` URL. Render exposes the presence of `DATABASE_URL` but not its value, so the database project and database role used by those services could not be verified. Do not assume they share the Nextech database or that they are safe to disable. They were not modified during this audit. Confirm ownership and intended use before suspending or deleting any of them.
 
 The `academic_coordinator` membership value exists in the schema, but its permission matrix is not yet defined. Class, student, dashboard, activity, assessment, result, and exam routes now fail closed for that role instead of inheriting broad administrator-style reads. Do not assign this role for operational use until its intended read/write scope is approved and implemented.
 
 ## Known security-policy differences
-- JWT expiry still defaults to 8 hours; the target remains 15-minute access plus 7-day refresh. Refresh-token rotation and session revocation are not implemented.
+- Access tokens now expire after 15 minutes. Rotating refresh sessions expire 7 days after the latest rotation; logout and password changes/resets revoke sessions.
 - School and platform login are limited to 5 requests per client IP per minute.
 - Parent email verification now expires after 10 minutes and permits at most 3 incorrect attempts.
 - Parent login remains limited to 20 requests per client IP per 15 minutes.
 - Current membership schema stores one role per school membership; the target supports multiple roles.
 - Payment-proof private storage is not configured.
-- Express rate-limit counters still use the default in-memory store. IP keys are now derived from Cloudflare's client-IP header in the Worker, but counters are not globally coordinated across Worker isolates; distributed enforcement remains unverified.
+- Express rate-limit counters still use the default in-memory store. IP keys are derived from Cloudflare's client-IP header, and refresh limits are additionally keyed by a hash of the refresh cookie, but counters are not globally coordinated across Worker isolates; distributed enforcement remains unverified.
 
 ## 14 December 2026 follow-up controls
 - Parent school-link visibility now uses the same subscription-state resolver as school APIs, including read-only grace after an active term expires. Regression tests cover grace, expired grace and Tier 1 trials.
@@ -124,11 +131,13 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Backend commit: 5b4b43f83e40e5d4219ead20b4e757c0f687f520.
 - Backend CI run 51772706762: JavaScript validation and automated tests, disposable PostgreSQL tenant/RLS integration, and Cloudflare Worker bundle validation all passed.
 - Cloudflare dev deployment run 51772706747: passed, including the workflow's deployed database-readiness smoke check.
-- No live Neon SQL, migration, production environment, or main branch operation was performed.
+- The additive refresh-session migration and its RLS policy were applied to the existing Neon database branch used by the dev Cloudflare Worker. That Neon branch is named `main`; it is the dev Worker database, not the GitHub `main` branch. No production database or GitHub `main` branch was changed.
 
 ### Remaining audit work
-- Complete the route-by-route role matrix and cross-tenant read/write tests; the current source review and representative PostgreSQL RLS integration do not prove every route.
+- Complete exhaustive route-by-route cross-tenant read/write testing; the current review and representative PostgreSQL integration do not prove every endpoint.
 - Verify rate-limit behaviour under multiple Cloudflare isolates. The current in-memory store is not a globally coordinated counter.
-- Decide the access-token / refresh-token and password-change session-revocation design before changing the current 8-hour JWT lifetime. This may require a schema change, so no such change has been made.
-- Complete the frontend security review and authenticated browser tests for school, parent and platform roles.
+- Perform a real-browser test of HttpOnly/Partitioned cookie persistence and automatic refresh on the target Android/mobile browser.
+- Map the database roles used by older Render API services before deciding whether any legacy service should be suspended or retired.
 - Keep payment-proof private storage and multi-role membership design as unresolved launch items.
+- The academic_coordinator permission matrix remains undefined; routes that expose school-wide academic records currently fail closed for this role.
+- School/platform access tokens remain in browser localStorage (parent access tokens in sessionStorage). The 15-minute lifetime limits exposure, but an XSS vulnerability could still steal an access token.
