@@ -1476,7 +1476,7 @@ async function main() {
         assert.equal(foreignStudentDelete.status, 404, 'A school cannot delete another tenant student by guessed ID.');
         const studentsAAfterForeignDelete = await request('/api/students', { token: loginA.body.token });
         assert.ok(studentsAAfterForeignDelete.body.data.some((row) => row.id === createdStudent.body.id),
-          'A rejected cross-tenant delete must leave the owning school's student intact.');
+          "A rejected cross-tenant delete must leave the owning school's student intact.");
 
         const platformLogin = await request('/api/auth/platform-login', {
           method: 'POST',
