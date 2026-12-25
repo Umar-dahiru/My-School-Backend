@@ -2,7 +2,7 @@ import { normalizePhone } from './phone.js';
 
 export const SCHOOL_LOGIN_ERROR = 'Invalid email or password.';
 
-const EMAIL_PATTERN = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Resolve one global staff identity using either a normalized email or a
