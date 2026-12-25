@@ -52,7 +52,7 @@ The dev implementation now uses 15-minute signed access tokens and 7-day opaque 
 
 - Refresh tokens are generated from 32 random bytes; only SHA-256 hashes are stored.
 - Refresh tokens rotate on use. Reuse of a rotated token revokes the complete session family.
-- Refresh tokens are delivered only in an HttpOnly cookie scoped to `/api/auth`; deployed cookies use Secure and SameSite=None for the cross-origin frontend/API arrangement.
+- Refresh tokens are delivered only in an HttpOnly, Partitioned cookie scoped to `/api/auth`; deployed cookies use Secure and SameSite=None for the cross-origin frontend/API arrangement.
 - Refresh requests require the `X-Nextech-Refresh: 1` header and are rate-limited.
 - Logout, password changes, and password resets revoke refresh sessions.
 - Refresh checks current account, school, and membership status before issuing a new access token.
