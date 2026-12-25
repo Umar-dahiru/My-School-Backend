@@ -17,6 +17,7 @@ const modules = [
 async function requestWithGate(module, gate) {
   let checkedKey = null;
   const app = express();
+  app.use((req, _res, next) => { req.user = { role: 'admin' }; next(); });
   app.use(module.path, module.create({
     requireFeature: (key) => {
       checkedKey = key;
