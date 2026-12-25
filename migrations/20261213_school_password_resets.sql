@@ -23,3 +23,8 @@ create policy school_password_resets_platform_only
   on school_password_resets
   using (current_setting('app.platform_auth', true) = 'true')
   with check (current_setting('app.platform_auth', true) = 'true');
+
+-- The active Cloudflare Worker connects as nextech_worker. Keep the table
+-- platform-context-only through RLS while granting the role the SQL privileges
+-- needed to execute the policy.
+GRANT SELECT, INSERT, UPDATE, DELETE ON school_password_resets TO nextech_worker;
