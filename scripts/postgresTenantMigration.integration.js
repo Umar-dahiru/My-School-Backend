@@ -1233,6 +1233,21 @@ async function main() {
           origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(familyRevokedRefresh.status, 401, 'Refresh-token replay must revoke the complete session family.');
+        const loginBCookie = loginB.headers.get('set-cookie')?.split(';')[0];
+        const logoutB = await request('/api/auth/logout', {
+          method: 'POST',
+          cookie: loginBCookie,
+          refreshHeader: true,
+          origin: 'https://tenant-b.nextech.test',
+        });
+        assert.equal(logoutB.status, 200, 'Logout must revoke the refresh-token family.');
+        const refreshAfterLogout = await request('/api/auth/refresh', {
+          method: 'POST',
+          cookie: loginBCookie,
+          refreshHeader: true,
+          origin: 'https://tenant-b.nextech.test',
+        });
+        assert.equal(refreshAfterLogout.status, 401, 'A logged-out refresh token must no longer work.');
         const unknownDomainLogin = await request('/api/auth/login', {
           method: 'POST',
           body: { email: 'tenant-login@nextech.test', password },
