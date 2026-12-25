@@ -1286,6 +1286,8 @@ async function main() {
           clientIp: '198.51.100.30',
         });
         assert.equal(platformLoginResult.status, 200, 'Platform login must create a refresh session.');
+        const platformLoginPayload = JSON.parse(Buffer.from(platformLoginResult.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(platformLoginPayload.exp - platformLoginPayload.iat, 15 * 60, 'Platform access tokens must expire after 15 minutes.');
         const platformCookie = platformLoginResult.headers.get('set-cookie')?.split(';')[0];
         assert.match(platformCookie || '', /^nextech_refresh_platform=/);
         const platformRefresh = await request('/api/auth/refresh', {
@@ -1302,6 +1304,8 @@ async function main() {
           clientIp: '198.51.100.31',
         });
         assert.equal(parentLogin.status, 200, 'Parent login must create a refresh session.');
+        const parentLoginPayload = JSON.parse(Buffer.from(parentLogin.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(parentLoginPayload.exp - parentLoginPayload.iat, 15 * 60, 'Parent access tokens must expire after 15 minutes.');
         const parentCookie = parentLogin.headers.get('set-cookie')?.split(';')[0];
         assert.match(parentCookie || '', /^nextech_refresh_parent=/);
         const parentRefresh = await request('/api/auth/refresh', {
