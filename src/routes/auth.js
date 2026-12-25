@@ -413,6 +413,10 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
   }
 
   const rotated = await rotateRefreshSession(rawToken);
+  if (rotated.status === 'recently_rotated') {
+    res.set('Retry-After', '1');
+    throw httpError(409, 'Another tab is renewing this session. Retry shortly.');
+  }
   if (rotated.status !== 'rotated') {
     clearRefreshCookie(req, res, sessionType);
     throw httpError(401, 'Your session has expired or was already used. Sign in again.');
