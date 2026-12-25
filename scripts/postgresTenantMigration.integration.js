@@ -287,9 +287,9 @@ async function main() {
       },
       'The Worker role must have CRUD privileges while forced RLS protects refresh sessions.',
     );
-    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\\.platform_auth/);
-    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\\.user_id/);
-    assert.match(refreshSessionSecurity.rows[0].check_policy, /app\\.user_id/);
+    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\.platform_auth/);
+    assert.match(refreshSessionSecurity.rows[0].using_policy, /app\.user_id/);
+    assert.match(refreshSessionSecurity.rows[0].check_policy, /app\.user_id/);
 
 
     // Exercise the public lookup with a synthetic fixture in this disposable database.
