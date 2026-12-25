@@ -7,6 +7,7 @@ import { httpError } from '../middleware/errors.js';
 import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { assertNotActivePlatformAdmin } from '../utils/membership.js';
+import { normalizePhone } from '../utils/phone.js';
 
 const router = Router();
 
@@ -14,10 +15,18 @@ const router = Router();
 // The global users table stores identities; school_memberships stores authority.
 router.use(adminOnly);
 
+const optionalNigerianPhoneSchema = z.string().trim().max(40).default('')
+  .superRefine((value, context) => {
+    if (value && !normalizePhone(value)) {
+      context.addIssue({ code: 'custom', message: 'Enter a valid Nigerian mobile number.' });
+    }
+  })
+  .transform((value) => normalizePhone(value));
+
 const newAdminSchema = z.object({
   name: z.string().trim().min(1, 'Required'),
   email: z.string().trim().email().transform((email) => email.toLowerCase()),
-  phone: z.string().trim().default(''),
+  phone: optionalNigerianPhoneSchema,
   password: z.string().min(8, 'Use at least 8 characters'),
 });
 
@@ -70,6 +79,12 @@ router.post('/', requireFeature('staff_management'), async (req, res) => {
          returning id, name, email, phone`,
         [admin.name, admin.email, passwordHash, admin.phone]
       )).rows[0];
+    } else if (!user.phone && admin.phone) {
+      const updated = await client.query(
+        "update users set phone = $1 where id = $2 and (phone is null or phone = '') returning phone",
+        [admin.phone, user.id]
+      );
+      if (updated.rows[0]) user.phone = updated.rows[0].phone;
     }
 
     await assertNotActivePlatformAdmin(client, user.id);
