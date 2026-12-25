@@ -1274,6 +1274,7 @@ async function main() {
         });
         assert.equal(platformLoginResult.status, 200, 'Platform login must create a refresh session.');
         const platformCookie = platformLoginResult.headers.get('set-cookie')?.split(';')[0];
+        assert.match(platformCookie || '', /^nextech_refresh_platform=/);
         const platformRefresh = await request('/api/auth/refresh', {
           method: 'POST', cookie: platformCookie, refreshHeader: true, sessionType: 'platform_admin', origin: 'https://tenant-a.nextech.test',
         });
@@ -1289,6 +1290,7 @@ async function main() {
         });
         assert.equal(parentLogin.status, 200, 'Parent login must create a refresh session.');
         const parentCookie = parentLogin.headers.get('set-cookie')?.split(';')[0];
+        assert.match(parentCookie || '', /^nextech_refresh_parent=/);
         const parentRefresh = await request('/api/auth/refresh', {
           method: 'POST', cookie: parentCookie, refreshHeader: true, sessionType: 'parent', origin: 'https://tenant-a.nextech.test',
         });
