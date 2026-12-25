@@ -664,6 +664,7 @@ async function main() {
     await client.query('grant usage on schema public to nextech_tenant_probe');
     await client.query('grant select, insert, update, delete on auth_refresh_sessions to nextech_tenant_probe');
     await client.query('grant select on parent_accounts to nextech_tenant_probe');
+    await client.query('grant select on parent_student_links to nextech_tenant_probe');
     await client.query('grant select, insert, update on schools, users, school_memberships to nextech_tenant_probe');
     await client.query('grant select on platform_admins to nextech_tenant_probe');
     await client.query('grant select, insert on school_code_history to nextech_tenant_probe');
