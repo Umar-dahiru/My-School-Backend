@@ -1,5 +1,7 @@
 # Nextech SMS — Tenant Isolation Audit
 
+> **Historical baseline:** This document records an earlier partial source review and is not the current audit status. Some listed findings (including attendance tenant predicates and refresh-session controls) have since been corrected or superseded. Use `SECURITY.md` on `dev` for the current Phase 6 status and evidence. Do not treat the old branch label or checklist below as current deployment state.
+
 **Status:** Partial static source review plus disposable PostgreSQL integration validation  
 **Branch:** `main`  
 **Audit type:** Repository inspection only; no database connection, migration execution, integration test, or deployment.
