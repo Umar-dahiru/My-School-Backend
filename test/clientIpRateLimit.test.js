@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clientIpKeyGenerator } from '../src/utils/clientIp.js';
+import { PARENT_AUTH_RATE_LIMIT_OPTIONS } from '../src/routes/parentAuth.js';
 
 test('uses Cloudflare edge client IPv4 when the Worker bridge has no req.ip', () => {
   const previous = process.env.CLOUDFLARE_WORKER;
@@ -39,7 +40,6 @@ test('uses a safe shared fallback only when no client IP is available', () => {
   assert.equal(clientIpKeyGenerator(req), 'unknown');
 });
 
-import { PARENT_AUTH_RATE_LIMIT_OPTIONS } from '../src/routes/parentAuth.js';
 
 test('all Parent Portal auth and recovery limiters use the Cloudflare-aware client IP key', () => {
   for (const [name, options] of Object.entries(PARENT_AUTH_RATE_LIMIT_OPTIONS)) {
