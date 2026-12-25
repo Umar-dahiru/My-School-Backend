@@ -53,3 +53,7 @@
 - Principal name and signature are existing per-section report settings; preserve the existing `reportSettings.levels[section]` response contract. Do not add database fields for template presentation.
 - Result sheets must not expose cumulative averages or introduce additional scoring, grading, ranking, or averaging calculations. QR verification remains gated by the existing Tier 3 setting.
 - No backend PDF/QR generation, new Workers, databases, dependencies, or Step 7 work.
+
+## Launch checklist (deferred security work)
+- Account-based automatic lockout after repeated wrong passwords is deferred and must not be implemented until explicitly approved. At launch, evaluate an in-memory account-aware rate limiter and lockout policy; do not add persistent lockout tables without approval.
+- The existing in-memory five-attempts-per-minute per-IP login rate limit remains active. It is not an account lockout.
