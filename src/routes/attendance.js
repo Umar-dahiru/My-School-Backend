@@ -411,16 +411,18 @@ router.patch('/requests/:id', adminOnly, async (req, res) => {
     throw httpError(409, `This request was already ${request.status}.`);
   }
 
-  await query(
+  const updated = await queryOne(
     `update attendance_edit_requests
-        set status = $2,
-            decided_by = $3,
+        set status = $3,
+            decided_by = $4,
             decided_at = now(),
-            decision_note = $4,
-            expires_at = case when $5::boolean then now() + make_interval(hours => $6::int) else null end
-      where school_id = $1 and id = $2`,
+            decision_note = $5,
+            expires_at = case when $6::boolean then now() + make_interval(hours => $7::int) else null end
+      where school_id = $1 and id = $2 and status = 'pending'
+      returning id`,
     [currentSchoolId(), request.id, approving ? 'approved' : 'rejected', req.user.id, input.note, approving, input.hours]
   );
+  if (!updated) throw httpError(409, 'This request was already reviewed. Refresh the page and try again.');
 
   await logActivity(
     req.user,
