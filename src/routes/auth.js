@@ -404,50 +404,56 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
 
   let payload;
   let user;
-  if (rotated.parentId) {
-    const parent = await runWithPlatformContext(() => queryOne(
-      `select id, full_name, email, phone, status, email_verified_at
-         from parent_accounts where id = $1`,
-      [rotated.parentId],
-    ));
-    if (parent?.status === 'active' && parent.email_verified_at) {
-      payload = { sub: parent.id, kind: 'parent' };
-      user = { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone || '', role: 'parent' };
+  try {
+    if (rotated.parentId) {
+      const parent = await runWithPlatformContext(() => queryOne(
+        `select id, full_name, email, phone, status, email_verified_at
+           from parent_accounts where id = $1`,
+        [rotated.parentId],
+      ));
+      if (parent?.status === 'active' && parent.email_verified_at) {
+        payload = { sub: parent.id, kind: 'parent' };
+        user = { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone || '', role: 'parent' };
+      }
+    } else if (rotated.schoolId && rotated.membershipId) {
+      const account = await runWithPlatformContext(() => queryOne(
+        `select u.id, u.name, u.email, u.phone, u.status,
+                u.preferred_language as "preferredLanguage",
+                sm.id as "membershipId", sm.role as "membershipRole", sm.status as "membershipStatus",
+                s.id as "schoolId", s.school_code as "schoolCode", s.name as "schoolName", s.status as "schoolStatus"
+           from users u
+           join school_memberships sm on sm.user_id = u.id
+           join schools s on s.id = sm.school_id
+          where u.id = $1 and sm.id = $2 and sm.school_id = $3
+            and not exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')`,
+        [rotated.userId, rotated.membershipId, rotated.schoolId],
+      ));
+      if (account?.status === 'active' && account.membershipStatus === 'active' && account.schoolStatus === 'active') {
+        const role = account.membershipRole === 'school_admin' ? 'admin' : account.membershipRole;
+        payload = { sub: account.id, role, schoolId: account.schoolId, membershipId: account.membershipId, kind: 'school_member' };
+        user = {
+          id: account.id, name: account.name, email: account.email, phone: account.phone || '',
+          role, membershipRole: account.membershipRole, membershipId: account.membershipId,
+          schoolId: account.schoolId, schoolCode: account.schoolCode, schoolName: account.schoolName,
+          preferredLanguage: account.preferredLanguage || 'en', isPlatformAdmin: false,
+        };
+      }
+    } else if (rotated.userId) {
+      const account = await runWithPlatformContext(() => queryOne(
+        `select u.id, u.name, u.email, u.phone, u.status, pa.status as "platformStatus"
+           from users u join platform_admins pa on pa.user_id = u.id
+          where u.id = $1`,
+        [rotated.userId],
+      ));
+      if (account?.status === 'active' && account.platformStatus === 'active') {
+        payload = { sub: account.id, role: 'platform_admin', kind: 'platform_admin' };
+        user = { id: account.id, name: account.name, email: account.email, phone: account.phone || '', role: 'platform_admin', isPlatformAdmin: true };
+      }
     }
-  } else if (rotated.schoolId && rotated.membershipId) {
-    const account = await runWithPlatformContext(() => queryOne(
-      `select u.id, u.name, u.email, u.phone, u.status,
-              u.preferred_language as "preferredLanguage",
-              sm.id as "membershipId", sm.role as "membershipRole", sm.status as "membershipStatus",
-              s.id as "schoolId", s.school_code as "schoolCode", s.name as "schoolName", s.status as "schoolStatus"
-         from users u
-         join school_memberships sm on sm.user_id = u.id
-         join schools s on s.id = sm.school_id
-        where u.id = $1 and sm.id = $2 and sm.school_id = $3
-          and not exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')`,
-      [rotated.userId, rotated.membershipId, rotated.schoolId],
-    ));
-    if (account?.status === 'active' && account.membershipStatus === 'active' && account.schoolStatus === 'active') {
-      const role = account.membershipRole === 'school_admin' ? 'admin' : account.membershipRole;
-      payload = { sub: account.id, role, schoolId: account.schoolId, membershipId: account.membershipId, kind: 'school_member' };
-      user = {
-        id: account.id, name: account.name, email: account.email, phone: account.phone || '',
-        role, membershipRole: account.membershipRole, membershipId: account.membershipId,
-        schoolId: account.schoolId, schoolCode: account.schoolCode, schoolName: account.schoolName,
-        preferredLanguage: account.preferredLanguage || 'en', isPlatformAdmin: false,
-      };
-    }
-  } else if (rotated.userId) {
-    const account = await runWithPlatformContext(() => queryOne(
-      `select u.id, u.name, u.email, u.phone, u.status, pa.status as "platformStatus"
-         from users u join platform_admins pa on pa.user_id = u.id
-        where u.id = $1`,
-      [rotated.userId],
-    ));
-    if (account?.status === 'active' && account.platformStatus === 'active') {
-      payload = { sub: account.id, role: 'platform_admin', kind: 'platform_admin' };
-      user = { id: account.id, name: account.name, email: account.email, phone: account.phone || '', role: 'platform_admin', isPlatformAdmin: true };
-    }
+  } catch (error) {
+    setRefreshCookie(req, res, rotated.token);
+    console.error('Refresh account validation failed:', error.message);
+    throw httpError(503, 'Your session could not be renewed right now. Please retry.');
   }
 
   if (!payload) {
