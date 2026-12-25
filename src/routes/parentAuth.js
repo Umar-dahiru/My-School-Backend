@@ -16,6 +16,11 @@ import { clientIpKeyGenerator } from '../utils/clientIp.js';
 
 const router = Router();
 
+export const PARENT_EMAIL_VERIFICATION_POLICY = Object.freeze({
+  expiresMinutes: 10,
+  maxAttempts: 3,
+});
+
 // Use the edge-provided client IP in Cloudflare Workers. The default Express
 // req.ip can resolve to the Worker bridge address and collapse all parents
 // into one rate-limit bucket (or fail to distinguish clients).
@@ -98,14 +103,14 @@ router.post('/parent-register', signupLimiter, async (req, res) => {
     );
     await client.query(
       `insert into parent_email_verifications (parent_id, code_hash, expires_at)
-        values ($1, $2, now() + interval '15 minutes')`,
-      [account.id, codeHash]
+        values ($1, $2, now() + ($3 * interval '1 minute'))`,
+      [account.id, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes]
     );
     return account;
   }));
 
   try {
-    const email = buildParentVerificationEmail({ code, expiresMinutes: 15 });
+    const email = buildParentVerificationEmail({ code, expiresMinutes: PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes });
     const result = await sendBlock({
       fromName: 'Nextech SMS',
       ...email,
@@ -135,16 +140,16 @@ router.post('/parent-verify-email', verifyLimiter, async (req, res) => {
          join parent_email_verifications v on v.parent_id = p.id
         where lower(p.email) = $1 and p.status = 'pending'
           and p.email_verified_at is null and v.code_hash = $2
-          and v.used_at is null and v.expires_at > now() and v.attempts < 10
+          and v.used_at is null and v.expires_at > now() and v.attempts < $3
         order by v.created_at desc limit 1 for update of v`,
-      [email, codeHash]
+      [email, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
     )).rows[0];
     if (!parent) {
       await client.query(
         `update parent_email_verifications v set attempts = attempts + 1
           from parent_accounts p where v.parent_id = p.id and lower(p.email) = $1
-          and v.used_at is null and v.expires_at > now() and v.attempts < 10`,
-        [email]
+          and v.used_at is null and v.expires_at > now() and v.attempts < $2`,
+        [email, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
       );
       return null;
     }
