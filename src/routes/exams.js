@@ -3,7 +3,7 @@ import { requireFeature as defaultRequireFeature } from '../utils/featureAccess.
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { z } from 'zod';
 import { query, queryOne, transaction, currentTenantId } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
 import { canTeach } from '../utils/access.js';
@@ -15,6 +15,7 @@ import { renderToBuffer, sendZip } from '../utils/pdfBuffer.js';
 export function createExamPapersRouter(dependencies = {}) {
   const { requireFeature = defaultRequireFeature } = dependencies;
   const router = Router();
+  router.use(requireRole('admin', 'teacher'));
 
   // This optional module is available only with an active school subscription.
   router.use(requireFeature(FEATURE_KEYS.EXAM_PAPERS));
