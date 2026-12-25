@@ -1255,14 +1255,14 @@ async function main() {
         });
         assert.equal(refreshAfterLogout.status, 401, 'A logged-out refresh token must no longer work.');
 
-        const platformLogin = await request('/api/auth/platform-login', {
+        const platformLoginResult = await request('/api/auth/platform-login', {
           method: 'POST',
           body: { email: 'platform-login@nextech.test', password },
           origin: 'https://tenant-a.nextech.test',
           clientIp: '198.51.100.30',
         });
-        assert.equal(platformLogin.status, 200, 'Platform login must create a refresh session.');
-        const platformCookie = platformLogin.headers.get('set-cookie')?.split(';')[0];
+        assert.equal(platformLoginResult.status, 200, 'Platform login must create a refresh session.');
+        const platformCookie = platformLoginResult.headers.get('set-cookie')?.split(';')[0];
         const platformRefresh = await request('/api/auth/refresh', {
           method: 'POST', cookie: platformCookie, refreshHeader: true, origin: 'https://tenant-a.nextech.test',
         });
