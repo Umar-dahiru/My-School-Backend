@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, queryOne, transaction } from '../db.js';
-import { adminOnly } from '../middleware/auth.js';
+import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { requireFeature, hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
@@ -12,6 +12,7 @@ import { electivesEnabledForLevel, getEducationLevelSettings } from '../utils/ed
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 
 // ---------------------------------------------------------------
