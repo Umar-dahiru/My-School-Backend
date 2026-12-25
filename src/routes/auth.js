@@ -7,11 +7,12 @@ import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, transaction, runWithTenantContext, runWithPlatformContext } from '../db.js';
-import { isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
+import { normalizePhone } from '../utils/phone.js';
+import { SCHOOL_LOGIN_ERROR, getSchoolLoginMode, normalizeSchoolLoginIdentifier, toSchoolChoices } from '../utils/schoolLogin.js';
 import { authenticate } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
 import { logActivity } from '../utils/activity.js';
-import { hostnameFromOrigin, resolveSchoolByHostname } from '../utils/schoolDomain.js';
+
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import {
   createAccessToken, createRefreshSession, readRefreshCookie, setRefreshCookie, clearRefreshCookie,
@@ -30,13 +31,16 @@ export const LOGIN_RATE_LIMIT = Object.freeze({
 const loginLimiter = rateLimit({
   ...LOGIN_RATE_LIMIT,
   keyGenerator: clientIpKeyGenerator,
-  message: { error: 'Too many login attempts. Try again in one minute.' },
+  message: { error: SCHOOL_LOGIN_ERROR },
 });
 
 const loginSchema = z.object({
-  schoolCode: z.string().trim().optional(),
-  email: z.string().trim().email().transform((email) => email.toLowerCase()),
-  password: z.string().min(1),
+  identifier: z.string().trim().min(1).max(254),
+  password: z.string().min(1).max(128),
+});
+const chooseSchoolSchema = z.object({
+  challengeToken: z.string().min(20).max(2048),
+  membershipId: z.string().uuid(),
 });
 
 const platformLoginSchema = z.object({
@@ -45,9 +49,16 @@ const platformLoginSchema = z.object({
 });
 
 const languageSchema = z.object({ preferredLanguage: z.enum(['en', 'ar']) });
+const optionalNigerianPhoneSchema = z.string().trim().max(40).default('')
+  .superRefine((value, context) => {
+    if (value && !normalizePhone(value)) {
+      context.addIssue({ code: 'custom', message: 'Enter a valid Nigerian mobile number.' });
+    }
+  })
+  .transform((value) => normalizePhone(value));
 const profileSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: z.string().trim().max(40).default(''),
+  phone: optionalNigerianPhoneSchema,
 });
 const passwordSchema = z.object({
   currentPassword: z.string(),
@@ -59,7 +70,7 @@ const forgotPlatformPasswordSchema = z.object({ email: z.string().trim().email()
 const resetPlatformPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const forgotSchoolPasswordLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
 const resetSchoolPasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
-const forgotSchoolPasswordSchema = z.object({ schoolCode: z.string().trim().min(1).max(40), email: z.string().trim().email().transform((email) => email.toLowerCase()) });
+const forgotSchoolPasswordSchema = z.object({ identifier: z.string().trim().min(1).max(254) });
 const resetSchoolPasswordSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 export const AUTH_REFRESH_RATE_LIMIT_OPTIONS = Object.freeze({
   windowMs: 15 * 60 * 1000,
@@ -84,53 +95,7 @@ export function requireNonParentAccount(req, _res, next) {
 }
 const DUMMY_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 
-router.post('/login', loginLimiter, async (req, res) => {
-  const { schoolCode: suppliedSchoolCode, email, password } = loginSchema.parse(req.body);
-  const normalizedCode = normalizeSchoolCode(suppliedSchoolCode || '');
-  let school = null;
-
-  if (suppliedSchoolCode) {
-    if (isValidSchoolCode(normalizedCode)) {
-      school = await runWithPlatformContext(() => queryOne(
-        "select id, school_code from schools where upper(school_code) = $1 and status = 'active'",
-        [normalizedCode]
-      ));
-    }
-  } else {
-    // Verified school domains remain supported as an optional routing method.
-    const hostname = hostnameFromOrigin(req.get('origin'));
-    school = hostname ? await resolveSchoolByHostname(hostname) : null;
-  }
-
-  if (!school) {
-    await bcrypt.compare(password, DUMMY_HASH);
-    throw httpError(401, 'Invalid school code, email or password.');
-  }
-
-  const account = await runWithTenantContext(school.id, () => queryOne(
-    `select u.id, u.name, u.email, u.password_hash, u.status,
-            u.preferred_language, sm.id as membership_id,
-            sm.role as membership_role, sm.status as membership_status,
-            s.id as school_id, s.school_code, s.name as school_name,
-            s.status as school_status
-       from schools s
-       join school_memberships sm on sm.school_id = s.id
-       join users u on u.id = sm.user_id
-      where s.id = $1 and lower(u.email) = $2
-        and not exists (
-          select 1 from platform_admins pa
-           where pa.user_id = u.id and pa.status = 'active'
-        )
-      limit 1`,
-    [school.id, email]
-  ));
-
-  const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
-  if (!account || !passwordMatches || account.status !== 'active' ||
-      account.membership_status !== 'active' || account.school_status !== 'active') {
-    throw httpError(401, 'Invalid school code, email or password.');
-  }
-
+async function completeSchoolLogin(req, res, account) {
   const role = account.membership_role === 'school_admin' ? 'admin' : account.membership_role;
   const user = {
     id: account.id,
@@ -163,8 +128,116 @@ router.post('/login', loginLimiter, async (req, res) => {
     membershipId: account.membership_id,
   });
   setRefreshCookie(req, res, refreshToken, 'school_member');
+  return res.json({ token, user });
+}
 
-  res.json({ token, user });
+router.post('/login', loginLimiter, async (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    await bcrypt.compare(String(req.body?.password ?? ''), DUMMY_HASH);
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+
+  const { identifier, password } = parsed.data;
+  const normalized = normalizeSchoolLoginIdentifier(identifier);
+  if (!normalized) {
+    await bcrypt.compare(password, DUMMY_HASH);
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+
+  const account = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.name, u.email, u.password_hash, u.status,
+            u.preferred_language
+       from users u
+      where ${normalized.type === 'email' ? 'lower(u.email) = $1' : 'u.phone = $1'}
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [normalized.value]
+  ));
+
+  const passwordMatches = await bcrypt.compare(password, account?.password_hash || DUMMY_HASH);
+  if (!account || !passwordMatches || account.status !== 'active') {
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+
+  // This query runs only after password verification, so school names and
+  // membership choices are never disclosed to an unauthenticated caller.
+  const memberships = await runWithPlatformContext(() => query(
+    `select sm.id as membership_id, sm.role as membership_role,
+            sm.school_id, s.school_code, s.name as school_name,
+            u.id, u.name, u.email, u.preferred_language
+       from school_memberships sm
+       join schools s on s.id = sm.school_id
+       join users u on u.id = sm.user_id
+      where sm.user_id = $1
+        and sm.status = 'active'
+        and s.status = 'active'
+        and u.status = 'active'
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      order by s.name, sm.id`,
+    [account.id]
+  ));
+
+  const mode = getSchoolLoginMode(memberships.rows);
+  if (mode === 'none') throw httpError(401, SCHOOL_LOGIN_ERROR);
+  if (mode === 'multiple') {
+    const challengeToken = jwt.sign(
+      { sub: account.id, kind: 'school_selection' },
+      config.jwtSecret,
+      { expiresIn: '5m' }
+    );
+    return res.json({
+      requiresSchoolSelection: true,
+      challengeToken,
+      schools: toSchoolChoices(memberships.rows),
+    });
+  }
+
+  return completeSchoolLogin(req, res, memberships.rows[0]);
+});
+
+router.post('/choose-school', loginLimiter, async (req, res) => {
+  const parsed = chooseSchoolSchema.safeParse(req.body);
+  if (!parsed.success) throw httpError(401, SCHOOL_LOGIN_ERROR);
+
+  let challenge;
+  try {
+    challenge = jwt.verify(parsed.data.challengeToken, config.jwtSecret);
+  } catch {
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+  if (!challenge || challenge.kind !== 'school_selection' || !challenge.sub) {
+    throw httpError(401, SCHOOL_LOGIN_ERROR);
+  }
+
+  const membership = await runWithPlatformContext(() => queryOne(
+    `select sm.id as membership_id, sm.role as membership_role,
+            sm.school_id, s.school_code, s.name as school_name,
+            u.id, u.name, u.email, u.preferred_language
+       from school_memberships sm
+       join schools s on s.id = sm.school_id
+       join users u on u.id = sm.user_id
+      where sm.id = $1
+        and sm.user_id = $2
+        and sm.status = 'active'
+        and s.status = 'active'
+        and u.status = 'active'
+        and not exists (
+          select 1 from platform_admins pa
+           where pa.user_id = u.id and pa.status = 'active'
+        )
+      limit 1`,
+    [parsed.data.membershipId, challenge.sub]
+  ));
+  if (!membership) throw httpError(401, SCHOOL_LOGIN_ERROR);
+
+  return completeSchoolLogin(req, res, membership);
 });
 
 /**
@@ -286,35 +359,35 @@ router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req
 });
 
 
-/** School-member recovery is scoped to the supplied active school code and membership. */
+/** School-member recovery resolves the global identity without requiring a school code. */
 router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, res) => {
-  const { schoolCode: suppliedCode, email } = forgotSchoolPasswordSchema.parse(req.body);
   const genericMessage = 'If an active school account matches those details, a password reset link will be sent shortly.';
-  const schoolCode = normalizeSchoolCode(suppliedCode);
-  if (!isValidSchoolCode(schoolCode)) return res.json({ message: genericMessage });
+  const parsed = forgotSchoolPasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.json({ message: genericMessage });
+
+  const normalized = normalizeSchoolLoginIdentifier(parsed.data.identifier);
+  if (!normalized) return res.json({ message: genericMessage });
   if (!isEmailConfigured() || !config.frontendUrl) {
     console.error('School password recovery unavailable: email provider or FRONTEND_URL is not configured.');
     return res.json({ message: genericMessage });
   }
 
-  const school = await runWithPlatformContext(() => queryOne(
-    "select id, school_code from schools where upper(school_code) = $1 and status = 'active' limit 1",
-    [schoolCode]
-  ));
-  if (!school) return res.json({ message: genericMessage });
-
-  const account = await runWithTenantContext(school.id, () => queryOne(
-    `select u.id, u.email
+  const account = await runWithPlatformContext(() => queryOne(
+    `select u.id, u.email, sm.school_id
        from users u
        join school_memberships sm on sm.user_id = u.id
-      where sm.school_id = $1 and lower(u.email) = $2
-        and u.status = 'active' and sm.status = 'active'
+       join schools s on s.id = sm.school_id
+      where ${normalized.type === 'email' ? 'lower(u.email) = $1' : 'u.phone = $1'}
+        and u.status = 'active'
+        and sm.status = 'active'
+        and s.status = 'active'
         and not exists (
           select 1 from platform_admins pa
            where pa.user_id = u.id and pa.status = 'active'
         )
+      order by sm.created_at, sm.id
       limit 1`,
-    [school.id, email]
+    [normalized.value]
   ));
   if (!account) return res.json({ message: genericMessage });
 
@@ -322,12 +395,12 @@ router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, 
   const tokenHash = hashResetToken(token);
   await runWithPlatformContext(() => transaction(async (client) => {
     await client.query(
-      "update school_password_resets set used_at = now() where user_id = $1 and school_id = $2 and used_at is null",
-      [account.id, school.id]
+      "update school_password_resets set used_at = now() where user_id = $1 and used_at is null",
+      [account.id]
     );
     await client.query(
       "insert into school_password_resets (user_id, school_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '30 minutes')",
-      [account.id, school.id, tokenHash]
+      [account.id, account.school_id, tokenHash]
     );
   }));
 
@@ -352,7 +425,7 @@ router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, 
     ));
     throw httpError(502, 'We could not confirm that the reset email was accepted by the email provider. Please try again later.');
   }
-  return res.json({ message: 'Password reset email accepted by the email provider.', deliveryAccepted: true, provider: config.email.provider });
+  return res.json({ message: genericMessage });
 });
 
 router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, res) => {
