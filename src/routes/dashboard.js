@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { query, queryOne } from '../db.js';
+import { requireRole } from '../middleware/auth.js';
 import { gradeForConfig, getLevelGradingConfig } from '../utils/gradingConfig.js';
 import { loadAttention } from '../utils/insights.js';
 
 const router = Router();
+router.use(requireRole('admin', 'teacher'));
 
 const GRADE_ORDER = ['A', 'B', 'C', 'D', 'E', 'F'];
 
