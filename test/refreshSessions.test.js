@@ -16,6 +16,9 @@ test('access and refresh token lifetimes match the approved policy', () => {
   assert.match(sessions, /expiresIn: ACCESS_TOKEN_TTL/);
   assert.match(sessions, /'HttpOnly'/);
   assert.match(sessions, /'Partitioned'/);
+  assert.match(sessions, /nextech_refresh_school/);
+  assert.match(sessions, /nextech_refresh_platform/);
+  assert.match(sessions, /nextech_refresh_parent/);
 });
 
 test('refresh tokens are random, hashed at rest, rotated, and replay revokes the family', () => {
@@ -32,6 +35,7 @@ test('all account login routes issue refresh sessions and the shared refresh end
   assert.match(auth, /createRefreshSession\(\{ userId: account\.id \}\)/);
   assert.match(parentAuth, /createRefreshSession\(\{ parentId: parent\.id \}\)/);
   assert.match(auth, /router\.post\('\/refresh'/);
+  assert.match(auth, /x-nextech-session-type/);
   assert.match(auth, /membershipStatus === 'active'/);
   assert.match(auth, /platformStatus === 'active'/);
   assert.match(auth, /parent\.email_verified_at/);
