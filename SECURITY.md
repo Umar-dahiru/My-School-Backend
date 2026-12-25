@@ -47,11 +47,13 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - [ ] Tier 2 fee categories and Paid/Owe status
 
 ## Known security-policy differences
-- Current JWT expiry defaults to 8 hours; the target is 15-minute access plus 7-day refresh.
-- Current school login limit is 20 attempts per 15 minutes; target is 5/minute/IP.
-- Current parent OTP is 15 minutes / up to 10 attempts; target is 10 minutes / 3 attempts.
-- Current membership schema stores one role per school membership; target supports multiple roles.
+- JWT expiry still defaults to 8 hours; the target remains 15-minute access plus 7-day refresh. Refresh-token rotation and session revocation are not implemented.
+- School and platform login are limited to 5 requests per client IP per minute.
+- Parent email verification now expires after 10 minutes and permits at most 3 incorrect attempts.
+- Parent login remains limited to 20 requests per client IP per 15 minutes.
+- Current membership schema stores one role per school membership; the target supports multiple roles.
 - Payment-proof private storage is not configured.
+- Express rate-limit counters still use the default in-memory store. IP keys are now derived from Cloudflare's client-IP header in the Worker, but counters are not globally coordinated across Worker isolates; distributed enforcement remains unverified.
 
 ## 14 December 2026 follow-up controls
 - Parent school-link visibility now uses the same subscription-state resolver as school APIs, including read-only grace after an active term expires. Regression tests cover grace, expired grace and Tier 1 trials.
@@ -75,3 +77,34 @@ A feature's checklist remains pending until its row is explicitly recorded in th
 - Billing routes are mounted behind school authentication and membership, while subscription middleware exempts `/api/billing/*`; the billing router itself requires school admin and derives school ID from authenticated tenant context.
 - Found and corrected a parent-token boundary gap: generic `/api/auth/profile`, `/language` and `/change-password` handlers now reject Parent Portal identities before querying the school/platform `users` table. Regression tests added; CI verification pending.
 - This is a static review plus focused guard test, not a completed mounted-app authorization test. The global checklist remains open until real Express mount-order, role/tier matrix, tenant-isolation and browser E2E coverage passes.
+
+## Phase 6 — Security audit (25 December 2026; in progress)
+
+### Reviewed controls
+- Static route-mount review: /verify, /api/auth, /api/public/*, and /api/platform are mounted before the general school API gate. Platform routes require authenticate plus platformAdminOnly. The remaining /api routes require authenticate, requireSchoolMembership, subscription access, and Tier 1 access.
+- School authentication derives the tenant from signed JWT membership claims, then revalidates the active user, membership and school on every request. Tenant context is propagated through AsyncLocalStorage and applied transaction-locally to PostgreSQL RLS settings.
+- Teacher academic access uses school-scoped active assignment checks in the shared canTeach / canViewClass helpers. Student photo upload and deletion use the same class-assignment boundary; parent accounts are explicitly denied photo management.
+- Student and profile photos are stored through the storage adapter. Route code does not call Cloudflare KV directly or return public object URLs.
+- Public report verification uses a 256-bit random base64url bearer token and stores only its SHA-256 digest. The public lookup returns approved identity/period metadata without grades or averages. Student-photo lookup happens only after token validation and the school's separate verification-photo setting is enabled; the storage key is not returned to the client. The endpoint retains its 30-request / 15-minute limit.
+- Password-reset tokens are random, single-use, SHA-256 digests with bounded expiry. Password reset and parent registration use bcrypt cost 12.
+- API 500 responses hide database diagnostics. Duplicate-key responses now also omit PostgreSQL detail strings, which can contain conflicting key values.
+
+### Remediations committed on dev
+- Parent Portal signup, verification, login and password-recovery rate limiters now use the Cloudflare-aware client-IP key generator instead of Express's default IP resolution.
+- Public school-registration throttling now uses the same Cloudflare-aware client-IP key generator.
+- Parent email verification was tightened to the documented 10-minute expiry and 3-attempt maximum without adding database schema.
+- PostgreSQL duplicate-key details are no longer echoed to API clients.
+- Regression tests cover the client-IP limiter configuration, parent verification policy and duplicate-error privacy.
+
+### Verification evidence
+- Backend commit: 5b4b43f83e40e5d4219ead20b4e757c0f687f520.
+- Backend CI run 51772706762: JavaScript validation and automated tests, disposable PostgreSQL tenant/RLS integration, and Cloudflare Worker bundle validation all passed.
+- Cloudflare dev deployment run 51772706747: passed, including the workflow's deployed database-readiness smoke check.
+- No live Neon SQL, migration, production environment, or main branch operation was performed.
+
+### Remaining audit work
+- Complete the route-by-route role matrix and cross-tenant read/write tests; the current source review and representative PostgreSQL RLS integration do not prove every route.
+- Verify rate-limit behaviour under multiple Cloudflare isolates. The current in-memory store is not a globally coordinated counter.
+- Decide the access-token / refresh-token and password-change session-revocation design before changing the current 8-hour JWT lifetime. This may require a schema change, so no such change has been made.
+- Complete the frontend security review and authenticated browser tests for school, parent and platform roles.
+- Keep payment-proof private storage and multi-role membership design as unresolved launch items.
