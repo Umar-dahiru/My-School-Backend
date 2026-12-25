@@ -1226,7 +1226,6 @@ async function main() {
           cookie: loginACookie,
           refreshHeader: true,
           sessionType: 'school_member',
-          sessionType: 'school_member',
           origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(refreshA.status, 200, 'A valid refresh cookie must rotate successfully.');
@@ -1237,6 +1236,7 @@ async function main() {
           method: 'POST',
           cookie: loginACookie,
           refreshHeader: true,
+          sessionType: 'school_member',
           origin: 'https://tenant-a.nextech.test',
         });
         assert.equal(replayedRefresh.status, 401, 'Reusing a rotated refresh token must be rejected.');
@@ -1261,6 +1261,7 @@ async function main() {
           method: 'POST',
           cookie: loginBCookie,
           refreshHeader: true,
+          sessionType: 'school_member',
           origin: 'https://tenant-b.nextech.test',
         });
         assert.equal(refreshAfterLogout.status, 401, 'A logged-out refresh token must no longer work.');
