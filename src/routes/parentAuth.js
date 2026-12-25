@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -13,6 +13,7 @@ import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
+import { createAccessToken, createRefreshSession, setRefreshCookie } from '../utils/authSessions.js';
 
 const router = Router();
 
@@ -172,7 +173,9 @@ router.post('/parent-login', loginLimiter, async (req, res) => {
   if (!parent || !matches || parent.status !== 'active' || !parent.email_verified_at) {
     throw httpError(401, 'Invalid email or password, or the account has not been verified.');
   }
-  const token = jwt.sign({ sub: parent.id, kind: 'parent' }, config.jwtSecret, { expiresIn: config.jwtExpires });
+  const token = createAccessToken(jwt, { sub: parent.id, kind: 'parent' });
+  const refreshToken = await createRefreshSession({ parentId: parent.id });
+  setRefreshCookie(req, res, refreshToken);
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
@@ -357,6 +360,10 @@ router.post('/reset-parent-password', resetLimiter, async (req, res) => {
     if (updated.rowCount !== 1) {
       throw httpError(400, 'This password reset link is invalid or has expired. Request a new link.');
     }
+    await client.query(
+      'update auth_refresh_sessions set revoked_at = coalesce(revoked_at, now()) where parent_id = $1',
+      [reset.parent_id],
+    );
     await client.query(
       'update parent_password_resets set used_at = now() where parent_id = $1 and used_at is null',
       [reset.parent_id]
