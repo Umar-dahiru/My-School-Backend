@@ -88,3 +88,25 @@ test('diagnostic messages redact credentials and database connection strings', (
   const diagnostic = JSON.parse(logged[0]);
   assert.doesNotMatch(diagnostic.diagnosticMessage, /secret|abc123|hunter2|postgres:\/\//i);
 });
+
+test('409 duplicate responses do not expose PostgreSQL key values or raw constraint details', () => {
+  let response;
+  let statusCode;
+  const req = { method: 'POST', path: '/api/students', get: () => null };
+  const res = {
+    status(code) { statusCode = code; return this; },
+    json(body) { response = body; return body; },
+  };
+
+  errorHandler({
+    code: '23505',
+    constraint: 'students_admission_no_key',
+    detail: 'Key (admission_no)=(STU-PRIVATE-001) already exists.',
+  }, req, res, () => {});
+
+  assert.equal(statusCode, 409);
+  assert.deepEqual(response, {
+    error: 'That admission number is already used by another student.',
+  });
+  assert.doesNotMatch(JSON.stringify(response), /STU-PRIVATE-001|admission_no/);
+});
