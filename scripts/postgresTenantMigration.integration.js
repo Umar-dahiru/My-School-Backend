@@ -70,6 +70,7 @@ const migrationPaths = [
   '../../migrations/20261213_school_password_resets.sql',
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '../../migrations/20261220_profile_pictures.sql',
+  '../../migrations/20261226_parent_school_profiles_worker_grants.sql',
   '20261225_nextech_refresh_sessions.sql',
   '20261225_nextech_unique_user_phones.sql',
 ];
@@ -1209,6 +1210,10 @@ async function main() {
                 has_table_privilege(current_user, 'announcements', 'SELECT') as can_read_announcements,
                 has_table_privilege(current_user, 'announcements', 'UPDATE') as can_update_announcements,
                 has_table_privilege(current_user, 'assessment_drafts', 'SELECT') as can_read_assessment_drafts,
+                has_table_privilege(current_user, 'parent_school_profiles', 'SELECT') as can_read_parent_school_profiles,
+                has_table_privilege(current_user, 'parent_school_profiles', 'INSERT') as can_insert_parent_school_profiles,
+                has_table_privilege(current_user, 'parent_school_profiles', 'UPDATE') as can_update_parent_school_profiles,
+                has_table_privilege(current_user, 'parent_school_profiles', 'DELETE') as can_delete_parent_school_profiles,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'SELECT') as can_read_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'INSERT') as can_insert_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'UPDATE') as can_update_refresh_sessions,
@@ -1223,6 +1228,10 @@ async function main() {
         'The runtime database role must be allowed to rename section labels on announcements.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_assessment_drafts, true,
         'The runtime database role must be allowed to read tenant-scoped assessment drafts for report settings.');
+      assert.equal(runtimePrivilegeProbe.rows[0].can_read_parent_school_profiles, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_insert_parent_school_profiles, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_update_parent_school_profiles, true);
+      assert.equal(runtimePrivilegeProbe.rows[0].can_delete_parent_school_profiles, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_insert_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_refresh_sessions, true);
@@ -1736,6 +1745,7 @@ async function main() {
           "insert into parent_student_links (school_id, student_id, parent_id, relationship, status) values ($1, $2, $3, 'father', 'pending') returning id",
           [schoolBId, createdStudentB.body.id, parentAccount.rows[0].id],
         );
+        await client.query("update parent_student_links set status = 'approved' where id = $1", [foreignParentLink.rows[0].id]);
         const foreignSection = await client.query(
           'select id from school_sections where school_id = $1 order by sort_order, name limit 1',
           [schoolBId],
