@@ -191,3 +191,11 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Added unit coverage for shared counters across separate request contexts, per-IP bucket separation, local fallback and fail-closed behavior when the binding errors. No new package, database, KV namespace, Durable Object, paid service or secret change.
 - Cloudflare Rate Limiting counters are approximate/eventually consistent within a Cloudflare location; different locations do not share one strict global counter. Strict worldwide limits would require a separate coordination design and were not added.
 - Backend CI run `51967968507` and Cloudflare dev deployment run `51967968397` passed on `1fd5a5d28cd0e5c2c69fb6de52895c056199b0fd`.
+
+
+### 26 December 2026 — Secret inventory and database-role risk review (no rotation)
+
+- Render exposes environment-variable names only through the connected API; Cloudflare Worker secret listing exposes names only; the Vercel frontend project has no environment variables. Names overlap, but actual value equality is unverified. Render linked environment groups are not included in the listing.
+- Cloudflare Worker secrets identified by name: `JWT_SECRET`, `BREVO_API_KEY`. Current Worker Hyperdrive connects to database `nextech_sms` as `nextech_worker`; its password is not retrievable from the API.
+- Read-only Neon role inspection on the dev branch found `nextech_worker` has `BYPASSRLS=false`, no database/role creation or replication privileges, and 77 table grants. `nextech_api` has `BYPASSRLS=true`, CREATE DATABASE/ROLE and replication privileges, membership in `neon_superuser`, schema CREATE and 77 table grants. Do not assume a Render service uses `nextech_api` until its `DATABASE_URL` is fingerprinted and role-mapped.
+- No secret or DB password was retrieved or rotated. The safe staged rotation plan is: fingerprint first; map every consumer and DB role; stage a least-privilege replacement DB login; migrate and health-check consumers one at a time; only then revoke old credentials. For JWT signing secrets, coordinate a dual-key/session expiry transition. For provider API keys, replace in parallel, test delivery, then revoke old keys. Default/test passwords require separate production-use verification.
