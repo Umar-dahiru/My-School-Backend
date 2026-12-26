@@ -165,3 +165,12 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Backend commit: `c72d6534286d2cddfc6fb7cac2dabf15115c9e71`.
 - Backend CI run `51933651910` passed all three jobs: JavaScript validation and automated tests, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
 - Cloudflare dev deployment run `51933651927` passed Worker bundle validation, deployment and the deployed database-readiness smoke test.
+
+
+### 26 December 2026 — Route-by-route authorization and tenant isolation
+
+- Added an integration route inventory covering all 213 literal handlers from the router modules mounted by `src/app.js`. The inventory verifies that imported route modules are represented and explicitly records the retired `/api/school-features` HTTP 410 behavior.
+- Role matrix results: 160 school routes, 23 platform routes and 5 Parent Portal routes were probed with the five requested identities (school admin, teacher, parent, platform admin and unauthenticated). Public and public-auth routes were exercised without bearer credentials; protected account settings routes received their own role checks.
+- Cross-tenant tests used actual School B IDs across student, class, subject, assessment, announcement, assignment, exam, attendance, parent-link, section, membership and teacher records. School A responses contained no School B sentinel data, and all targeted School B rows survived read/write probes.
+- The first fresh-database runs exposed missing Worker table grants on Parent Portal, term-attendance, announcements, assignments, classes, exams, report signatures, result corrections and subjects. The final migration grants the existing `nextech_worker` role the same table/sequence privileges already present in the dev database, while keeping legacy `report_templates` and `report_template_versions` read-only. It does not change `nextech_api`, role credentials, bootstrap workflows, or RLS policies.
+- The final disposable PostgreSQL run completed with zero HTTP 5xx responses across the route matrix. Backend CI run `51963224344` and Cloudflare dev deployment run `51963224360` passed on commit `7846fa6472d39cc1a1de9189e627c0919af6ac2a`.

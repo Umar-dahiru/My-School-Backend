@@ -23,7 +23,7 @@
 - Backend CI run [51933786241](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51933786241) passed JavaScript validation/tests, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
 - Cloudflare deployment run [51933786240](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51933786240) passed validation, deployment and deployed DB-readiness smoke test.
 - The three approved legacy Render services were suspended (not deleted) after the user's platform-login confirmation: `My-School-BackendI`, `My-School-Backend (ibnu-abbas)`, and the old static `nextech-testing.onrender.com`. `smartschool-api`, `ibno-abbas-backend-testing`, and the React testing frontend remain active.
-- The React testing frontend last recorded on `dev` at `8bbf9e1d247694ad4f78b76f39e8621650fb4a5a`; its logo work was previously reported live. Reconfirm current deployment state during this checklist.
+- The React testing frontend is on `dev` at `c997b7f42e9d40bf67b69fd7f9082308f1e07a38`; Render deploy `dep-dcnspdk9v7es73co8r7g` is live and the service remains active. Frontend CI run `51960092082` passed. Reconfirm after frontend-affecting changes.
 
 ## Autonomous launch-readiness checklist
 
@@ -32,7 +32,7 @@ Items are updated in order. A status is not complete merely because a static rev
 | Item | Work | Status | Commit / notes |
 |---|---|---|---|
 | 1 | Reconcile `AGENTS.md` and `PROGRESS.md` across both repos | **Done** | Backend commit `5ffa2d6`; frontend commit `f07d10e`. Backend CI `51959733823`, Cloudflare deploy `51959733787`, frontend CI `51959752640`, and Render deploy `dep-dcnso1142hec73cj569g` all passed/live. |
-| 2 | Route-by-route authorization and tenant isolation matrix for platform admin, school admin, teacher, parent and unauthenticated callers, including guessed foreign-school IDs | Not started | Requires mounted Worker/Express integration coverage for every route. |
+| 2 | Route-by-route authorization and tenant isolation matrix for platform admin, school admin, teacher, parent and unauthenticated callers, including guessed foreign-school IDs | **Done** | 213 route declarations exercised; 160 school, 23 platform, 5 parent-only and 21 public/auth routes. Foreign School B IDs were probed and records remained intact. Backend CI `51963224344` and Cloudflare deploy `51963224360` passed on `7846fa6`. |
 | 3 | Apply defaults: restricted academic coordinator, private KV payment proofs, one active role/school per session | Not started | Add regression tests; preserve existing storage adapter and auth model. |
 | 4 | Cross-isolate rate limiting | Not started | No new paid service/dependency; inspect existing bindings and choose safe implementation. |
 | 5 | Non-disclosing secret fingerprint comparison and safe rotation plan | Not started | No values or fingerprints may be printed; do not rotate. Owner approval required before rotation. |
@@ -58,3 +58,15 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - Report automated CI and actual deployment separately. A green build is not deployment proof.
 - Keep legacy services suspended, not deleted. `smartschool-api` and `ibno-abbas-backend-testing` must remain active.
 - Historical billing PRs and the December 15 documentation snapshot are background history, not the current phase/status.
+
+
+## Phase 6 Item 2 — Route authorization and tenant isolation (completed)
+
+- Added a generated integration matrix for all 213 literal route handlers from every mounted router module. It also checks that every route module imported by `src/app.js` is represented, with `schoolFeatures.js` explicitly excluded because the app deliberately returns HTTP 410 for that retired API.
+- Protected route coverage: 160 school routes tested with unauthenticated, school-admin, teacher, parent and platform-admin identities; 23 platform routes tested across the same identities; 5 parent-only routes tested across the same identities. Public and public-auth handlers were invoked without a bearer token. The four protected account identity/profile settings routes were tested separately across roles.
+- Cross-tenant probes used real School B IDs for classes, students, subjects, assessments, announcements, assignments, exam papers, attendance requests, parent links, sections, memberships and teacher identities. Read/write attempts from School A did not return School B sentinel content, and post-probe database assertions confirmed the School B fixtures remained intact.
+- Root liveness, `/api/health` and `/api/health/db` passed. The latest route matrix recorded 213 handler declarations and zero HTTP 5xx responses.
+- The fresh-install migration `migrations/20261226_parent_school_profiles_worker_grants.sql` now aligns `nextech_worker` table/sequence grants with the existing dev database, while preserving read-only access to `report_templates` and `report_template_versions`. It does not alter `nextech_api`, credentials, bootstrap workflows, or RLS policies.
+- A read-only privilege audit of the existing Neon dev database confirmed its Worker grants already matched this contract, so no direct database write was needed.
+- Final backend code/test commit: `7846fa6472d39cc1a1de9189e627c0919af6ac2a`. Backend CI run [51963224344](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51963224344) passed all three jobs. Cloudflare dev deployment run [51963224360](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51963224360) passed.
+- Frontend was unchanged for this item. Its current `dev` CI run [51960092082](https://github.com/Umar-dahiru/My-school-frontend/actions/runs/51960092082) passed, and Render deployment `dep-dcnspdk9v7es73co8r7g` remains live on branch `dev`.
