@@ -1,26 +1,15 @@
--- Parent Portal, term-attendance and report publishing routes use these tables
--- through the restricted Cloudflare Worker role. Keep tenant RLS policies intact.
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  public.parent_school_profiles,
-  public.term_attendance_sheets,
-  public.term_attendance_records,
-  public.report_card_verification_tokens
+-- The Cloudflare Worker uses request-scoped tenant/platform context and forced RLS.
+-- Bring clean installs into line with the existing dev Worker role's table grants.
+-- Do not change nextech_api or bootstrap credentials/roles.
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nextech_worker;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO nextech_worker;
+
+-- The historical report template tables are deliberately immutable backups.
+REVOKE INSERT, UPDATE, DELETE ON TABLE
+  public.report_templates,
+  public.report_template_versions
+FROM nextech_worker;
+GRANT SELECT ON TABLE
+  public.report_templates,
+  public.report_template_versions
 TO nextech_worker;
-
-GRANT SELECT, INSERT, UPDATE ON TABLE
-  public.report_card_settings,
-  public.report_periods
-TO nextech_worker;
-
--- The separate Neon SQL connector role follows the same table-level grants.
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  public.parent_school_profiles,
-  public.term_attendance_sheets,
-  public.term_attendance_records,
-  public.report_card_verification_tokens
-TO nextech_api;
-
-GRANT SELECT, INSERT, UPDATE ON TABLE
-  public.report_card_settings,
-  public.report_periods
-TO nextech_api;

@@ -1261,6 +1261,31 @@ async function main() {
         'can_read_report_periods', 'can_insert_report_periods', 'can_update_report_periods',
       ]) assert.equal(runtimePrivilegeProbe.rows[0][privilege], true, 'Runtime database role must have ' + privilege + '.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_refresh_sessions, true);
+      const missingRuntimeTablePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
+        "where n.nspname = 'public' and c.relkind = 'r' " +
+        "and c.relname not in ('report_templates', 'report_template_versions') " +
+        "and not (has_table_privilege(current_user, c.oid, 'SELECT') " +
+        "and has_table_privilege(current_user, c.oid, 'INSERT') " +
+        "and has_table_privilege(current_user, c.oid, 'UPDATE') " +
+        "and has_table_privilege(current_user, c.oid, 'DELETE')) order by c.relname",
+      ));
+      assert.deepEqual(missingRuntimeTablePrivileges.rows, [],
+        'The Worker runtime role must match the existing dev table-grant contract for application tables.');
+      const legacyTemplatePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select has_table_privilege(current_user, 'report_templates', 'SELECT') as can_read_templates, " +
+        "has_table_privilege(current_user, 'report_templates', 'INSERT') as can_insert_templates, " +
+        "has_table_privilege(current_user, 'report_template_versions', 'UPDATE') as can_update_template_versions",
+      ));
+      assert.deepEqual(legacyTemplatePrivileges.rows[0], {
+        can_read_templates: true, can_insert_templates: false, can_update_template_versions: false,
+      }, 'Legacy report templates must remain read-only for the Worker.');
+      const missingSequencePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
+        "where n.nspname = 'public' and c.relkind = 'S' " +
+        "and not has_sequence_privilege(current_user, c.oid, 'USAGE') order by c.relname",
+      ));
+      assert.deepEqual(missingSequencePrivileges.rows, [], 'Worker runtime role must have usage on application sequences.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_insert_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_delete_refresh_sessions, true);
@@ -1936,6 +1961,8 @@ async function main() {
             const anonymous = await matrixRequest(probe, null, body, '198.51.100.200');
             assert.ok(![401, 403].includes(anonymous.status),
               probe.file + ' ' + probe.method + ' ' + probe.routeTemplate + ' should remain public; got ' + anonymous.status + '.');
+            assert.ok(anonymous.status < 500,
+              'Public route must not return a server error: ' + probe.file + ' ' + probe.routeTemplate + ' got ' + anonymous.status + '.');
             matrixResults.publicRoutes += 1;
             continue;
           }
@@ -1967,6 +1994,9 @@ async function main() {
             const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.205');
             assert.ok(![401, 403].includes(admin.status), 'School admin /api/auth' + probe.routeTemplate + ' should authenticate.');
             assert.ok(![401, 403].includes(teacher.status), 'Teacher /api/auth' + probe.routeTemplate + ' should authenticate.');
+            for (const [label, result] of [['parent', parent], ['platform', platform], ['admin', admin], ['teacher', teacher]]) {
+              assert.ok(result.status < 500, label + ' auth route must not return 5xx: ' + probe.routeTemplate + ' got ' + result.status + '.');
+            }
             continue;
           }
           if (probe.access === 'parent-auth') {
@@ -1982,6 +2012,7 @@ async function main() {
             assert.equal(anonymous.status, 401, 'Unauthenticated access to /api/auth' + probe.routeTemplate + ' must be denied.');
             const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.207');
             assert.ok(![401, 403].includes(parent.status), 'Parent Portal must reach its own ' + probe.routeTemplate + ' handler.');
+            assert.ok(parent.status < 500, 'Parent Portal route must not return 5xx: ' + probe.routeTemplate + ' got ' + parent.status + '.');
             for (const [label, token] of [
               ['school admin', loginA.body.token],
               ['teacher', teacherLogin.body.token],
@@ -1998,6 +2029,7 @@ async function main() {
             assert.equal(anonymous.status, 401, 'Unauthenticated access to ' + probe.prefix + probe.routeTemplate + ' must be denied.');
             const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.210');
             assert.ok(![401, 403].includes(platform.status), 'Platform admin must reach ' + probe.prefix + probe.routeTemplate + '; got ' + platform.status + '.');
+            assert.ok(platform.status < 500, 'Platform route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + platform.status + '.');
             for (const [label, token] of [
               ['school admin', loginA.body.token],
               ['teacher', teacherLogin.body.token],
@@ -2021,6 +2053,8 @@ async function main() {
             assert.notEqual(admin.status, 401, 'School admin must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
           }
           const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.216');
+          assert.ok(admin.status < 500, 'School admin route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + admin.status + '.');
+          assert.ok(teacher.status < 500, 'Teacher route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + teacher.status + '.');
           if (probe.routeAdminOnly) {
             assert.ok([402, 403].includes(teacher.status),
               'Teacher must be denied admin-only route ' + probe.prefix + probe.routeTemplate + '; expected role denial (403) or earlier subscription denial (402), got ' + teacher.status + '.');
