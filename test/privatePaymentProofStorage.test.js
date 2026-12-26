@@ -32,7 +32,7 @@ function makeNamespace() {
 test('payment proof keys are private school/uploader scoped KV keys, not URLs', () => {
   const key = paymentProofStorageKey({ schoolId, uploaderId, proofId });
   assert.equal(key, 'payment-proofs/' + schoolId + '/' + uploaderId + '/' + proofId);
-  assert.doesNotMatch(key, /^https?:\\/\\//i);
+  assert.equal(key.startsWith('http://') || key.startsWith('https://'), false);
   assert.throws(() => paymentProofStorageKey({ schoolId: '../public', uploaderId, proofId }), /must be a UUID/);
 });
 

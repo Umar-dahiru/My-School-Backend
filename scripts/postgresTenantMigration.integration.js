@@ -1805,11 +1805,13 @@ async function main() {
         assert.equal(coordinatorLogin.status, 200);
         assert.equal(coordinatorLogin.body.user.role, 'academic_coordinator');
         assert.equal(coordinatorLogin.body.user.schoolId, schoolAId);
-        assert.equal(coordinatorLogin.body.user.membershipId, coordinatorMembership.rows[0].id);
+        const coordinatorInitialPayload = JSON.parse(Buffer.from(coordinatorLogin.body.token.split('.')[1], 'base64url').toString('utf8'));
+        const multiRoleTeacherPayload = JSON.parse(Buffer.from(multiRoleTeacherLogin.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(coordinatorInitialPayload.membershipId, coordinatorMembership.rows[0].id);
         assert.equal(multiRoleTeacherLogin.status, 200);
         assert.equal(multiRoleTeacherLogin.body.user.role, 'teacher');
         assert.equal(multiRoleTeacherLogin.body.user.schoolId, schoolBId);
-        assert.equal(multiRoleTeacherLogin.body.user.membershipId, multiRoleTeacherMembership.rows[0].id);
+        assert.equal(multiRoleTeacherPayload.membershipId, multiRoleTeacherMembership.rows[0].id);
 
         const coordinatorCookie = coordinatorLogin.headers.get('set-cookie')?.split(';')[0];
         const coordinatorRefresh = await request('/api/auth/refresh', {
