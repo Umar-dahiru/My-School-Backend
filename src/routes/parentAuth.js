@@ -12,6 +12,7 @@ import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
+import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { createAccessToken, createRefreshSession, setRefreshCookie } from '../utils/authSessions.js';
 
@@ -69,7 +70,7 @@ export function isParentLinkVisibleForSubscription(subscription, now = new Date(
 
 export function assertParentProfilePhotoEntitlement({ subscription, allowUploads = true, requireUploadToggle = false, now = new Date() }) {
   const access = resolveSubscriptionAccess(subscription, now);
-  if (access.tierLevel < 3) {
+  if (access.tierLevel < FEATURE_TIER_LEVELS.profile_pictures) {
     throw httpError(402, 'Parent profile pictures require an active Tier 3 subscription for this school.');
   }
   if (['missing', 'ended'].includes(access.state)) {
