@@ -1957,7 +1957,8 @@ async function main() {
           }
           const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.216');
           if (probe.routeAdminOnly) {
-            assert.equal(teacher.status, 403, 'Teacher must be denied admin-only route ' + probe.prefix + probe.routeTemplate + '.');
+            assert.ok([402, 403].includes(teacher.status),
+              'Teacher must be denied admin-only route ' + probe.prefix + probe.routeTemplate + '; expected role denial (403) or earlier subscription denial (402), got ' + teacher.status + '.');
           } else {
             assert.notEqual(teacher.status, 401, 'Teacher must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
           }
