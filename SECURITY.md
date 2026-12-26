@@ -182,3 +182,12 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Private payment proof storage is prepared in the existing `STUDENT_PHOTOS` KV namespace. Keys are `payment-proofs/{schoolId}/{uploaderId}/{proofId}`; the adapter returns bytes and content type, not a URL. The access helper requires the uploader or a school admin whose active school matches the proof. There is no active payment-proof upload/download workflow yet; legacy feature-order proof endpoints remain retired (HTTP 410). No R2 or new service was added.
 - Login and refresh sessions are verified to bind to one selected membership, school and role. The integration test covers one user with academic-coordinator membership in School A and teacher membership in School B; refresh preserves the chosen role, and an active access token cannot be used to switch schools.
 - Final integration matrix: 213 route declarations; 160 academic-coordinator checks; zero HTTP 5xx responses. Backend CI run `51966500014` and Cloudflare dev deployment run `51966499975` passed on `ba87dfb006b58c7aae808a04e4b1c1d0914a8761`.
+
+
+### 26 December 2026 — Cross-isolate authentication rate limiting
+
+- Added native Cloudflare Workers Rate Limiting bindings for school/platform login and school selection, parent login, account recovery, password reset/email verification and refresh. Shared limits are 5, 20, 5, 10 and 10 requests per 60 seconds respectively, keyed by the existing normalized client-IP generator and separated by action scope.
+- The new shared middleware runs before existing Express rate limiters; their existing longer windows and local behavior remain. Non-Worker Node/Render environments continue using the Express limiter. Worker startup rejects missing rate-limit bindings so production cannot silently fall back to per-isolate-only enforcement.
+- Added unit coverage for shared counters across separate request contexts, per-IP bucket separation, local fallback and fail-closed behavior when the binding errors. No new package, database, KV namespace, Durable Object, paid service or secret change.
+- Cloudflare Rate Limiting counters are approximate/eventually consistent within a Cloudflare location; different locations do not share one strict global counter. Strict worldwide limits would require a separate coordination design and were not added.
+- Backend CI run `51967968507` and Cloudflare dev deployment run `51967968397` passed on `1fd5a5d28cd0e5c2c69fb6de52895c056199b0fd`.
