@@ -14,6 +14,7 @@ import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
+import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
 import { createAccessToken, createRefreshSession, setRefreshCookie } from '../utils/authSessions.js';
 
 const router = Router();
@@ -58,6 +59,9 @@ const loginSchema = z.object({
 const DUMMY_PARENT_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 const forgotLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.forgot);
 const resetLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.reset);
+const sharedParentLoginLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-login');
+const sharedParentRecoveryLimiter = cloudflareRateLimit('AUTH_RECOVERY_SHARED_LIMITER', 'parent-recovery');
+const sharedParentResetLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'parent-reset');
 const forgotSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()) });
 const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -104,7 +108,7 @@ async function assertParentProfilePhotoTier3(schoolId, options = {}) {
   return assertParentProfilePhotoEntitlement({ subscription, ...options });
 }
 
-router.post('/parent-register', signupLimiter, async (req, res) => {
+router.post('/parent-register', sharedParentRecoveryLimiter, signupLimiter, async (req, res) => {
   const input = signupSchema.parse(req.body);
   if (!isEmailConfigured()) throw httpError(503, 'Parent registration email is not configured. Please try again later.');
 
@@ -168,7 +172,7 @@ router.post('/parent-register', signupLimiter, async (req, res) => {
   res.status(201).json({ ok: true, message: 'A verification code has been sent to your email address.' });
 });
 
-router.post('/parent-verify-email', verifyLimiter, async (req, res) => {
+router.post('/parent-verify-email', sharedParentResetLimiter, verifyLimiter, async (req, res) => {
   const { email, code } = verifySchema.parse(req.body);
   const codeHash = hashToken(code);
   const verified = await runWithPlatformContext(() => transaction(async (client) => {
@@ -199,7 +203,7 @@ router.post('/parent-verify-email', verifyLimiter, async (req, res) => {
   res.json({ ok: true, message: 'Your email has been verified. You can now sign in.' });
 });
 
-router.post('/parent-login', loginLimiter, async (req, res) => {
+router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req, res) => {
   const { email, password } = loginSchema.parse(req.body);
   const parent = await runWithPlatformContext(() => queryOne(
     `select id, full_name, email, phone, password_hash, status, email_verified_at
@@ -327,7 +331,7 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
   res.json({ data: visibleLinks });
 });
 
-router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
+router.post('/forgot-parent-password', sharedParentRecoveryLimiter, forgotLimiter, async (req, res) => {
   const { email } = forgotSchema.parse(req.body);
   if (!isEmailConfigured() || !config.frontendUrl) {
     console.error('Parent password recovery unavailable: email provider or FRONTEND_URL is not configured.');
@@ -378,7 +382,7 @@ router.post('/forgot-parent-password', forgotLimiter, async (req, res) => {
   return res.json({ message: 'Password reset email accepted by the email provider.', deliveryAccepted: true, provider: config.email.provider });
 });
 
-router.post('/reset-parent-password', resetLimiter, async (req, res) => {
+router.post('/reset-parent-password', sharedParentResetLimiter, resetLimiter, async (req, res) => {
   const { token, newPassword } = resetSchema.parse(req.body);
   const tokenHash = hashToken(token);
   const passwordHash = await bcrypt.hash(newPassword, 12);

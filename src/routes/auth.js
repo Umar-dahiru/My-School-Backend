@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
+import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, transaction, runWithTenantContext, runWithPlatformContext } from '../db.js';
@@ -33,6 +34,10 @@ const loginLimiter = rateLimit({
   keyGenerator: clientIpKeyGenerator,
   message: { error: SCHOOL_LOGIN_ERROR },
 });
+const sharedLoginLimiter = cloudflareRateLimit('SCHOOL_LOGIN_SHARED_LIMITER', 'school-auth', { message: { error: SCHOOL_LOGIN_ERROR } });
+const sharedRecoveryLimiter = cloudflareRateLimit('AUTH_RECOVERY_SHARED_LIMITER', 'auth-recovery');
+const sharedResetLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'auth-reset');
+const sharedRefreshLimiter = cloudflareRateLimit('AUTH_REFRESH_SHARED_LIMITER', 'auth-refresh');
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
@@ -131,7 +136,7 @@ async function completeSchoolLogin(req, res, account) {
   return res.json({ token, user });
 }
 
-router.post('/login', loginLimiter, async (req, res) => {
+router.post('/login', sharedLoginLimiter, loginLimiter, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     await bcrypt.compare(String(req.body?.password ?? ''), DUMMY_HASH);
@@ -202,7 +207,7 @@ router.post('/login', loginLimiter, async (req, res) => {
   return completeSchoolLogin(req, res, memberships.rows[0]);
 });
 
-router.post('/choose-school', loginLimiter, async (req, res) => {
+router.post('/choose-school', sharedLoginLimiter, loginLimiter, async (req, res) => {
   const parsed = chooseSchoolSchema.safeParse(req.body);
   if (!parsed.success) throw httpError(401, SCHOOL_LOGIN_ERROR);
 
@@ -266,7 +271,7 @@ router.post('/choose-school', loginLimiter, async (req, res) => {
  * Platform operators authenticate independently from school memberships.
  * This endpoint intentionally does not accept a school code.
  */
-router.post('/platform-login', loginLimiter, async (req, res) => {
+router.post('/platform-login', sharedLoginLimiter, loginLimiter, async (req, res) => {
   const { email, password } = platformLoginSchema.parse(req.body);
   const account = await runWithPlatformContext(() => queryOne(
     `select u.id, u.name, u.email, u.password_hash, u.status,
@@ -299,7 +304,7 @@ router.post('/platform-login', loginLimiter, async (req, res) => {
 
 
 /** Platform-admin recovery uses a random one-time token; only its SHA-256 digest is stored. */
-router.post('/forgot-platform-password', forgotPlatformPasswordLimiter, async (req, res) => {
+router.post('/forgot-platform-password', sharedRecoveryLimiter, forgotPlatformPasswordLimiter, async (req, res) => {
   const { email } = forgotPlatformPasswordSchema.parse(req.body);
   const genericMessage = 'If an active platform administrator account matches that email, a password reset link will be sent shortly.';
   if (!isEmailConfigured() || !config.frontendUrl) {
@@ -350,7 +355,7 @@ router.post('/forgot-platform-password', forgotPlatformPasswordLimiter, async (r
   res.json({ message: genericMessage });
 });
 
-router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req, res) => {
+router.post('/reset-platform-password', sharedResetLimiter, resetPlatformPasswordLimiter, async (req, res) => {
   const { token, newPassword } = resetPlatformPasswordSchema.parse(req.body);
   const tokenHash = hashResetToken(token);
   const passwordHash = await bcrypt.hash(newPassword, 12);
@@ -382,7 +387,7 @@ router.post('/reset-platform-password', resetPlatformPasswordLimiter, async (req
 
 
 /** School-member recovery resolves the global identity without requiring a school code. */
-router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, res) => {
+router.post('/forgot-school-password', sharedRecoveryLimiter, forgotSchoolPasswordLimiter, async (req, res) => {
   const genericMessage = 'If an active school account matches those details, a password reset link will be sent shortly.';
   const parsed = forgotSchoolPasswordSchema.safeParse(req.body);
   if (!parsed.success) return res.json({ message: genericMessage });
@@ -450,7 +455,7 @@ router.post('/forgot-school-password', forgotSchoolPasswordLimiter, async (req, 
   return res.json({ message: genericMessage });
 });
 
-router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, res) => {
+router.post('/reset-school-password', sharedResetLimiter, resetSchoolPasswordLimiter, async (req, res) => {
   const { token, newPassword } = resetSchoolPasswordSchema.parse(req.body);
   const tokenHash = hashResetToken(token);
   const passwordHash = await bcrypt.hash(newPassword, 12);
@@ -492,7 +497,7 @@ router.post('/reset-school-password', resetSchoolPasswordLimiter, async (req, re
   res.json({ message: 'Your school account password has been reset. You can now sign in.' });
 });
 
-router.post('/refresh', refreshLimiter, async (req, res) => {
+router.post('/refresh', sharedRefreshLimiter, refreshLimiter, async (req, res) => {
   const sessionType = req.get('x-nextech-session-type');
   if (!['school_member', 'platform_admin', 'parent'].includes(sessionType)) {
     throw httpError(403, 'A valid account session type is required.');

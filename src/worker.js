@@ -14,6 +14,19 @@ async function initializeRuntime() {
     throw new Error('JWT_SECRET must be configured as a Cloudflare Worker secret with at least 32 characters.');
   }
 
+  const requiredRateLimitBindings = [
+    'SCHOOL_LOGIN_SHARED_LIMITER',
+    'PARENT_LOGIN_SHARED_LIMITER',
+    'AUTH_RECOVERY_SHARED_LIMITER',
+    'AUTH_RESET_SHARED_LIMITER',
+    'AUTH_REFRESH_SHARED_LIMITER',
+  ];
+  const missingRateLimitBindings = requiredRateLimitBindings.filter((name) =>
+    typeof env[name]?.limit !== 'function');
+  if (missingRateLimitBindings.length) {
+    throw new Error('Required Cloudflare Rate Limiting bindings are missing: ' + missingRateLimitBindings.join(', '));
+  }
+
   const runtimeVariables = {
     CLOUDFLARE_WORKER: 'true',
     DATABASE_URL: env.HYPERDRIVE.connectionString,
