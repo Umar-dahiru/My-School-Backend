@@ -1214,6 +1214,24 @@ async function main() {
                 has_table_privilege(current_user, 'parent_school_profiles', 'INSERT') as can_insert_parent_school_profiles,
                 has_table_privilege(current_user, 'parent_school_profiles', 'UPDATE') as can_update_parent_school_profiles,
                 has_table_privilege(current_user, 'parent_school_profiles', 'DELETE') as can_delete_parent_school_profiles,
+                has_table_privilege(current_user, 'term_attendance_sheets', 'SELECT') as can_read_term_attendance_sheets,
+                has_table_privilege(current_user, 'term_attendance_sheets', 'INSERT') as can_insert_term_attendance_sheets,
+                has_table_privilege(current_user, 'term_attendance_sheets', 'UPDATE') as can_update_term_attendance_sheets,
+                has_table_privilege(current_user, 'term_attendance_sheets', 'DELETE') as can_delete_term_attendance_sheets,
+                has_table_privilege(current_user, 'term_attendance_records', 'SELECT') as can_read_term_attendance_records,
+                has_table_privilege(current_user, 'term_attendance_records', 'INSERT') as can_insert_term_attendance_records,
+                has_table_privilege(current_user, 'term_attendance_records', 'UPDATE') as can_update_term_attendance_records,
+                has_table_privilege(current_user, 'term_attendance_records', 'DELETE') as can_delete_term_attendance_records,
+                has_table_privilege(current_user, 'report_card_verification_tokens', 'SELECT') as can_read_report_verification_tokens,
+                has_table_privilege(current_user, 'report_card_verification_tokens', 'INSERT') as can_insert_report_verification_tokens,
+                has_table_privilege(current_user, 'report_card_verification_tokens', 'UPDATE') as can_update_report_verification_tokens,
+                has_table_privilege(current_user, 'report_card_verification_tokens', 'DELETE') as can_delete_report_verification_tokens,
+                has_table_privilege(current_user, 'report_card_settings', 'SELECT') as can_read_report_card_settings,
+                has_table_privilege(current_user, 'report_card_settings', 'INSERT') as can_insert_report_card_settings,
+                has_table_privilege(current_user, 'report_card_settings', 'UPDATE') as can_update_report_card_settings,
+                has_table_privilege(current_user, 'report_periods', 'SELECT') as can_read_report_periods,
+                has_table_privilege(current_user, 'report_periods', 'INSERT') as can_insert_report_periods,
+                has_table_privilege(current_user, 'report_periods', 'UPDATE') as can_update_report_periods,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'SELECT') as can_read_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'INSERT') as can_insert_refresh_sessions,
                 has_table_privilege(current_user, 'auth_refresh_sessions', 'UPDATE') as can_update_refresh_sessions,
@@ -1232,6 +1250,16 @@ async function main() {
       assert.equal(runtimePrivilegeProbe.rows[0].can_insert_parent_school_profiles, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_parent_school_profiles, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_delete_parent_school_profiles, true);
+      for (const privilege of [
+        'can_read_term_attendance_sheets', 'can_insert_term_attendance_sheets',
+        'can_update_term_attendance_sheets', 'can_delete_term_attendance_sheets',
+        'can_read_term_attendance_records', 'can_insert_term_attendance_records',
+        'can_update_term_attendance_records', 'can_delete_term_attendance_records',
+        'can_read_report_verification_tokens', 'can_insert_report_verification_tokens',
+        'can_update_report_verification_tokens', 'can_delete_report_verification_tokens',
+        'can_read_report_card_settings', 'can_insert_report_card_settings', 'can_update_report_card_settings',
+        'can_read_report_periods', 'can_insert_report_periods', 'can_update_report_periods',
+      ]) assert.equal(runtimePrivilegeProbe.rows[0][privilege], true, 'Runtime database role must have ' + privilege + '.');
       assert.equal(runtimePrivilegeProbe.rows[0].can_read_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_insert_refresh_sessions, true);
       assert.equal(runtimePrivilegeProbe.rows[0].can_update_refresh_sessions, true);
@@ -1981,7 +2009,7 @@ async function main() {
         }
 
         assert.equal((await request('/api/school-features/catalog', { token: loginA.body.token })).status, 410);
-        assert.equal((await request('/api/school-features/catalog', { token: teacherLogin.body.token })).status, 403);
+        assert.equal((await request('/api/school-features/catalog', { token: teacherLogin.body.token })).status, 410);
         assert.equal((await request('/api/school-features/catalog', { token: parentLogin.body.token })).status, 403);
         assert.equal((await request('/api/school-features/catalog', { token: platformLogin.body.token })).status, 403);
         assert.equal((await request('/api/school-features/catalog')).status, 401);
