@@ -31,7 +31,7 @@ Items are updated in order. A status is not complete merely because a static rev
 
 | Item | Work | Status | Commit / notes |
 |---|---|---|---|
-| 1 | Reconcile `AGENTS.md` and `PROGRESS.md` across both repos | In progress | Remove superseded phase-stop and billing-only status; add agreed defaults. |
+| 1 | Reconcile `AGENTS.md` and `PROGRESS.md` across both repos | **Done** | Backend commit `5ffa2d6`; frontend commit `f07d10e`. Backend CI `51959733823`, Cloudflare deploy `51959733787`, frontend CI `51959752640`, and Render deploy `dep-dcnso1142hec73cj569g` all passed/live. |
 | 2 | Route-by-route authorization and tenant isolation matrix for platform admin, school admin, teacher, parent and unauthenticated callers, including guessed foreign-school IDs | Not started | Requires mounted Worker/Express integration coverage for every route. |
 | 3 | Apply defaults: restricted academic coordinator, private KV payment proofs, one active role/school per session | Not started | Add regression tests; preserve existing storage adapter and auth model. |
 | 4 | Cross-isolate rate limiting | Not started | No new paid service/dependency; inspect existing bindings and choose safe implementation. |
