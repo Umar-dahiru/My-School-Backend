@@ -67,6 +67,42 @@ export function isParentLinkVisibleForSubscription(subscription, now = new Date(
   return access.tierLevel >= 2 && ['trial', 'active', 'grace'].includes(access.state);
 }
 
+export function assertParentProfilePhotoEntitlement({ subscription, allowUploads = true, requireUploadToggle = false, now = new Date() }) {
+  const access = resolveSubscriptionAccess(subscription, now);
+  if (access.tierLevel < 3) {
+    throw httpError(402, 'Parent profile pictures require an active Tier 3 subscription for this school.');
+  }
+  if (['missing', 'ended'].includes(access.state)) {
+    throw httpError(402, 'An active Tier 3 subscription is required to manage parent profile pictures.');
+  }
+  if (!['in_development', 'live'].includes(subscription?.tierAvailabilityStatus)) {
+    throw httpError(402, 'Tier 3 parent profile pictures are not enabled for this school yet.');
+  }
+  if (!access.writeAllowed) {
+    throw httpError(402, 'Your school subscription is read-only until renewal; parent profile pictures cannot be changed.');
+  }
+  if (requireUploadToggle && !allowUploads) {
+    throw httpError(403, 'This school has disabled parent profile picture uploads.');
+  }
+  return access;
+}
+
+async function assertParentProfilePhotoTier3(schoolId, options = {}) {
+  const subscription = await runWithTenantContext(schoolId, () => queryOne(
+    `select ss.status, ss.trial_ends_at as \"trialEndsAt\",
+            ss.grace_ends_at as \"graceEndsAt\", ss.ends_at as \"endsAt\",
+            t.code as \"tierCode\", t.availability_status as \"tierAvailabilityStatus\"
+       from school_subscriptions ss
+       join tiers t on t.id = ss.tier_id
+      where ss.school_id = $1
+        and ss.status in ('trial', 'active', 'grace')
+      order by ss.created_at desc
+      limit 1`,
+    [schoolId]
+  ));
+  return assertParentProfilePhotoEntitlement({ subscription, ...options });
+}
+
 router.post('/parent-register', signupLimiter, async (req, res) => {
   const input = signupSchema.parse(req.body);
   if (!isEmailConfigured()) throw httpError(503, 'Parent registration email is not configured. Please try again later.');
@@ -446,7 +482,7 @@ router.post('/parent-profile-photo', authenticate, async (req, res) => {
     'select allow_parent_profile_photos as "allowed" from settings where school_id = $1',
     [input.schoolId]
   ));
-  if (!setting?.allowed) throw httpError(403, 'This school has disabled parent profile picture uploads.');
+  await assertParentProfilePhotoTier3(input.schoolId, { allowUploads: Boolean(setting?.allowed), requireUploadToggle: true });
   const bytes = decodeParentJpeg(input.dataUrl);
   const path = 'profiles/' + input.schoolId + '/parent' + req.user.id + '.jpg';
   try { await parentPhotoStorage().save({ path, bytes }); }
@@ -470,6 +506,7 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const schoolId = z.string().uuid().parse(req.query.schoolId);
   await assertParentPhotoSchool(req.user.id, schoolId);
+  await assertParentProfilePhotoTier3(schoolId);
   const profile = await runWithPlatformContext(() => queryOne(
     'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
     [schoolId, req.user.id]
