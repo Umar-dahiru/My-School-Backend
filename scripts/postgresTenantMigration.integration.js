@@ -1692,6 +1692,313 @@ async function main() {
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
 
+        // Seed real School B records for cross-tenant guessed-ID probes. All
+        // mutating probes target these disposable CI fixtures only.
+        const foreignTeacher = await client.query(
+          "insert into users (role, name, email, password_hash, status) values ('teacher', 'Tenant B Teacher', 'tenant-b-teacher@nextech.test', $1, 'active') returning id",
+          [passwordHash],
+        );
+        const foreignTeacherId = foreignTeacher.rows[0].id;
+        await client.query(
+          "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'teacher', 'active')",
+          [schoolBId, foreignTeacherId],
+        );
+        const foreignSubject = await client.query(
+          "insert into subjects (school_id, name, code, levels) values ($1, 'Tenant B Mathematics', 'B-MATH', array['Primary']) returning id",
+          [schoolBId],
+        );
+        const foreignSubjectId = foreignSubject.rows[0].id;
+        const foreignAssessment = await client.query(
+          "insert into assessments (school_id, student_id, class_id, subject_id, teacher_id, academic_year, term, ca1, ca2, ca3, exam) values ($1, $2, $3, $4, $5, '2026/2027', 'First Term', 10, 10, 10, 30) returning id",
+          [schoolBId, createdStudentB.body.id, schoolClassB.id, foreignSubjectId, foreignTeacherId],
+        );
+        const foreignAnnouncement = await client.query(
+          "insert into announcements (school_id, title, body, audience, created_by, created_by_name) values ($1, 'TENANT_B_PRIVATE_NOTICE', 'School B only notice body', 'parents_all', $2, 'Tenant B Admin') returning id",
+          [schoolBId, schoolUserId],
+        );
+        const foreignAnnouncementId = foreignAnnouncement.rows[0].id;
+        const foreignAssignment = await client.query(
+          "insert into teacher_assignments (school_id, teacher_id, class_id, subject_id, academic_year) values ($1, $2, $3, $4, '2026/2027') returning id",
+          [schoolBId, foreignTeacherId, schoolClassB.id, foreignSubjectId],
+        );
+        const foreignExamPaper = await client.query(
+          "insert into exam_papers (school_id, teacher_id, teacher_name, class_id, subject_id, academic_year, term, title, duration_minutes, instructions) values ($1, $2, 'Tenant B Teacher', $3, $4, '2026/2027', 'First Term', 'TENANT_B_PRIVATE_EXAM', 45, 'School B only exam') returning id",
+          [schoolBId, foreignTeacherId, schoolClassB.id, foreignSubjectId],
+        );
+        const foreignAttendanceRequest = await client.query(
+          "insert into attendance_edit_requests (school_id, class_id, attendance_date, requested_by, reason) values ($1, $2, '2026-12-20', $3, 'School B only attendance request') returning id",
+          [schoolBId, schoolClassB.id, foreignTeacherId],
+        );
+        const parentAccount = await client.query(
+          "select id from parent_accounts where email = 'parent-refresh@nextech.test'",
+        );
+        const foreignParentLink = await client.query(
+          "insert into parent_student_links (school_id, student_id, parent_id, relationship, status) values ($1, $2, $3, 'father', 'pending') returning id",
+          [schoolBId, createdStudentB.body.id, parentAccount.rows[0].id],
+        );
+        const foreignSection = await client.query(
+          'select id from school_sections where school_id = $1 order by sort_order, name limit 1',
+          [schoolBId],
+        );
+        assert.ok(foreignSection.rows[0]?.id, 'School B fixture must have a section for guessed-ID tests.');
+        const foreignIds = {
+          teacherId: foreignTeacherId,
+          membershipId: membershipBId,
+          classId: schoolClassB.id,
+          studentId: createdStudentB.body.id,
+          subjectId: foreignSubjectId,
+          assessmentId: foreignAssessment.rows[0].id,
+          announcementId: foreignAnnouncementId,
+          assignmentId: foreignAssignment.rows[0].id,
+          examPaperId: foreignExamPaper.rows[0].id,
+          attendanceRequestId: foreignAttendanceRequest.rows[0].id,
+          parentLinkId: foreignParentLink.rows[0].id,
+          sectionId: foreignSection.rows[0].id,
+          parentId: parentAccount.rows[0].id,
+          schoolId: schoolBId,
+          orderId: orderBId,
+        };
+
+        // Generate probes from every mounted route module and every literal
+        // router method/path declaration so newly added routes enter this matrix.
+        const routeMounts = [
+          ['activity.js', '/api/activity', 'school'],
+          ['admin.js', '/api/admin', 'school'],
+          ['admins.js', '/api/admins', 'school'],
+          ['ai.js', '/api/ai', 'school'],
+          ['announcements.js', '/api/announcements', 'school'],
+          ['assessments.js', '/api/assessments', 'school'],
+          ['assignments.js', '/api/assignments', 'school'],
+          ['attendance.js', '/api/attendance', 'school'],
+          ['auth.js', '/api/auth', 'auth'],
+          ['billing.js', '/api/billing', 'school'],
+          ['branding.js', '/api/public', 'public'],
+          ['classes.js', '/api/classes', 'school'],
+          ['dashboard.js', '/api/dashboard', 'school'],
+          ['documentTemplates.js', '/api/document-templates', 'school'],
+          ['exams.js', '/api/exam-papers', 'school'],
+          ['gradingConfig.js', '/api/grading-config', 'school'],
+          ['messaging.js', '/api/announcements', 'school'],
+          ['overview.js', '/api/overview', 'school'],
+          ['parentAuth.js', '/api/auth', 'parent-auth'],
+          ['parentLinks.js', '/api/parent-links', 'school'],
+          ['platform.js', '/api/platform', 'platform'],
+          ['profilePhotos.js', '/api/profile-photos', 'school'],
+          ['promotions.js', '/api/promotions', 'school'],
+          ['publicFeatures.js', '/api/public', 'public'],
+          ['publicSchoolApplications.js', '/api/public/school-applications', 'public'],
+          ['reportSettings.js', '/api/report-settings', 'school'],
+          ['reportVerification.js', '/api/verify', 'public'],
+          ['reportVerification.js', '/verify', 'public'],
+          ['reports.js', '/api/reports', 'school'],
+          ['results.js', '/api/results', 'school'],
+          ['schoolReport.js', '/api/school-report', 'school'],
+          ['sections.js', '/api/sections', 'school'],
+          ['settings.js', '/api/settings', 'school'],
+          ['sms.js', '/api/sms', 'school'],
+          ['students.js', '/api/students', 'school'],
+          ['subjects.js', '/api/subjects', 'school'],
+          ['teachers.js', '/api/teachers', 'school'],
+          ['termAttendance.js', '/api/term-attendance', 'school'],
+        ];
+        const routeProbes = [];
+        for (const [file, prefix, access] of routeMounts) {
+          const source = await readFile(path.join(root, 'src/routes', file), 'utf8');
+          const routerAdminOnly = /router\.use\(\s*adminOnly(?:\s*,|\s*\))/.test(source);
+          const pattern = /router\.(get|post|put|patch|delete)\s*\(\s*(['"])([^'"]+)\2/g;
+          let match;
+          while ((match = pattern.exec(source)) !== null) {
+            const routeTemplate = match[3];
+            const headerEnd = source.indexOf('=>', match.index);
+            const header = source.slice(match.index, headerEnd < 0 ? match.index + 240 : headerEnd);
+            routeProbes.push({
+              file, prefix, access, method: match[1].toUpperCase(), routeTemplate,
+              routeAdminOnly: routerAdminOnly || /\badminOnly\b/.test(header),
+            });
+          }
+        }
+        assert.ok(routeProbes.length >= 100,
+          'Expected at least 100 mounted route handlers; discovered ' + routeProbes.length + '.');
+        const fixedId = 'f0000000-0000-4000-8000-000000000001';
+        const routePathFor = (probe) => {
+          const template = probe.prefix + (probe.routeTemplate === '/' ? '' : probe.routeTemplate);
+          return template.replace(/:([A-Za-z][A-Za-z0-9_]*)/g, (_whole, name) => {
+            if (name === 'id') {
+              if (['classes.js', 'promotions.js', 'termAttendance.js'].includes(probe.file)) return foreignIds.classId;
+              if (probe.file === 'students.js') return foreignIds.studentId;
+              if (probe.file === 'reports.js') return probe.routeTemplate.includes('/student/') ? foreignIds.studentId : foreignIds.classId;
+              if (['announcements.js', 'messaging.js', 'sms.js'].includes(probe.file)) return foreignIds.announcementId;
+              if (probe.file === 'admins.js') return foreignIds.membershipId;
+              if (['teachers.js', 'profilePhotos.js'].includes(probe.file)) return foreignIds.teacherId;
+              if (probe.file === 'subjects.js') return foreignIds.subjectId;
+              if (probe.file === 'assessments.js') return foreignIds.assessmentId;
+              if (probe.file === 'assignments.js') return foreignIds.assignmentId;
+              if (probe.file === 'exams.js') return foreignIds.examPaperId;
+              if (probe.file === 'attendance.js') return foreignIds.attendanceRequestId;
+              if (probe.file === 'parentLinks.js') return foreignIds.parentLinkId;
+              if (probe.file === 'sections.js') return foreignIds.sectionId;
+              if (probe.file === 'platform.js') return foreignIds.schoolId;
+              return fixedId;
+            }
+            const known = {
+              schoolId: foreignIds.schoolId,
+              membershipId: foreignIds.membershipId,
+              classId: foreignIds.classId,
+              studentId: foreignIds.studentId,
+              subjectId: foreignIds.subjectId,
+              teacherId: foreignIds.teacherId,
+              parentId: foreignIds.parentId,
+              orderId: foreignIds.orderId,
+              requestId: foreignIds.attendanceRequestId,
+              role: 'teacher',
+              level: 'Primary',
+              token: 'invalid-report-verification-token',
+            };
+            return known[name] || fixedId;
+          });
+        };
+        const addRequiredQuery = (probe, routePath) => {
+          if (routePath.includes('?')) return routePath;
+          if (probe.file === 'attendance.js' && probe.routeTemplate.includes('/sheet')) {
+            return routePath + '?classId=' + foreignIds.classId + '&date=2026-12-20';
+          }
+          if (probe.file === 'termAttendance.js' && probe.routeTemplate.includes('/sheet')) {
+            return routePath + '?classId=' + foreignIds.classId + '&year=2026%2F2027&term=First%20Term';
+          }
+          if (probe.file === 'assessments.js' && probe.routeTemplate.includes('/sheet')) {
+            return routePath + '?classId=' + foreignIds.classId + '&subjectId=' + foreignIds.subjectId + '&year=2026%2F2027&term=First%20Term';
+          }
+          if (probe.file === 'reports.js') return routePath + '?year=2026%2F2027&term=First%20Term';
+          if (probe.file === 'parentAuth.js' && routePath.includes('/parent-profile-photo')) {
+            return routePath + '?schoolId=' + foreignIds.schoolId;
+          }
+          return routePath;
+        };
+        const matrixRequest = (probe, token, body, clientIp) => request(
+          addRequiredQuery(probe, routePathFor(probe)),
+          { method: probe.method, token, body, clientIp },
+        );
+        const matrixResults = { schoolRoutes: 0, platformRoutes: 0, parentRoutes: 0, publicRoutes: 0, routeHandlers: routeProbes.length };
+        for (const probe of routeProbes) {
+          const body = ['GET', 'HEAD', 'OPTIONS'].includes(probe.method) ? undefined : {};
+          if (probe.access === 'public') {
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.200');
+            assert.ok(![401, 403].includes(anonymous.status),
+              probe.file + ' ' + probe.method + ' ' + probe.routeTemplate + ' should remain public; got ' + anonymous.status + '.');
+            matrixResults.publicRoutes += 1;
+            continue;
+          }
+          if (probe.access === 'auth') {
+            if (!['/me', '/profile', '/language', '/change-password'].includes(probe.routeTemplate)) continue;
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.201');
+            assert.equal(anonymous.status, 401, 'Unauthenticated access to /api/auth' + probe.routeTemplate + ' must be denied.');
+            const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.202');
+            if (probe.routeTemplate === '/me') {
+              assert.equal(parent.status, 200, 'Parent Portal identity must retain its own /me endpoint.');
+            } else {
+              assert.equal(parent.status, 403, 'Parent Portal identity must not access school/platform account settings.');
+            }
+            const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.203');
+            if (probe.routeTemplate === '/language') {
+              assert.equal(platform.status, 403, 'Platform accounts do not have school language settings.');
+            } else {
+              assert.ok(![401, 403].includes(platform.status), 'Platform account /api/auth' + probe.routeTemplate + ' should authenticate.');
+            }
+            const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.204');
+            const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.205');
+            assert.ok(![401, 403].includes(admin.status), 'School admin /api/auth' + probe.routeTemplate + ' should authenticate.');
+            assert.ok(![401, 403].includes(teacher.status), 'Teacher /api/auth' + probe.routeTemplate + ' should authenticate.');
+            continue;
+          }
+          if (probe.access === 'parent-auth') {
+            const parentOnly = ['/parent-school-link', '/parent-school-links', '/parent-profile-photo'].includes(probe.routeTemplate);
+            if (!parentOnly) continue;
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.206');
+            assert.equal(anonymous.status, 401, 'Unauthenticated access to /api/auth' + probe.routeTemplate + ' must be denied.');
+            const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.207');
+            assert.ok(![401, 403].includes(parent.status), 'Parent Portal must reach its own ' + probe.routeTemplate + ' handler.');
+            for (const [label, token] of [
+              ['school admin', loginA.body.token],
+              ['teacher', teacherLogin.body.token],
+              ['platform admin', platformLogin.body.token],
+            ]) {
+              const denied = await matrixRequest(probe, token, body, '198.51.100.208');
+              assert.equal(denied.status, 403, label + ' must not use Parent Portal ' + probe.routeTemplate + '.');
+            }
+            matrixResults.parentRoutes += 1;
+            continue;
+          }
+          if (probe.access === 'platform') {
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.209');
+            assert.equal(anonymous.status, 401, 'Unauthenticated access to ' + probe.prefix + probe.routeTemplate + ' must be denied.');
+            const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.210');
+            assert.ok(![401, 403].includes(platform.status), 'Platform admin must reach ' + probe.prefix + probe.routeTemplate + '; got ' + platform.status + '.');
+            for (const [label, token] of [
+              ['school admin', loginA.body.token],
+              ['teacher', teacherLogin.body.token],
+              ['parent', parentLogin.body.token],
+            ]) {
+              const denied = await matrixRequest(probe, token, body, '198.51.100.211');
+              assert.equal(denied.status, 403, label + ' must not reach ' + probe.prefix + probe.routeTemplate + '.');
+            }
+            matrixResults.platformRoutes += 1;
+            continue;
+          }
+
+          const anonymous = await matrixRequest(probe, null, body, '198.51.100.212');
+          assert.equal(anonymous.status, 401, 'Unauthenticated ' + probe.method + ' ' + probe.prefix + probe.routeTemplate + ' must be denied.');
+          const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.213');
+          assert.equal(parent.status, 403, 'Parent identity must not enter school route ' + probe.prefix + probe.routeTemplate + '.');
+          const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.214');
+          assert.equal(platform.status, 403, 'Platform identity must not enter school route ' + probe.prefix + probe.routeTemplate + '.');
+          const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.215');
+          if (!(probe.file === 'admin.js' && probe.routeTemplate === '/reset-demo')) {
+            assert.notEqual(admin.status, 401, 'School admin must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
+          }
+          const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.216');
+          if (probe.routeAdminOnly) {
+            assert.equal(teacher.status, 403, 'Teacher must be denied admin-only route ' + probe.prefix + probe.routeTemplate + '.');
+          } else {
+            assert.notEqual(teacher.status, 401, 'Teacher must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
+          }
+          const privateResponse = JSON.stringify({ admin: admin.body, teacher: teacher.body });
+          assert.ok(!privateResponse.includes('TENANT_B_PRIVATE_NOTICE'),
+            'School A must not receive School B announcement content from ' + probe.prefix + probe.routeTemplate + '.');
+          assert.ok(!privateResponse.includes('Tenant B Integration Student'),
+            'School A must not receive School B student data from ' + probe.prefix + probe.routeTemplate + '.');
+          matrixResults.schoolRoutes += 1;
+        }
+
+        assert.equal((await request('/api/school-features/catalog', { token: loginA.body.token })).status, 410);
+        assert.equal((await request('/api/school-features/catalog', { token: teacherLogin.body.token })).status, 403);
+        assert.equal((await request('/api/school-features/catalog', { token: parentLogin.body.token })).status, 403);
+        assert.equal((await request('/api/school-features/catalog', { token: platformLogin.body.token })).status, 403);
+        assert.equal((await request('/api/school-features/catalog')).status, 401);
+
+        const foreignRecordChecks = await client.query(
+          "select " +
+          "(select count(*)::int from students where school_id = $1 and id = $2) as student_count, " +
+          "(select count(*)::int from classes where school_id = $1 and id = $3) as class_count, " +
+          "(select count(*)::int from announcements where school_id = $1 and id = $4) as announcement_count, " +
+          "(select count(*)::int from subjects where school_id = $1 and id = $5) as subject_count, " +
+          "(select count(*)::int from assessments where school_id = $1 and id = $6) as assessment_count, " +
+          "(select count(*)::int from exam_papers where school_id = $1 and id = $7) as exam_count, " +
+          "(select count(*)::int from teacher_assignments where school_id = $1 and id = $8) as assignment_count, " +
+          "(select count(*)::int from parent_student_links where school_id = $1 and id = $9) as parent_link_count, " +
+          "(select count(*)::int from attendance_edit_requests where school_id = $1 and id = $10) as attendance_request_count",
+          [
+            schoolBId, createdStudentB.body.id, schoolClassB.id, foreignAnnouncementId,
+            foreignSubjectId, foreignAssessment.rows[0].id, foreignExamPaper.rows[0].id,
+            foreignAssignment.rows[0].id, foreignParentLink.rows[0].id, foreignAttendanceRequest.rows[0].id,
+          ],
+        );
+        assert.deepEqual(foreignRecordChecks.rows[0], {
+          student_count: 1, class_count: 1, announcement_count: 1, subject_count: 1,
+          assessment_count: 1, exam_count: 1, assignment_count: 1, parent_link_count: 1,
+          attendance_request_count: 1,
+        }, 'No School A route may mutate or delete the School B records targeted by guessed IDs.');
+        console.log('Route authorization matrix:', JSON.stringify(matrixResults));
+
         const schoolCountBeforeApplication = await client.query('select count(*)::int as total from schools');
         const publicApplication = await request('/api/public/school-applications', {
           method: 'POST',
