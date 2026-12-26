@@ -149,8 +149,19 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 
 - Added the `profile_pictures` Tier 3 feature key and enabled it for the approved Tier 3 development release.
 - All six school-staff profile-photo endpoints under `/api/profile-photos` now enforce the Tier 3 subscription gate after their existing role checks. This covers staff/admin self-service reads and writes, staff-photo reads, and administrator management of other staff pictures.
-- Parent Portal self-service photo endpoints were deliberately left unchanged under the approved scope. Parent uploads continue to require an approved school link and the school's existing `allow_parent_profile_photos` setting. The project rule also lists parent profile pictures as a Tier 3 feature, so whether to add the subscription gate to those separate Parent Portal endpoints remains an explicit follow-up decision.
+- Parent Portal self-service upload and delete endpoints enforce the shared `profile_pictures` Tier 3 entitlement. Upload additionally requires the school's existing `allow_parent_profile_photos` setting and an approved parent-school link. Viewing an existing parent profile picture remains available to an approved linked parent without a new Tier 3 gate.
 - Added regression coverage for the Tier 3 mapping, all six protected staff routes, and preservation of the Parent Portal school-setting check.
 - Backend commit: `56f40d925b97405f691161905c6aa705a5ffaeb1`.
 - Backend CI run `51929746167` passed JavaScript syntax validation, the automated test suite, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
 - Cloudflare dev deployment run `51929746193` passed Worker bundle validation, deployment, and the deployed database-readiness smoke test.
+
+
+### 26 December 2026 — Parent Portal profile-picture entitlement
+
+- Added the shared `profile_pictures` Tier 3 entitlement check to Parent Portal self-service upload and delete operations. The check resolves the subscription for the linked school and returns clear HTTP 402 messages for non-Tier 3, ended, unavailable or read-only subscriptions.
+- Parent uploads also retain the school's `allow_parent_profile_photos` setting and the approved parent-school link requirement. A Tier 3 school with the setting disabled receives the existing clear HTTP 403 message.
+- Parent GET/view remains unchanged: a parent with an approved school link can view an existing profile picture regardless of the new write entitlement gate.
+- Regression tests cover Tier 3 + toggle on, Tier 3 + toggle off, non-Tier 3 + toggle on, delete enforcement, and continued GET access.
+- Backend commit: `c72d6534286d2cddfc6fb7cac2dabf15115c9e71`.
+- Backend CI run `51933651910` passed all three jobs: JavaScript validation and automated tests, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
+- Cloudflare dev deployment run `51933651927` passed Worker bundle validation, deployment and the deployed database-readiness smoke test.
