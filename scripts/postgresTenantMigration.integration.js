@@ -1839,6 +1839,19 @@ async function main() {
           ['teachers.js', '/api/teachers', 'school'],
           ['termAttendance.js', '/api/term-attendance', 'school'],
         ];
+        const appSource = await readFile(path.join(root, 'src/app.js'), 'utf8');
+        const importedRouteFiles = [...appSource.matchAll(/from ['"]\.\/routes\/([^'"]+)['"]/g)].map((match) => match[1]);
+        const mountedRouteFiles = new Set(routeMounts.map(([file]) => file));
+        for (const file of importedRouteFiles) {
+          if (file === 'schoolFeatures.js') continue; // Deliberately retired by the app-level HTTP 410 route.
+          assert.ok(mountedRouteFiles.has(file), 'Imported route module must be included in the route matrix: ' + file);
+        }
+        for (const file of mountedRouteFiles) {
+          assert.ok(importedRouteFiles.includes(file), 'Route matrix module must be imported by the Express app: ' + file);
+        }
+        assert.match(appSource, /app\.use\('\/api\/school-features',\s*\(_req,\s*_res,\s*next\)/,
+          'The legacy school-features router must remain replaced by the authenticated HTTP 410 response.');
+
         const routeProbes = [];
         for (const [file, prefix, access] of routeMounts) {
           const source = await readFile(path.join(root, 'src/routes', file), 'utf8');
@@ -2013,6 +2026,10 @@ async function main() {
         assert.equal((await request('/api/school-features/catalog', { token: parentLogin.body.token })).status, 403);
         assert.equal((await request('/api/school-features/catalog', { token: platformLogin.body.token })).status, 403);
         assert.equal((await request('/api/school-features/catalog')).status, 401);
+
+        assert.equal((await request('/')).status, 200, 'The root liveness route must remain public.');
+        assert.equal((await request('/api/health')).status, 200, 'The API liveness route must remain public.');
+        assert.equal((await request('/api/health/db')).status, 200, 'The database readiness route must remain public when the DB is healthy.');
 
         const foreignRecordChecks = await client.query(
           "select " +
