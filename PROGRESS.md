@@ -38,7 +38,7 @@ Items are updated in order. A status is not complete merely because a static rev
 | 5 | Non-disclosing secret fingerprint comparison and safe rotation plan | **Blocked** | Provider APIs expose names only; actual values cannot be fingerprinted from this session. No values were read or rotated. Await owner-run HMAC fingerprints from Render environments and a safe Worker fingerprint. |
 | 6 | Legacy services | **Done** | Reverified: My-School-BackendI, ibnu-abbas API and old nextech-testing portal remain suspended; smartschool-api, ibno-abbas-backend-testing and nextech-testing-react remain active. No deletion. |
 | 7 | `npm audit` in both repositories | **Blocked** | Backend: 0 vulnerabilities. React frontend: 8 findings (2 critical, 4 high, 2 moderate); all high/critical fixes require major upgrades or have no fix. No safe patch/minor update was available; no dependencies changed. |
-| 8 | Render SPA rewrite and README branch references | Not started | Configure `/*` → `/index.html`; remove inaccurate claims that `main` is the testing branch. |
+| 8 | Render SPA rewrite and README branch references | **Blocked (dashboard action)** | Frontend README corrected to `dev`; Render rewrite is not exposed by the connected Render tools and the service is not Blueprint-managed. Owner must add `/*` → `/index.html` as a Rewrite in Render Dashboard. |
 | 9 | Real-flow regression | Not started | Email/phone login, platform login, all four result templates, student/profile photos, QR publish/verify, password reset. Record evidence. |
 | 10 | Final plain-language readiness report | Not started | Separate completed work, owner tests, deferred work and risk explanations. |
 
@@ -117,3 +117,10 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - No high/critical finding had a safe patch/minor fix. No package version, lockfile, or dependency was changed. Do not force major upgrades without compatibility work: jsPDF and Vite affect PDF output/build tooling; React Router affects navigation; Zod affects validation; xlsx has no published fix reported by npm.
 - The React workspace currently has no committed `package-lock.json`; the audit ran against the dependency tree resolved by `npm install` during CI. Reproducible pinning should be addressed with the major-upgrade work, not silently introduced during this audit.
 - Frontend CI run `51969701744` passed, including the report-only audit step and production build. Render deployment `dep-dcnu01om7kps738nsnd0` is live. Backend CI and Cloudflare deployment for the inventory docs also passed.
+
+
+## Phase 6 Item 8 — Render SPA rewrite and branch documentation (partially complete)
+
+- Updated the frontend README: the active React static site `nextech-testing-react.onrender.com` tracks `dev`, publishes `react-app/dist`, and the old `nextech-testing.onrender.com` portal is suspended (not deleted). Backend README contains no claim that `main` is the testing branch.
+- The required Render rule is Source `/*`, Destination `/index.html`, Action `Rewrite`. Render's connected toolset exposes service inspection and deploys but no add/update route action; the active static site is not managed by a Render Blueprint. I did not create a new service or Blueprint and did not change service settings indirectly.
+- Owner-only action: open the Render static site dashboard for `nextech-testing-react` and add the rewrite rule above in **Redirects/Rewrites**. Render's official docs describe this exact SPA fallback and dashboard workflow: https://render.com/docs/redirects-rewrites.
