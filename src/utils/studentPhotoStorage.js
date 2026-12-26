@@ -9,7 +9,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 function assertPrivateFilePath(path) {
   const key = String(path || '').trim();
-  if (!key || key.startsWith('/') || key.includes('..') || key.includes('\\') || key.includes('?') || key.includes('#')) {
+  if (!key || /^[a-z][a-z0-9+.-]*:/i.test(key) || key.startsWith('/') || key.includes('..') || key.includes('\\') || key.includes('?') || key.includes('#')) {
     throw new TypeError('A safe private KV key is required.');
   }
   return key;
