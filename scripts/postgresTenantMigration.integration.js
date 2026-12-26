@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import { createHash } from 'node:crypto';
+import { ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES } from '../src/middleware/auth.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -1409,6 +1410,13 @@ async function main() {
         assert.match(loginA.headers.get('set-cookie') || '', /SameSite=None/i);
         assert.match(loginA.headers.get('set-cookie') || '', /Partitioned/i);
         const accessPayload = JSON.parse(Buffer.from(loginA.body.token.split('.')[1], 'base64url').toString('utf8'));
+        const loginBPayload = JSON.parse(Buffer.from(loginB.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(accessPayload.schoolId, schoolAId);
+        assert.equal(accessPayload.membershipId, membershipAId);
+        assert.equal(accessPayload.role, 'admin');
+        assert.equal(loginBPayload.schoolId, schoolBId);
+        assert.equal(loginBPayload.membershipId, membershipBId);
+        assert.equal(loginBPayload.role, 'admin');
         assert.equal(accessPayload.exp - accessPayload.iat, 15 * 60, 'Access tokens must expire after 15 minutes.');
         const concurrentRefreshResults = await Promise.all([
           request('/api/auth/refresh', {
@@ -1423,6 +1431,11 @@ async function main() {
         const refreshA = concurrentRefreshResults.find((result) => result.status === 200);
         const concurrentRefreshA = concurrentRefreshResults.find((result) => result.status === 409);
         assert.ok(refreshA?.body.token, 'One concurrent refresh request must rotate successfully.');
+        const refreshedAccessPayload = JSON.parse(Buffer.from(refreshA.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(refreshedAccessPayload.schoolId, schoolAId);
+        assert.equal(refreshedAccessPayload.membershipId, membershipAId);
+        assert.equal(refreshedAccessPayload.role, 'admin',
+          'Refresh must preserve the one school membership and role bound to the original session.');
         assert.ok(concurrentRefreshA, 'The simultaneous old-token request must receive a retryable response.');
         assert.equal(concurrentRefreshA.headers.get('set-cookie'), null,
           'A concurrent refresh response must not clear the cookie set by the successful request.');
@@ -1754,6 +1767,88 @@ async function main() {
         assert.equal(platformLogin.status, 200);
         assert.equal(platformLogin.body.user.isPlatformAdmin, true);
 
+        // One global person may hold different school roles, but each issued
+        // session is bound to exactly one selected school membership and role.
+        const multiRoleUser = await client.query(
+          "insert into users (role, name, email, password_hash, status) values ('teacher', 'Multi-role User', 'multi-role@nextech.test', $1, 'active') returning id",
+          [passwordHash],
+        );
+        const coordinatorMembership = await client.query(
+          "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'academic_coordinator', 'active') returning id",
+          [schoolAId, multiRoleUser.rows[0].id],
+        );
+        const multiRoleTeacherMembership = await client.query(
+          "insert into school_memberships (school_id, user_id, role, status) values ($1, $2, 'teacher', 'active') returning id",
+          [schoolBId, multiRoleUser.rows[0].id],
+        );
+        const multiRoleChallenge = await request('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: 'multi-role@nextech.test', password },
+          clientIp: '198.51.100.31',
+        });
+        assert.equal(multiRoleChallenge.status, 200);
+        assert.equal(multiRoleChallenge.body.requiresSchoolSelection, true);
+        assert.equal(multiRoleChallenge.body.schools.length, 2);
+
+        const coordinatorLogin = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: { challengeToken: multiRoleChallenge.body.challengeToken, membershipId: coordinatorMembership.rows[0].id },
+          origin: 'https://tenant-a.nextech.test',
+          clientIp: '198.51.100.32',
+        });
+        const multiRoleTeacherLogin = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: { challengeToken: multiRoleChallenge.body.challengeToken, membershipId: multiRoleTeacherMembership.rows[0].id },
+          origin: 'https://tenant-b.nextech.test',
+          clientIp: '198.51.100.33',
+        });
+        assert.equal(coordinatorLogin.status, 200);
+        assert.equal(coordinatorLogin.body.user.role, 'academic_coordinator');
+        assert.equal(coordinatorLogin.body.user.schoolId, schoolAId);
+        assert.equal(coordinatorLogin.body.user.membershipId, coordinatorMembership.rows[0].id);
+        assert.equal(multiRoleTeacherLogin.status, 200);
+        assert.equal(multiRoleTeacherLogin.body.user.role, 'teacher');
+        assert.equal(multiRoleTeacherLogin.body.user.schoolId, schoolBId);
+        assert.equal(multiRoleTeacherLogin.body.user.membershipId, multiRoleTeacherMembership.rows[0].id);
+
+        const coordinatorCookie = coordinatorLogin.headers.get('set-cookie')?.split(';')[0];
+        const coordinatorRefresh = await request('/api/auth/refresh', {
+          method: 'POST',
+          cookie: coordinatorCookie,
+          refreshHeader: true,
+          sessionType: 'school_member',
+          origin: 'https://tenant-a.nextech.test',
+        });
+        assert.equal(coordinatorRefresh.status, 200);
+        const coordinatorPayload = JSON.parse(Buffer.from(coordinatorRefresh.body.token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(coordinatorPayload.schoolId, schoolAId);
+        assert.equal(coordinatorPayload.membershipId, coordinatorMembership.rows[0].id);
+        assert.equal(coordinatorPayload.role, 'academic_coordinator');
+        const coordinatorToken = coordinatorRefresh.body.token;
+        const multiRoleTeacherToken = multiRoleTeacherLogin.body.token;
+
+        const activeSessionSwitch = await request('/api/auth/choose-school', {
+          method: 'POST',
+          body: { challengeToken: coordinatorToken, membershipId: multiRoleTeacherMembership.rows[0].id },
+          clientIp: '198.51.100.34',
+        });
+        assert.equal(activeSessionSwitch.status, 401,
+          'An active access token cannot be reused as a school-selection challenge; switching requires fresh authentication and a new choice.');
+        assert.equal((await request('/api/classes/' + schoolClassA.id, { token: multiRoleTeacherToken })).status, 404,
+          'The same global user’s School B teacher session must not read School A class data.');
+
+        // Payment proof uploads are not active. Legacy feature-order proof routes
+        // stay retired, and active billing responses must not expose public proof URLs.
+        const legacyFeatureOrders = await request('/api/platform/schools/' + schoolAId + '/feature-orders', {
+          token: platformLogin.body.token,
+        });
+        assert.equal(legacyFeatureOrders.status, 410);
+        const billingSubscription = await request('/api/billing/subscription', { token: loginA.body.token });
+        assert.equal(billingSubscription.status, 200);
+        assert.doesNotMatch(JSON.stringify(billingSubscription.body), /paymentEvidenceUrl|payment_evidence_url|evidenceUrl/i);
+        assert.equal((await request('/api/public/payment-proofs/00000000-0000-4000-8000-000000000000')).status, 404,
+          'Payment proofs must not be retrievable through a public URL route.');
+
         // Seed real School B records for cross-tenant guessed-ID probes. All
         // mutating probes target these disposable CI fixtures only.
         const foreignTeacher = await client.query(
@@ -1954,7 +2049,7 @@ async function main() {
           addRequiredQuery(probe, routePathFor(probe)),
           { method: probe.method, token, body, clientIp },
         );
-        const matrixResults = { schoolRoutes: 0, platformRoutes: 0, parentRoutes: 0, publicRoutes: 0, routeHandlers: routeProbes.length };
+        const matrixResults = { schoolRoutes: 0, platformRoutes: 0, parentRoutes: 0, publicRoutes: 0, academicCoordinatorRoutes: 0, routeHandlers: routeProbes.length };
         for (const probe of routeProbes) {
           const body = ['GET', 'HEAD', 'OPTIONS'].includes(probe.method) ? undefined : {};
           if (probe.access === 'public') {
@@ -1992,9 +2087,11 @@ async function main() {
             }
             const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.204');
             const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.205');
+            const coordinator = await matrixRequest(probe, coordinatorToken, body, '198.51.100.219');
             assert.ok(![401, 403].includes(admin.status), 'School admin /api/auth' + probe.routeTemplate + ' should authenticate.');
             assert.ok(![401, 403].includes(teacher.status), 'Teacher /api/auth' + probe.routeTemplate + ' should authenticate.');
-            for (const [label, result] of [['parent', parent], ['platform', platform], ['admin', admin], ['teacher', teacher]]) {
+            assert.ok(![401, 403].includes(coordinator.status), 'Academic coordinator /api/auth' + probe.routeTemplate + ' should authenticate.');
+            for (const [label, result] of [['parent', parent], ['platform', platform], ['admin', admin], ['teacher', teacher], ['academic coordinator', coordinator]]) {
               assert.ok(result.status < 500, label + ' auth route must not return 5xx: ' + probe.routeTemplate + ' got ' + result.status + '.');
             }
             continue;
@@ -2017,6 +2114,7 @@ async function main() {
               ['school admin', loginA.body.token],
               ['teacher', teacherLogin.body.token],
               ['platform admin', platformLogin.body.token],
+              ['academic coordinator', coordinatorToken],
             ]) {
               const denied = await matrixRequest(probe, token, body, '198.51.100.208');
               assert.equal(denied.status, 403, label + ' must not use Parent Portal ' + probe.routeTemplate + '.');
@@ -2034,6 +2132,7 @@ async function main() {
               ['school admin', loginA.body.token],
               ['teacher', teacherLogin.body.token],
               ['parent', parentLogin.body.token],
+              ['academic coordinator', coordinatorToken],
             ]) {
               const denied = await matrixRequest(probe, token, body, '198.51.100.211');
               assert.equal(denied.status, 403, label + ' must not reach ' + probe.prefix + probe.routeTemplate + '.');
@@ -2053,15 +2152,28 @@ async function main() {
             assert.notEqual(admin.status, 401, 'School admin must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
           }
           const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.216');
+          const coordinator = await matrixRequest(probe, coordinatorToken, body, '198.51.100.219');
           assert.ok(admin.status < 500, 'School admin route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + admin.status + '.');
           assert.ok(teacher.status < 500, 'Teacher route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + teacher.status + '.');
+          const coordinatorPath = routePathFor(probe).split('?')[0].replace(/\\/+$/, '');
+          const coordinatorMayRead = ['GET', 'HEAD'].includes(probe.method) &&
+            ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES.some((prefix) =>
+              coordinatorPath === prefix || coordinatorPath.startsWith(prefix + '/'));
+          if (coordinatorMayRead) {
+            assert.ok(coordinator.status !== 401 && coordinator.status !== 403 && coordinator.status < 500,
+              'Academic coordinator must be able to read whitelisted academic route ' + probe.prefix + probe.routeTemplate + '; got ' + coordinator.status + '.');
+          } else {
+            assert.equal(coordinator.status, 403,
+              'Academic coordinator must be denied writes and non-academic routes: ' + probe.prefix + probe.routeTemplate + '.');
+          }
+          matrixResults.academicCoordinatorRoutes += 1;
           if (probe.routeAdminOnly) {
             assert.ok([402, 403].includes(teacher.status),
               'Teacher must be denied admin-only route ' + probe.prefix + probe.routeTemplate + '; expected role denial (403) or earlier subscription denial (402), got ' + teacher.status + '.');
           } else {
             assert.notEqual(teacher.status, 401, 'Teacher must authenticate at ' + probe.prefix + probe.routeTemplate + '.');
           }
-          const privateResponse = JSON.stringify({ admin: admin.body, teacher: teacher.body });
+          const privateResponse = JSON.stringify({ admin: admin.body, teacher: teacher.body, coordinator: coordinator.body });
           assert.ok(!privateResponse.includes('TENANT_B_PRIVATE_NOTICE'),
             'School A must not receive School B announcement content from ' + probe.prefix + probe.routeTemplate + '.');
           assert.ok(!privateResponse.includes('Tenant B Integration Student'),
@@ -2073,6 +2185,7 @@ async function main() {
         assert.equal((await request('/api/school-features/catalog', { token: teacherLogin.body.token })).status, 410);
         assert.equal((await request('/api/school-features/catalog', { token: parentLogin.body.token })).status, 403);
         assert.equal((await request('/api/school-features/catalog', { token: platformLogin.body.token })).status, 403);
+        assert.equal((await request('/api/school-features/catalog', { token: coordinatorToken })).status, 403);
         assert.equal((await request('/api/school-features/catalog')).status, 401);
 
         assert.equal((await request('/')).status, 200, 'The root liveness route must remain public.');

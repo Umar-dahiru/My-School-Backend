@@ -15,6 +15,7 @@
 - All storage goes through one storage adapter file. The rest of the app never calls KV directly.
 - No automatic KV to R2 switch. When I get R2, we plan a one-time migration.
 - Photos are private: served only through the Worker, with a staff login or a valid QR token. No public URLs.
+- Payment proofs, when introduced, use `currentPrivateFileStorage()` on the existing `STUDENT_PHOTOS` KV binding and `paymentProofStorageKey(schoolId, uploaderId, proofId)`. Store no public URL; the Worker may serve a proof only to the uploader or an administrator of the same school. No R2 or new storage service. The payment-proof upload/retrieval flow is not active yet; legacy feature-order proof routes remain HTTP 410.
 
 ## Architecture
 - Stay on Cloudflare Workers. Workers return small JSON or file responses. No PDF or QR image generation on the Worker.
@@ -55,7 +56,7 @@
 - No backend PDF/QR generation, new Workers, databases, or dependencies without the owner's explicit approval.
 
 ## Phase 6 and launch-readiness defaults
-- `academic_coordinator` remains restricted: read-only access to academic data in their own school; no writes until the owner defines more.
+- `academic_coordinator` remains restricted: read-only GET/HEAD access to `/api/classes`, `/api/sections`, `/api/subjects`, `/api/students`, `/api/assessments`, `/api/assignments`, `/api/attendance`, `/api/term-attendance`, `/api/exam-papers`, `/api/reports`, `/api/results`, `/api/promotions`, `/api/grading-config`, and `/api/school-report` in their active school only. All writes and non-academic endpoints are denied until the owner defines more.
 - Payment proofs use the existing private storage adapter backed by KV. No public URLs; serve through the Worker only to the school's admin and the uploader. Do not add R2 or another storage service.
 - One global person may hold memberships in multiple schools/roles. A session has one active school and one active role; switching requires choosing the school again. Do not combine roles in one session.
 - Rate limiting must work across Cloudflare Worker isolates without a new paid service or dependency. Prefer existing Cloudflare primitives/bindings already configured; if the only safe option requires a new paid service or dependency, stop and ask.
