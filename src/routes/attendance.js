@@ -33,7 +33,7 @@ const todayInLagos = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
  * are the class teacher or have an assignment.
  */
 async function canTakeAttendance(user, classId) {
-  if (user.role === 'admin') {
+  if (user.role === 'admin' || user.role === 'academic_coordinator') {
     return true;
   }
 
@@ -136,7 +136,7 @@ const summarySchema = z.object({
 
 // Classes this person can take attendance for.
 router.get('/classes', async (req, res) => {
-  const isAdmin = req.user.role === 'admin';
+  const isAdmin = req.user.role === 'admin' || req.user.role === 'academic_coordinator';
 
   const { rows } = await query(
     `select c.id, c.name, c.level

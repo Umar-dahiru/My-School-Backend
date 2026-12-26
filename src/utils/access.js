@@ -10,7 +10,7 @@ function requireSchool(user) {
  */
 export async function canTeach(user, classId, subjectId) {
   requireSchool(user);
-  if (user.membershipRole === 'school_admin' || user.role === 'admin') return true;
+  if (user.membershipRole === 'school_admin' || user.role === 'admin' || user.role === 'academic_coordinator') return true;
 
   const assignment = await queryOne(
     `select 1
@@ -28,7 +28,7 @@ export async function canTeach(user, classId, subjectId) {
 
 export async function canViewClass(user, classId) {
   requireSchool(user);
-  if (user.membershipRole === 'school_admin' || user.role === 'admin') return true;
+  if (user.membershipRole === 'school_admin' || user.role === 'admin' || user.role === 'academic_coordinator') return true;
 
   const assignment = await queryOne(
     `select 1

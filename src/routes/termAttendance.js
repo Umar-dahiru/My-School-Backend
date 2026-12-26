@@ -35,7 +35,7 @@ const sheetSchema = periodSchema.extend({
 }).strict();
 
 async function canManageClass(user, classId) {
-  if (user.role === 'admin') return true;
+  if (user.role === 'admin' || user.role === 'academic_coordinator') return true;
   const row = await queryOne(
     `select 1 from classes c
       where c.school_id = $1 and c.id = $2 and

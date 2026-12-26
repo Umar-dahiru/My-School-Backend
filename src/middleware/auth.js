@@ -130,17 +130,48 @@ export function requireSchoolMembership(req, _res, next) {
 }
 
 /**
+ * Academic coordinators are deliberately read-only and confined to academic
+ * data belonging to their active school membership.
+ */
+export const ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES = Object.freeze([
+  '/api/classes', '/api/sections', '/api/subjects', '/api/students',
+  '/api/assessments', '/api/assignments', '/api/attendance',
+  '/api/term-attendance', '/api/exam-papers', '/api/reports',
+  '/api/results', '/api/promotions', '/api/grading-config', '/api/school-report',
+]);
+
+function isAcademicCoordinatorReadRequest(req) {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(String(req.method || '').toUpperCase())) return false;
+  const path = String(req.originalUrl || req.url || req.path || '').split('?')[0].replace(/\\/+$/, '');
+  return ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES.some((prefix) =>
+    path === prefix || path.startsWith(prefix + '/'));
+}
+
+export function academicCoordinatorReadOnly(req, _res, next) {
+  if (req.user?.role !== 'academic_coordinator') return next();
+  if (!isAcademicCoordinatorReadRequest(req)) {
+    return next(httpError(403, 'Academic coordinators can only view academic records in their own school. Changes are not permitted.'));
+  }
+  return next();
+}
+
+/**
  * Only allow the listed school roles through. Platform administrators use
  * dedicated platform endpoints and are not implicitly school administrators.
  */
 export function requireRole(...roles) {
   return (req, _res, next) => {
     if (roles.includes(req.user?.role)) return next();
+    if (req.user?.role === 'academic_coordinator' &&
+        roles.includes('teacher') && isAcademicCoordinatorReadRequest(req)) return next();
     return next(httpError(403, 'You do not have permission to do this.'));
   };
 }
 
-export const adminOnly = requireRole('admin');
+export function adminOnly(req, _res, next) {
+  if (req.user?.role === 'academic_coordinator' && isAcademicCoordinatorReadRequest(req)) return next();
+  return requireRole('admin')(req, _res, next);
+}
 
 export function platformAdminOnly(req, _res, next) {
   if (!req.user?.isPlatformAdmin || req.user?.role !== 'platform_admin') {
