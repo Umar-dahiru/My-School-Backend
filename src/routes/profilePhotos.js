@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { adminOnly, requireRole } from '../middleware/auth.js';
 import { httpError } from '../middleware/errors.js';
+import { requireFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 
 const router = Router();
 const roleMap = { teacher: 'teacher', admin: 'school_admin' };
 const photoSchema = z.object({ dataUrl: z.string().min(1).max(140_000) });
+const requireProfilePictures = requireFeature('profile_pictures');
 
 function storage() {
   const value = currentProfilePhotoStorage();
@@ -17,7 +19,7 @@ function storage() {
 }
 
 function decodeJpeg(dataUrl) {
-  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
   if (!match) throw httpError(400, 'Upload a JPEG profile picture.');
   let binary;
   try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded picture is not valid JPEG data.'); }
@@ -75,7 +77,7 @@ async function deletePhoto(path) {
 }
 
 // A school member can manage only their own profile picture.
-router.get('/me', requireRole('admin', 'teacher'), async (req, res) => {
+router.get('/me', requireRole('admin', 'teacher'), requireProfilePictures, async (req, res) => {
   const membership = await queryOne(
     'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
     [req.user.schoolId, req.user.id]
@@ -83,7 +85,7 @@ router.get('/me', requireRole('admin', 'teacher'), async (req, res) => {
   return readPhoto(membership?.photoPath, res);
 });
 
-router.post('/me', requireRole('admin', 'teacher'), async (req, res) => {
+router.post('/me', requireRole('admin', 'teacher'), requireProfilePictures, async (req, res) => {
   const { dataUrl } = photoSchema.parse(req.body);
   const path = `profiles/${req.user.schoolId}/${req.user.membershipRole === 'school_admin' ? 'admin' : 'teacher'}${req.user.id}.jpg`;
   await savePhoto(path, dataUrl);
@@ -96,7 +98,7 @@ router.post('/me', requireRole('admin', 'teacher'), async (req, res) => {
   return res.json({ ok: true, hasPhoto: true, dataUrl });
 });
 
-router.delete('/me', requireRole('admin', 'teacher'), async (req, res) => {
+router.delete('/me', requireRole('admin', 'teacher'), requireProfilePictures, async (req, res) => {
   const membership = await queryOne(
     'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
     [req.user.schoolId, req.user.id]
@@ -109,7 +111,7 @@ router.delete('/me', requireRole('admin', 'teacher'), async (req, res) => {
 
 // School staff can see staff pictures in their own school. Parent pictures are
 // visible only to school staff/admin and only after an approved school link.
-router.get('/:role/:id', requireRole('admin', 'teacher'), async (req, res) => {
+router.get('/:role/:id', requireRole('admin', 'teacher'), requireProfilePictures, async (req, res) => {
   const role = req.params.role;
   const id = z.string().uuid().parse(req.params.id);
   if (role === 'parent') {
@@ -136,7 +138,7 @@ router.get('/:role/:id', requireRole('admin', 'teacher'), async (req, res) => {
 });
 
 // Only school administrators can set or remove pictures for other staff.
-router.post('/:role/:id', adminOnly, async (req, res) => {
+router.post('/:role/:id', adminOnly, requireProfilePictures, async (req, res) => {
   const role = req.params.role;
   const membershipRole = roleMap[role];
   if (!membershipRole) throw httpError(400, 'Only teacher or administrator pictures can be managed here.');
@@ -158,7 +160,7 @@ router.post('/:role/:id', adminOnly, async (req, res) => {
   return res.json({ ok: true, hasPhoto: true, dataUrl });
 });
 
-router.delete('/:role/:id', adminOnly, async (req, res) => {
+router.delete('/:role/:id', adminOnly, requireProfilePictures, async (req, res) => {
   const role = req.params.role;
   const membershipRole = roleMap[role];
   if (!membershipRole) throw httpError(400, 'Only teacher or administrator pictures can be managed here.');
