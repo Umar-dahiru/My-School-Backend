@@ -1940,7 +1940,15 @@ async function main() {
             continue;
           }
           if (probe.access === 'auth') {
-            if (!['/me', '/profile', '/language', '/change-password'].includes(probe.routeTemplate)) continue;
+            if (!['/me', '/profile', '/language', '/change-password'].includes(probe.routeTemplate)) {
+              const anonymousPublicAuth = await matrixRequest(probe, null, body, '198.51.100.217');
+              if (!['/refresh', '/logout'].includes(probe.routeTemplate)) {
+                assert.notEqual(anonymousPublicAuth.status, 403,
+                  'Public authentication route must remain reachable without a bearer token: ' + probe.routeTemplate);
+              }
+              matrixResults.publicRoutes += 1;
+              continue;
+            }
             const anonymous = await matrixRequest(probe, null, body, '198.51.100.201');
             assert.equal(anonymous.status, 401, 'Unauthenticated access to /api/auth' + probe.routeTemplate + ' must be denied.');
             const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.202');
@@ -1963,7 +1971,13 @@ async function main() {
           }
           if (probe.access === 'parent-auth') {
             const parentOnly = ['/parent-school-link', '/parent-school-links', '/parent-profile-photo'].includes(probe.routeTemplate);
-            if (!parentOnly) continue;
+            if (!parentOnly) {
+              const anonymousPublicParentAuth = await matrixRequest(probe, null, body, '198.51.100.218');
+              assert.notEqual(anonymousPublicParentAuth.status, 403,
+                'Public Parent Portal authentication route must remain reachable without a bearer token: ' + probe.routeTemplate);
+              matrixResults.publicRoutes += 1;
+              continue;
+            }
             const anonymous = await matrixRequest(probe, null, body, '198.51.100.206');
             assert.equal(anonymous.status, 401, 'Unauthenticated access to /api/auth' + probe.routeTemplate + ' must be denied.');
             const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.207');
