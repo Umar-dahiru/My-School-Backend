@@ -199,3 +199,11 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Cloudflare Worker secrets identified by name: `JWT_SECRET`, `BREVO_API_KEY`. Current Worker Hyperdrive connects to database `nextech_sms` as `nextech_worker`; its password is not retrievable from the API.
 - Read-only Neon role inspection on the dev branch found `nextech_worker` has `BYPASSRLS=false`, no database/role creation or replication privileges, and 77 table grants. `nextech_api` has `BYPASSRLS=true`, CREATE DATABASE/ROLE and replication privileges, membership in `neon_superuser`, schema CREATE and 77 table grants. Do not assume a Render service uses `nextech_api` until its `DATABASE_URL` is fingerprinted and role-mapped.
 - No secret or DB password was retrieved or rotated. The safe staged rotation plan is: fingerprint first; map every consumer and DB role; stage a least-privilege replacement DB login; migrate and health-check consumers one at a time; only then revoke old credentials. For JWT signing secrets, coordinate a dual-key/session expiry transition. For provider API keys, replace in parallel, test delivery, then revoke old keys. Default/test passwords require separate production-use verification.
+
+
+### 26 December 2026 — Dependency audit
+
+- Backend `npm audit`: zero vulnerabilities (CI run `51969367322`).
+- React frontend `npm audit`: 8 findings (2 critical, 4 high, 2 moderate) (CI run `51969701744`). Critical: jsPDF and Vite. High: DOMPurify (through jsPDF), React Router, Zod and xlsx. Moderate: esbuild and react-router-dom.
+- npm's available fixes for the critical/high findings require major updates (jsPDF 4.x, Vite 8.x, React Router 7.x, Zod 4.x) or no fix is available (`xlsx`). No safe patch/minor fix was available, so no dependency or lockfile was changed. Compatibility review is required before major upgrades.
+- The React app currently has no committed lockfile; CI resolves the dependency tree using `npm install`. Treat the audit as the tree resolved in the recorded CI run, not a reproducibly pinned dependency graph.

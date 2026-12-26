@@ -37,7 +37,7 @@ Items are updated in order. A status is not complete merely because a static rev
 | 4 | Cross-isolate rate limiting | **Done** | Five built-in Cloudflare Rate Limiting bindings now share auth burst counters across isolates within a location; existing Express windows remain. Unit tests, backend CI and Worker deployment passed. Per-location eventual consistency is documented. |
 | 5 | Non-disclosing secret fingerprint comparison and safe rotation plan | **Blocked** | Provider APIs expose names only; actual values cannot be fingerprinted from this session. No values were read or rotated. Await owner-run HMAC fingerprints from Render environments and a safe Worker fingerprint. |
 | 6 | Legacy services | **Done** | Reverified: My-School-BackendI, ibnu-abbas API and old nextech-testing portal remain suspended; smartschool-api, ibno-abbas-backend-testing and nextech-testing-react remain active. No deletion. |
-| 7 | `npm audit` in both repositories | Not started | Fix safe critical/high patch/minor issues only; report major upgrades. |
+| 7 | `npm audit` in both repositories | **Blocked** | Backend: 0 vulnerabilities. React frontend: 8 findings (2 critical, 4 high, 2 moderate); all high/critical fixes require major upgrades or have no fix. No safe patch/minor update was available; no dependencies changed. |
 | 8 | Render SPA rewrite and README branch references | Not started | Configure `/*` → `/index.html`; remove inaccurate claims that `main` is the testing branch. |
 | 9 | Real-flow regression | Not started | Email/phone login, platform login, all four result templates, student/profile photos, QR publish/verify, password reset. Record evidence. |
 | 10 | Final plain-language readiness report | Not started | Separate completed work, owner tests, deferred work and risk explanations. |
@@ -105,3 +105,15 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 
 - `My-School-BackendI` (`srv-db6eech42hec73bus76g`), `ibnu-abbas` API (`srv-db6erl2d0e5s73ag0ra0`) and the old static `nextech-testing.onrender.com` portal (`srv-dccah7jrjlhs73eh0v8g`) are still suspended by the user. They were not deleted.
 - `smartschool-api` (`srv-dc49q0l6e07s73ejcjm0`) and `ibno-abbas-backend-testing` (`srv-dbsog86c6qcc739noqs0`) remain active as requested. `nextech-testing-react` (`srv-dcfh28avcj2c73d6965g`) remains active on `dev`.
+
+
+## Phase 6 Item 7 — npm audit (blocked on major dependency decisions)
+
+- Backend root audit: `npm audit` reported **0 vulnerabilities**. Evidence: Backend CI run [51969367322](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51969367322), audit output `found 0 vulnerabilities`.
+- React frontend audit: **8 findings** — 2 critical, 4 high, 2 moderate. Evidence: Frontend CI run [51969701744](https://github.com/Umar-dahiru/My-school-frontend/actions/runs/51969701744). Findings:
+  - Critical: `jspdf` (current declared range `^2.5.2`), fixed version offered by audit is `4.2.1` (major); `vite` (current declared range `^5.4.14`), fixed version offered is `8.4.6` (major).
+  - High: `dompurify` (transitive through the jsPDF dependency path; fix requires jsPDF major update), `react-router` (fix requires `react-router-dom 7.18.8`, major), `zod` (fix requires `4.6.7`, major), and `xlsx` (no fix available in the npm audit result).
+  - Moderate: `esbuild` (fix path requires Vite major update) and `react-router-dom` (fix requires major version 7).
+- No high/critical finding had a safe patch/minor fix. No package version, lockfile, or dependency was changed. Do not force major upgrades without compatibility work: jsPDF and Vite affect PDF output/build tooling; React Router affects navigation; Zod affects validation; xlsx has no published fix reported by npm.
+- The React workspace currently has no committed `package-lock.json`; the audit ran against the dependency tree resolved by `npm install` during CI. Reproducible pinning should be addressed with the major-upgrade work, not silently introduced during this audit.
+- Frontend CI run `51969701744` passed, including the report-only audit step and production build. Render deployment `dep-dcnu01om7kps738nsnd0` is live. Backend CI and Cloudflare deployment for the inventory docs also passed.
