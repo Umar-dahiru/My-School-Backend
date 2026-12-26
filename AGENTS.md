@@ -28,7 +28,7 @@
 - Report templates consume the existing `buildClassReport()` and `reportCardData()` output; do not add a second scoring, grading, ranking or averaging engine. Do not add database fields solely to imitate sample sheets. Missing table values render as a dash and empty header lines are hidden. Cumulative term tables are postponed.
 - Phase 0 fixed-layout rule: all four sample templates always render their authored sections, including attendance, performance summary, grade key, both development-domain tables, school summary, comments, signatures and footer. Legacy `report_level_layouts.sections` and `report_card_settings.settings.show` values remain stored for compatibility/history but must not control fixed-template visibility. Do not delete or migrate those saved flags or database columns.
 - Only student-photo and verification-QR visibility remain configurable. The school logo is shown whenever one exists; legacy `showLogo` remains stored but is ignored by the report generator. Backend report data remains template-neutral; the browser resolves each student's section template from the current `report_card_settings.settings.designByLevel` value. Historical report-period snapshots must not override the current per-section template selection for preview or PDF downloads.
-- Current work sequence: complete Phase 0 and stop for owner feedback. Do not begin Phase 1 / Step 7 or later phases until explicitly instructed.
+- Phase 0–5 are recorded as implemented; user-reported manual verification covers result generation, profile pictures and QR verification. Phase 6 and launch-readiness work are tracked in `PROGRESS.md`. Do not mark a phase complete without its listed evidence.
 - The frontend CI workflow must run on pushes and pull requests targeting `dev` as well as the existing protected branches.
 
 - Development assessments use the fixed 14-trait master catalog and each report template's declared trait mapping. Existing rating values, legacy keys and historical settings snapshots are preserved; non-master traits are hidden, not deleted. The existing rating scale remains authoritative.
@@ -52,8 +52,13 @@
 - Frontend report templates now select layout variants while the shared browser PDF renderer owns presentation. Keep backend report data template-neutral.
 - Principal name and signature are existing per-section report settings; preserve the existing `reportSettings.levels[section]` response contract. Do not add database fields for template presentation.
 - Result sheets must not expose cumulative averages or introduce additional scoring, grading, ranking, or averaging calculations. QR verification remains gated by the existing Tier 3 setting.
-- No backend PDF/QR generation, new Workers, databases, dependencies, or Step 7 work.
+- No backend PDF/QR generation, new Workers, databases, or dependencies without the owner's explicit approval.
 
-## Launch checklist (deferred security work)
-- Account-based automatic lockout after repeated wrong passwords is deferred and must not be implemented until explicitly approved. At launch, evaluate an in-memory account-aware rate limiter and lockout policy; do not add persistent lockout tables without approval.
-- The existing in-memory five-attempts-per-minute per-IP login rate limit remains active. It is not an account lockout.
+## Phase 6 and launch-readiness defaults
+- `academic_coordinator` remains restricted: read-only access to academic data in their own school; no writes until the owner defines more.
+- Payment proofs use the existing private storage adapter backed by KV. No public URLs; serve through the Worker only to the school's admin and the uploader. Do not add R2 or another storage service.
+- One global person may hold memberships in multiple schools/roles. A session has one active school and one active role; switching requires choosing the school again. Do not combine roles in one session.
+- Rate limiting must work across Cloudflare Worker isolates without a new paid service or dependency. Prefer existing Cloudflare primitives/bindings already configured; if the only safe option requires a new paid service or dependency, stop and ask.
+- Do not rotate secrets or credentials until the owner approves the non-disclosing shared-value report and rotation plan.
+- Account-based automatic lockout after repeated wrong passwords remains deferred. The existing in-memory five-attempts-per-minute per-IP login limit is not an account lockout.
+- Phase status and evidence live in `PROGRESS.md`; update it after each checklist item and distinguish automated evidence from owner-only browser verification.

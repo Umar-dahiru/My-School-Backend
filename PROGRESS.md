@@ -1,106 +1,60 @@
-> **Current status — 15 December 2026**
->
-> **Phase 1 three-tier billing foundation is merged into backend `main`.** Audit PR #27 merged as `bc91da9387dd1e13c8dac666e38314024872d509`; billing PR #28 merged as `3047e67022f6db7a046a53b1d93b6ec2f82fda91`. The older progress entries below preserve the implementation chronology; references to these PRs as unmerged or draft are historical and no longer current.
->
-> **Not production-ready:** the additive SQL migrations remain staged and have not been applied to production Neon; payment-proof R2 storage and payment review are not implemented; mounted-app authorization tests and browser E2E remain open; historical enrollment counts require validation; subscription renewal/grace/ended lifecycle coverage remains incomplete. Backend CI passed on the billing merge commit, while the Cloudflare deploy workflow was skipped. Frontend PR #28 (three-tier subscription UI) and frontend documentation PR #29 are merged into frontend `main`. Render static site `Nextech Testing React` tracks frontend `main`, publishes `react-app/dist`, and has a successful live deploy for commit `1b325e20bf36b6477013664be2d866f887da983a`. It is the active testing host; production cutover remains unconfirmed.
->
-> Use `docs/NEXTECH_SMS_DOCUMENTATION_RECONCILIATION.md` as the current cross-repository release snapshot. Entries below are retained as dated engineering history.
+# NEXTECH SMS — Engineering Progress
 
----
+**Updated:** 26 December 2026  
+**Working branch:** `dev` only. `main` is untouched.  
+**Purpose:** Current implementation and launch-readiness status. This file supersedes the stale December 15 billing-only progress snapshot.
 
-# Nextech SMS MVP Progress
+## Phase status
 
-**STATUS: IN_PROGRESS — Phase 1 foundation is under verification; not production-ready.**
+| Phase | Scope | Status | Evidence / qualification |
+|---|---|---|---|
+| 0 | Result-sheet foundation and fixed layouts | Complete | Owner accepted the fixed-layout baseline; shared renderer and data contract retained. |
+| 1 | Template gallery and per-section selection | Complete | Four registered sample designs and per-section `designByLevel` flow are recorded in frontend source. |
+| 2 | Result-sheet templates, data and PDF layout verification | Complete with owner-reported live checks | Four-template flow and PDF layout work implemented; owner reported result generation working. Full final regression is still checklist item 9. |
+| 3 | Student passport photos and role/class access | Implemented; owner test evidence recorded historically | Admin/teacher scope rules are documented. Re-run in final regression. |
+| 4 | Staff/admin/parent profile pictures | Implemented; entitlement tests green | Staff/admin and parent write routes require Tier 3; parent view remains available. Parent toggle applies to upload; delete remains possible. |
+| 5 | QR publish and verification | Implemented; owner-reported manual verification | Owner reported QR verification and result generation working. Re-run in final regression. |
+| 6 | Security audit, regression and cleanup | **In progress** | Checklist below remains open. |
 
-## Current phase
-Phase 1 — three-tier billing foundation and entitlement transition.
+## Recent verified change
 
-## Completed on the feature branch
-- [x] Cross-repository Phase 0 baseline audit added in `AUDIT.md` and submitted as draft PR #27.
-- [x] Confirmed the current main branch uses ten optional per-term feature entitlements; the three-tier per-student model was not previously implemented.
-- [x] Added an additive staged schema for tiers, school subscriptions, quote snapshots and payment records; legacy feature billing tables remain intact.
-- [x] Seeded Tier 1/2 prices and minimum invoices in integer kobo; Tier 3 is unavailable.
-- [x] Added server-side quote calculation and school tier catalogue / quote APIs.
-- [x] Added Platform Admin tier catalogue read and audited price/availability update endpoints.
-- [x] Added school-admin endpoints for current subscription status and recent subscription history.
-- [x] Added React school subscription, quote/history, Platform Admin tier pricing, public landing-page tier pricing and Tier 3 Coming soon screens in frontend PR #28; frontend CI run 49376925961 passed.
-- [x] Removed school-facing SMS centre/navigation and announcement SMS controls; Tier 3 analytics and custom grading screens now show Coming soon.
-- [x] Verified current subscription and history endpoints in the latest passing backend CI run (49393063328).
-- [x] Added a public three-tier pricing catalogue for the landing page and retired the public per-feature pricing endpoint with HTTP 410.
-- [x] Verified public tier catalogue reads with a restricted non-BYPASSRLS role and no tenant/platform context.
-- [x] Disabled SMS in the MVP: dedicated SMS API and announcement SMS requests return HTTP 410.
-- [x] Gated custom report layouts, signatures and development assessment settings as Tier 3; school analytics now displays Coming soon.
-- [x] Disabled new custom grading configuration as Tier 3 while retaining previously saved school grading settings for compatibility.
-- [x] Added a 14-day Tier 2 trial backfill for existing active schools without any prior school subscription.
-- [x] Added transactional 14-day Tier 2 trial creation for newly provisioned and newly approved schools.
-- [x] Added disposable PostgreSQL migration harness coverage and initial billing / subscription middleware tests.
-- [x] Removed duplicated source content from `src/routes/platform.js` that caused a JavaScript parse failure.
-- [x] Corrected the quote student-count query to use the actual student schema (which has no `created_at` column).
-- [x] Disabled the legacy school-side optional-feature ordering API with HTTP 410 while retaining historical billing tables and records.
-- [x] Disabled legacy Platform Admin feature catalogue and feature-payment review APIs with HTTP 410; historical order/payment records remain stored.
-- [x] Gated school analytics routes as Tier 3 (HTTP 402 Coming soon).
-- [x] Added least-privilege SQL grants for the application roles on the tier/subscription/quote/payment tables without granting BYPASSRLS.
-- [x] Updated the disposable tenant fixtures to create their default Tier 2 trials and assert Tier 1 core access plus cross-tenant student isolation.
-- [x] Corrected Platform Admin onboarding transactions to set both platform authorization and the new tenant RLS context before inserting school-owned records.
-- [x] Corrected the disposable PostgreSQL harness cleanup to revoke the new table grants before dropping its temporary RLS probe role.
-- [x] Added append-only student enrollment event history, per-school baselines, and database triggers for student admission/status changes and deletion.
-- [x] Added forced tenant RLS and least-privilege application grants for enrollment baselines, events and approved billing snapshots.
-- [x] Added Platform Admin APIs to approve and list immutable, exact-term enrollment snapshots with actor, timestamp, rationale and platform audit event.
-- [x] Changed billing quotes to reconstruct enrollment at Africa/Lagos term-start midnight, use approved snapshots for pre-baseline terms, and fail closed with HTTP 409 when neither source is available.
-- [x] Persisted the enrollment source and approved snapshot reference on each billing quote.
-- [x] Added focused tests for history-backed quotes, missing/approved legacy snapshots, Platform Admin approval controls and historical status transitions.
-- [x] Added the Platform Admin enrollment snapshot screen, school selector, approval rationale, mandatory official-register attestation and immutable approval history in the frontend branch.
+- Parent profile-picture upload and delete now require the `profile_pictures` Tier 3 entitlement. Upload also requires `allow_parent_profile_photos`; delete remains available when uploads are disabled. Existing photo viewing remains available.
+- Source/documentation commit live on the backend `dev` branch: `f33ea5a14affa00590858c038a1f84beaa6f8ed1`.
+- Backend CI run [51933786241](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51933786241) passed JavaScript validation/tests, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
+- Cloudflare deployment run [51933786240](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/51933786240) passed validation, deployment and deployed DB-readiness smoke test.
+- The three approved legacy Render services were suspended (not deleted) after the user's platform-login confirmation: `My-School-BackendI`, `My-School-Backend (ibnu-abbas)`, and the old static `nextech-testing.onrender.com`. `smartschool-api`, `ibno-abbas-backend-testing`, and the React testing frontend remain active.
+- The React testing frontend last recorded on `dev` at `8bbf9e1d247694ad4f78b76f39e8621650fb4a5a`; its logo work was previously reported live. Reconfirm current deployment state during this checklist.
 
-## In progress
-- [x] Latest backend PR-head CI run 49460241139 passed all three jobs: 195 database-independent JavaScript/API tests, disposable PostgreSQL tenant migration/RLS integration, and Cloudflare Worker bundle validation.
-- [x] Initial route-level subscription middleware review completed; public auth/registration/platform paths remain before school subscription enforcement, and billing catalogue/quote paths are exempt.
-- [x] Completed a second-pass static Express mount/role review for public auth, platform admin, school APIs, parent portal, billing, and representative Tier 2/Tier 3 routes. Found and fixed a parent-token boundary gap on generic account profile/language/password handlers; focused regression tests added.
-- [ ] Add mounted-app tests for middleware ordering, parent/school/platform role separation, tenant isolation, subscription/tier enforcement and the new snapshot endpoints; browser E2E remains required.
-- [ ] Validate representative historical counts and term dates against signed school registers on a protected production-data copy before production billing.
-- [ ] Implement payment proof storage and payment submission/review after private R2 storage and access policy are configured.
-- [ ] Implement subscription history, renewal, grace/read-only and ended/restricted transitions.
-- [ ] Replace remaining optional-module gates with the tier map without revoking legitimate existing access.
-- [x] Frontend subscription, quote/history, Platform Admin tier pricing, landing-page tier catalogue and historical enrollment snapshot approval workflows are implemented on the frontend branch; frontend CI runs 49460115851, 49460115894 and 49460115767 all passed, including the React production build.
+## Autonomous launch-readiness checklist
 
-## Verified limitations and release gates
-- Payment proof upload is intentionally not exposed until private object storage is configured.
-- The production database has not been migrated; all new SQL remains staged.
-- No production Cloudflare or production Render deployment has been made for this branch; Render `Nextech Testing React` is a testing service.
-- The earlier duplicated-import CI failure was corrected. Latest backend PR-head CI run 49460241139 is green; latest frontend PR-head CI runs 49460115851, 49460115894 and 49460115767 are green.
-- Full browser E2E, exhaustive endpoint security review, migration rehearsal on a populated copy, backup/restore verification and deployment readiness remain outstanding.
+Items are updated in order. A status is not complete merely because a static review or isolated unit test passed.
 
-## Authorization review checkpoint — 15 December 2026
-- Reviewed `src/app.js`, `src/middleware/auth.js`, `src/middleware/tierAccess.js`, `src/routes/auth.js`, parent auth/link routes, billing, Platform Admin and representative Tier 2/Tier 3 route gates.
-- Public authentication routes and Platform Admin routes are intentionally mounted before school membership enforcement; ordinary school APIs are protected by the shared authentication, membership, subscription and Tier 1 middleware chain.
-- Fixed Parent Portal token access to generic school/platform user profile, language and password handlers by adding a non-parent account guard. Added focused regression coverage; CI result is pending.
-- Remaining: mounted-app integration tests and full role-by-route matrix. This static review does not close BL-004.
+| Item | Work | Status | Commit / notes |
+|---|---|---|---|
+| 1 | Reconcile `AGENTS.md` and `PROGRESS.md` across both repos | In progress | Remove superseded phase-stop and billing-only status; add agreed defaults. |
+| 2 | Route-by-route authorization and tenant isolation matrix for platform admin, school admin, teacher, parent and unauthenticated callers, including guessed foreign-school IDs | Not started | Requires mounted Worker/Express integration coverage for every route. |
+| 3 | Apply defaults: restricted academic coordinator, private KV payment proofs, one active role/school per session | Not started | Add regression tests; preserve existing storage adapter and auth model. |
+| 4 | Cross-isolate rate limiting | Not started | No new paid service/dependency; inspect existing bindings and choose safe implementation. |
+| 5 | Non-disclosing secret fingerprint comparison and safe rotation plan | Not started | No values or fingerprints may be printed; do not rotate. Owner approval required before rotation. |
+| 6 | Legacy services | Complete | Three approved services suspended; no deletion. Keep `smartschool-api` and `ibno-abbas-backend-testing` active. |
+| 7 | `npm audit` in both repositories | Not started | Fix safe critical/high patch/minor issues only; report major upgrades. |
+| 8 | Render SPA rewrite and README branch references | Not started | Configure `/*` → `/index.html`; remove inaccurate claims that `main` is the testing branch. |
+| 9 | Real-flow regression | Not started | Email/phone login, platform login, all four result templates, student/profile photos, QR publish/verify, password reset. Record evidence. |
+| 10 | Final plain-language readiness report | Not started | Separate completed work, owner tests, deferred work and risk explanations. |
 
-## Next action
-Re-run CI after documentation updates; then complete mounted-app authorization tests and address the remaining payment/renewal workflow gaps before considering merge.
+## Owner-only tests to batch at the end
 
+- Real Android browser refresh-cookie persistence and automatic renewal.
+- Live login with the owner's account (school staff by email and phone, and platform admin).
+- Any visual/browser checks that cannot be truthfully reproduced by CI or API tests.
 
-## Audit governance checkpoint — 14 December 2026
-- Audit PR #27 remains draft and unmerged. Its audit addendum now records that backend/frontend implementation PRs were opened before Phase 0 was reviewed or accepted; this is a documented sequencing deviation, not a completed phase gate.
-- Backend PR #28 and frontend PR #28 remain draft and unmerged. No production database migration, Cloudflare deployment, or Vercel production deployment has occurred.
-- Historical enrolment is now reconstructed from append-only events for terms after each school baseline; older terms require a Platform Admin-approved snapshot tied to the exact Report Settings term date. Production-data validation of representative counts remains a release gate.
-- The subscription middleware tests still exercise the resolver in isolation. Static mount-order review is complete, but mounted Express tests are still required for auth/public/platform/parent/billing route order and role/tier enforcement. A Parent Portal token was also blocked from generic school-account profile/language/password handlers with a focused regression test.
-- Subscription status and history endpoints are implemented, but payment submission/review, renewals, and complete subscription lifecycle automation remain outstanding.
+Do not stop autonomous work for these. Record exact steps and expected results for one final owner test session.
 
+## Rules
 
-## Latest backend corrections — 14 December 2026
-- Reordered announcement channel validation so retired SMS requests return HTTP 410 before any email entitlement checks.
-- Retired the legacy announcement resend path for records with `sms_requested = true`; it now rejects before queue/provider calls.
-- Parent school-link visibility now delegates to `resolveSubscriptionAccess`, including active-term expiry into a still-valid grace period; internal subscription fields are removed from the response.
-- Corrected the subscription resolver so a Tier 1 trial retains Tier 1 entitlements rather than being promoted to Tier 2 by the trial state.
-- Added regression tests for the legacy SMS path, mixed-channel retirement, parent link visibility during grace, ended grace and Tier 1 trial boundaries. The latest follow-up verification is included in backend CI run `49460241139`.
-
-- BL-006 (Parent Portal grace visibility) and BL-007 (legacy SMS resend retirement status) are closed following successful backend CI run `49393063328`.
-
-
-## Historical enrollment billing implementation — 15 December 2026
-- Added `20261215_nextech_enrollment_history.sql` as a staged additive migration. It does not delete or rewrite student records, existing billing records, or historical feature orders.
-- Existing schools receive a baseline date and a baseline event for each currently known student. New schools receive a baseline through a database trigger; subsequent student changes are recorded by triggers.
-- Billing history is reconstructed as of midnight at the start of the term in Africa/Lagos. Events later than that boundary do not change the count for that term.
-- For terms on or before the baseline, a Platform Admin must approve a manual snapshot for the exact school/academic-year/term/start-date tuple. Approval is immutable through application roles and audited.
-- The quote response and stored quote identify `event_history` or `approved_snapshot`; an unverified legacy term returns HTTP 409.
-- Backend CI run 49460241139 passed all three jobs, including 194 JavaScript/API tests and disposable PostgreSQL migration/RLS integration. Frontend CI runs 49460115851, 49460115894 and 49460115767 passed, including the React production build. No production migration, deployment or PR merge has occurred.
+- Work only on `dev`; never touch `main`.
+- Follow `AGENTS.md`; do not delete data, databases, services or branches; do not rotate secrets; do not add dependencies or paid services.
+- Do not weaken/delete tests. Keep commits small and update this file after each checklist item.
+- Report automated CI and actual deployment separately. A green build is not deployment proof.
+- Keep legacy services suspended, not deleted. `smartschool-api` and `ibno-abbas-backend-testing` must remain active.
+- Historical billing PRs and the December 15 documentation snapshot are background history, not the current phase/status.
