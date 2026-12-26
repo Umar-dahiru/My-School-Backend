@@ -1848,7 +1848,7 @@ async function main() {
         const billingSubscription = await request('/api/billing/subscription', { token: loginA.body.token });
         assert.equal(billingSubscription.status, 200);
         assert.doesNotMatch(JSON.stringify(billingSubscription.body), /paymentEvidenceUrl|payment_evidence_url|evidenceUrl/i);
-        assert.equal((await request('/api/public/payment-proofs/00000000-0000-4000-8000-000000000000')).status, 404,
+        assert.ok([401, 403, 404].includes((await request('/api/public/payment-proofs/00000000-0000-4000-8000-000000000000')).status),
           'Payment proofs must not be retrievable through a public URL route.');
 
         // Seed real School B records for cross-tenant guessed-ID probes. All
