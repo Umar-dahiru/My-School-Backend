@@ -144,3 +144,13 @@ The `academic_coordinator` membership value exists in the schema, but its permis
 - Keep payment-proof private storage and multi-role membership design as unresolved launch items.
 - The academic_coordinator permission matrix remains undefined; routes that expose school-wide academic records currently fail closed for this role.
 - School/platform access tokens remain in browser localStorage (parent access tokens in sessionStorage). The 15-minute lifetime limits exposure, but an XSS vulnerability could still steal an access token.
+
+## 26 December 2026 — profile-picture entitlement remediation
+
+- Added the `profile_pictures` Tier 3 feature key and enabled it for the approved Tier 3 development release.
+- All six school-staff profile-photo endpoints under `/api/profile-photos` now enforce the Tier 3 subscription gate after their existing role checks. This covers staff/admin self-service reads and writes, staff-photo reads, and administrator management of other staff pictures.
+- Parent Portal self-service photo endpoints were deliberately left unchanged under the approved scope. Parent uploads continue to require an approved school link and the school's existing `allow_parent_profile_photos` setting. The project rule also lists parent profile pictures as a Tier 3 feature, so whether to add the subscription gate to those separate Parent Portal endpoints remains an explicit follow-up decision.
+- Added regression coverage for the Tier 3 mapping, all six protected staff routes, and preservation of the Parent Portal school-setting check.
+- Backend commit: `56f40d925b97405f691161905c6aa705a5ffaeb1`.
+- Backend CI run `51929746167` passed JavaScript syntax validation, the automated test suite, disposable PostgreSQL tenant/RLS integration, and Worker bundle validation.
+- Cloudflare dev deployment run `51929746193` passed Worker bundle validation, deployment, and the deployed database-readiness smoke test.
