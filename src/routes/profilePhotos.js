@@ -19,7 +19,7 @@ function storage() {
 }
 
 function decodeJpeg(dataUrl) {
-  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
   if (!match) throw httpError(400, 'Upload a JPEG profile picture.');
   let binary;
   try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded picture is not valid JPEG data.'); }
