@@ -2155,7 +2155,7 @@ async function main() {
           const coordinator = await matrixRequest(probe, coordinatorToken, body, '198.51.100.219');
           assert.ok(admin.status < 500, 'School admin route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + admin.status + '.');
           assert.ok(teacher.status < 500, 'Teacher route must not return 5xx: ' + probe.prefix + probe.routeTemplate + ' got ' + teacher.status + '.');
-          const coordinatorPath = routePathFor(probe).split('?')[0].replace(/\\/+$/, '');
+          const coordinatorPath = routePathFor(probe).split('?')[0].replace(/\/+$/, '');
           const coordinatorMayRead = ['GET', 'HEAD'].includes(probe.method) &&
             ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES.some((prefix) =>
               coordinatorPath === prefix || coordinatorPath.startsWith(prefix + '/'));

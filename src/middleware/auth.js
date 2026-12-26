@@ -142,7 +142,7 @@ export const ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES = Object.freeze([
 
 function isAcademicCoordinatorReadRequest(req) {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(String(req.method || '').toUpperCase())) return false;
-  const path = String(req.originalUrl || req.url || req.path || '').split('?')[0].replace(/\\/+$/, '');
+  const path = String(req.originalUrl || req.url || req.path || '').split('?')[0].replace(/\/+$/, '');
   return ACADEMIC_COORDINATOR_READ_ONLY_PREFIXES.some((prefix) =>
     path === prefix || path.startsWith(prefix + '/'));
 }
