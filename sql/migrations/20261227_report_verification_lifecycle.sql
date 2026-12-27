@@ -272,19 +272,65 @@ language plpgsql security definer
 set search_path = public, pg_temp
 set row_security = off
 as $function$
-declare sid uuid; cid uuid; student uuid; year_value text;
+declare sid uuid; cid uuid; student uuid; changed_date date; year_value text;
 begin
   if tg_op = 'DELETE' then
-    sid=old.school_id; cid=old.class_id; student=old.student_id;
+    sid=old.school_id; cid=old.class_id; student=old.student_id; changed_date=old.attendance_date;
   elsif tg_op = 'UPDATE' then
     if row(new.status,new.class_id,new.attendance_date,new.student_id)
        is not distinct from row(old.status,old.class_id,old.attendance_date,old.student_id) then return new; end if;
-    sid=new.school_id; cid=new.class_id; student=new.student_id;
+    sid=new.school_id; cid=new.class_id; student=new.student_id; changed_date=new.attendance_date;
   else
     sid=new.school_id; cid=new.class_id; student=new.student_id;
   end if;
   select academic_year into year_value from public.settings where school_id=sid;
-  if year_value is not null then
+  if year_value ~ '^\\d{4}/\\d{4}
+  if tg_op = 'DELETE' then return old; else return new; end if;
+end;
+$function$;
+
+create trigger report_verification_daily_attendance_change
+after insert or update or delete on public.attendance
+for each row execute function public.revoke_verification_after_daily_attendance_change();
+
+-- Student identity, class assignment and elective changes affect the printed report
+-- and may change class positions. Revoke the student's and affected class' tokens.
+create or replace function public.revoke_verification_after_student_report_change()
+returns trigger
+language plpgsql security definer
+set search_path = public, pg_temp
+set row_security = off
+as $function$
+declare report record;
+begin
+  if row(new.full_name,new.admission_no,new.gender,new.class_id,new.status,new.elective_subject_id)
+     is not distinct from row(old.full_name,old.admission_no,old.gender,old.class_id,old.status,old.elective_subject_id) then return new; end if;
+  if row(new.class_id,new.status,new.elective_subject_id)
+     is distinct from row(old.class_id,old.status,old.elective_subject_id) then
+    for report in
+      select distinct school_id,class_id,academic_year,term
+        from public.report_card_verification_tokens
+       where school_id = old.school_id and (student_id = old.id or class_id = old.class_id or class_id = new.class_id)
+         and revoked_at is null
+    loop
+      perform public.revoke_report_verification_tokens(report.school_id,report.class_id,report.academic_year,report.term,null,'student_roster_changed');
+    end loop;
+  else
+    update public.report_card_verification_tokens
+       set revoked_at=coalesce(revoked_at,now()),
+           revocation_reason=coalesce(revocation_reason,'student_profile_changed')
+     where school_id=old.school_id and student_id=old.id and revoked_at is null;
+  end if;
+  return new;
+end;
+$function$;
+
+create trigger report_verification_student_report_change
+after update on public.students
+for each row execute function public.revoke_verification_after_student_report_change();
+
+     and changed_date between make_date(split_part(year_value,'/',1)::integer,9,1)
+                          and make_date(split_part(year_value,'/',2)::integer,8,31) then
     perform public.revoke_report_verification_tokens(sid,cid,year_value,'Third Term',student,'attendance_changed');
   end if;
   if tg_op = 'DELETE' then return old; else return new; end if;
