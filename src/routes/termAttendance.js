@@ -128,15 +128,24 @@ router.put('/sheet', async (req, res) => {
       [currentSchoolId(), input.classId, input.year, input.term, input.totalSchoolDays, req.user.id]
     );
     const sheetId = saved.rows[0].id;
-    await client.query('delete from term_attendance_records where school_id = $1 and sheet_id = $2', [currentSchoolId(), sheetId]);
     await client.query(
       `insert into term_attendance_records
         (school_id, sheet_id, student_id, present, absent, late, excused)
        select $1, $2, x.student_id, x.present, x.absent, x.late, x.excused
          from unnest($3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[])
-           as x(student_id, present, absent, late, excused)`,
+           as x(student_id, present, absent, late, excused)
+       on conflict (school_id, sheet_id, student_id)
+       do update set present=excluded.present, absent=excluded.absent,
+                     late=excluded.late, excused=excluded.excused
+       where row(term_attendance_records.present,term_attendance_records.absent,
+                 term_attendance_records.late,term_attendance_records.excused)
+         is distinct from row(excluded.present,excluded.absent,excluded.late,excluded.excused)`,
       [currentSchoolId(), sheetId, ids, input.records.map(r=>r.present), input.records.map(r=>r.absent),
         input.records.map(r=>r.late), input.records.map(r=>r.excused)]
+    );
+    await client.query(
+      'delete from term_attendance_records where school_id=$1 and sheet_id=$2 and not (student_id = any($3::uuid[]))',
+      [currentSchoolId(), sheetId, ids]
     );
     await logActivity(req.user, 'Term attendance saved',
       `${classRow.name}, ${input.year}, ${input.term}: ${input.totalSchoolDays} school days, ${ids.length} students`, client);
