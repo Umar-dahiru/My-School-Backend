@@ -59,6 +59,8 @@ begin
 end;
 $function$;
 
+revoke all on function public.revoke_report_verification_tokens(uuid,uuid,text,text,uuid,text) from public;
+
 -- Hard cap: 100 issued links for one student's report period. Reaching the cap
 -- blocks new issuance instead of silently invalidating any earlier printout.
 create or replace function public.enforce_report_verification_token_cap()
@@ -82,6 +84,8 @@ begin
   return new;
 end;
 $function$;
+
+revoke all on function public.enforce_report_verification_token_cap() from public;
 
 create trigger report_verification_token_cap_before_insert
 before insert on public.report_card_verification_tokens
