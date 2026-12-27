@@ -281,10 +281,14 @@ begin
        is not distinct from row(old.status,old.class_id,old.attendance_date,old.student_id) then return new; end if;
     sid=new.school_id; cid=new.class_id; student=new.student_id; changed_date=new.attendance_date;
   else
-    sid=new.school_id; cid=new.class_id; student=new.student_id;
+    sid=new.school_id; cid=new.class_id; student=new.student_id; changed_date=new.attendance_date;
   end if;
   select academic_year into year_value from public.settings where school_id=sid;
-  if year_value ~ '^\\d{4}/\\d{4}
+  if year_value ~ '^[0-9]{4}/[0-9]{4}$'
+     and changed_date between make_date(split_part(year_value,'/',1)::integer,9,1)
+                          and make_date(split_part(year_value,'/',2)::integer,8,31) then
+    perform public.revoke_report_verification_tokens(sid,cid,year_value,'Third Term',student,'attendance_changed');
+  end if;
   if tg_op = 'DELETE' then return old; else return new; end if;
 end;
 $function$;
