@@ -638,12 +638,6 @@ router.put('/class/:classId/development', async (req, res) => {
           version, snapshot, req.user.id,
         ]
       );
-      await client.query(
-        `delete from report_card_verification_tokens
-          where school_id = $1 and student_id = $2 and class_id = $3
-            and academic_year = $4 and term = $5`,
-        [currentTenantId(), record.studentId, req.params.classId, input.year, input.term]
-      );
     }
   });
 
@@ -999,20 +993,39 @@ async function buildBrowserReportPayload(classId, year, term) {
 
 async function attachReportVerificationUrls(students, { classId, year, term, schoolName, className, baseUrl }) {
   const origin = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-  await Promise.all(students.map(async item => {
-    const token=createReportVerificationToken();
-    const tokenHash=createHash('sha256').update(token).digest('hex');
-    await query(
-      `insert into report_card_verification_tokens
-        (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name)
-       values($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       on conflict (school_id,student_id,class_id,academic_year,term)
-       do update set token_hash=excluded.token_hash,school_name=excluded.school_name,
-         student_name=excluded.student_name,class_name=excluded.class_name,issued_at=now(),average=null`,
-      [currentTenantId(),item.student.id,classId,year,term,tokenHash,schoolName,item.student.name||'Student',className]
-    );
-    item.verifyUrl=`${origin}/verify/${token}`;
-  }));
+  const schoolId = currentTenantId();
+  const issued = students.map(item => {
+    const token = createReportVerificationToken();
+    return { item, token, tokenHash: createHash('sha256').update(token).digest('hex') };
+  });
+
+  await transaction(async client => {
+    // Serialize issuance for each student-period and enforce a lifetime cap.
+    for (const { item } of issued) {
+      const reportKey = [schoolId, item.student.id, classId, year, term].join(':');
+      await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [reportKey]);
+    }
+    for (const { item } of issued) {
+      const count = await client.query(
+        `select count(*)::int as total from report_card_verification_tokens
+          where school_id=$1 and student_id=$2 and class_id=$3 and academic_year=$4 and term=$5`,
+        [schoolId, item.student.id, classId, year, term]
+      );
+      if (count.rows[0].total >= 100) {
+        throw httpError(429, 'This report has reached the maximum of 100 verification links. Contact support before issuing another copy.');
+      }
+    }
+    for (const { item, tokenHash } of issued) {
+      await client.query(
+        `insert into report_card_verification_tokens
+          (school_id,student_id,class_id,academic_year,term,token_hash,school_name,student_name,class_name)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [schoolId,item.student.id,classId,year,term,tokenHash,schoolName,item.student.name||'Student',className]
+      );
+    }
+  });
+
+  for (const { item, token } of issued) item.verifyUrl = `${origin}/verify/${token}`;
 }
 
 // JSON-only report data for browser-side PDF generation. Class access is checked
