@@ -219,6 +219,30 @@ create trigger report_verification_head_teacher_comment_change
 after insert or update or delete on public.report_head_teacher_comments
 for each row execute function public.revoke_verification_after_head_teacher_comment_change();
 
+create or replace function public.revoke_verification_after_class_comment_change()
+returns trigger
+language plpgsql security definer
+set search_path = public, pg_temp
+set row_security = off
+as $function$
+begin
+  if tg_op = 'INSERT' then
+    perform public.revoke_report_verification_tokens(new.school_id,new.class_id,new.academic_year,new.term,null,'report_comment_changed');
+    return new;
+  elsif tg_op = 'DELETE' then
+    perform public.revoke_report_verification_tokens(old.school_id,old.class_id,old.academic_year,old.term,null,'report_comment_changed');
+    return old;
+  elsif new.comment is distinct from old.comment then
+    perform public.revoke_report_verification_tokens(new.school_id,new.class_id,new.academic_year,new.term,null,'report_comment_changed');
+  end if;
+  return new;
+end;
+$function$;
+
+create trigger report_verification_head_teacher_class_comment_change
+after insert or update or delete on public.report_head_teacher_class_comments
+for each row execute function public.revoke_verification_after_class_comment_change();
+
 create or replace function public.revoke_verification_after_head_teacher_signature_change()
 returns trigger
 language plpgsql security definer
