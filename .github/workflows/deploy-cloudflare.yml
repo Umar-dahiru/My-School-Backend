@@ -69,3 +69,9 @@ jobs:
             }
             console.log("Nextech API and database schema readiness verified.");
           '
+          '
+
+      - name: Smoke test free SQLite Durable Object WebSocket Hibernation
+        run: node scripts/chatRelayProbeSmoke.mjs
+        env:
+          CHAT_RELAY_PROBE_BASE_URL: wss://nextech-sms-api.umardahiru749.workers.dev

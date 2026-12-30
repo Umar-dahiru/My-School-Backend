@@ -92,7 +92,7 @@ export default {
       if (!namespace) return new Response('Probe is not configured', { status: 503 });
       const id = namespace.idFromName('one-time-free-plan-probe');
       const stub = namespace.get(id);
-      return stub.fetch(new Request('https://chat-relay-probe.internal/_probe', { method: 'POST' }));
+      return stub.fetch(request);
     }
     let client;
     const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);

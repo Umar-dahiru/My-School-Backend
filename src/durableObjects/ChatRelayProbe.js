@@ -3,7 +3,8 @@ import { DurableObject } from 'cloudflare:workers';
 /**
  * Temporary capability probe only. This is not the Nextech chat relay.
  * It verifies SQLite storage and the WebSocket Hibernation API on the
- * existing Worker Free plan. Remove the binding/class after the probe.
+ * existing Worker Free plan. The parent Worker exposes it only on a
+ * one-time random dev path, which is removed after the smoke test.
  */
 export class ChatRelayProbe extends DurableObject {
   constructor(ctx, env) {
@@ -27,32 +28,21 @@ export class ChatRelayProbe extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname !== '/_probe' || request.method !== 'POST') {
-      return new Response('Not found', { status: 404 });
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('Expected WebSocket upgrade', { status: 426 });
     }
 
     const previous = this.sql.exec('SELECT COUNT(*) AS total FROM probe_events').toArray()[0];
     if (Number(previous?.total || 0) > 0) {
-      return Response.json({ ok: false, reason: 'probe-already-used' }, { status: 409 });
+      return new Response('Probe already used', { status: 409 });
     }
 
     const pair = new WebSocketPair();
-    const server = pair[1];
+    const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ purpose: 'free-plan-capability-probe', openedAt: Date.now() });
 
-    const acceptedSockets = this.ctx.getWebSockets().length;
-    const eventCount = this.record('sqlite-write-read');
-    server.close(1000, 'probe complete');
-
-    return Response.json({
-      ok: true,
-      sqliteReady: true,
-      hibernationApiReady: acceptedSockets > 0,
-      acceptedSockets,
-      eventCount,
-      paidPlanRequired: false,
-    });
+    return new Response(null, { status: 101, webSocket: client });
   }
 
   webSocketMessage(webSocket, message) {
@@ -64,6 +54,20 @@ export class ChatRelayProbe extends DurableObject {
     }
     if (parsed?.type !== 'ping') return;
     const eventCount = this.record('websocket-message');
-    webSocket.send(JSON.stringify({ type: 'pong', eventCount }));
+    webSocket.send(JSON.stringify({
+      type: 'pong',
+      sqliteReady: true,
+      hibernationApiReady: this.ctx.getWebSockets().length > 0,
+      eventCount,
+      paidPlanRequired: false,
+    }));
+  }
+
+  webSocketClose(webSocket, code, reason) {
+    if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) {
+      webSocket.close(code, reason);
+    } else {
+      webSocket.close();
+    }
   }
 }
