@@ -7,6 +7,7 @@ import { httpError } from '../middleware/errors.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { currentWorkerBindings } from '../utils/cloudflareBindings.js';
+import { logActivity } from '../utils/activity.js';
 
 const router = Router();
 const subscriptionAccess = createSubscriptionAccess();
@@ -19,6 +20,17 @@ const conversationSchema = z.object({
 });
 const messageSchema = z.object({
   body: z.string().trim().min(1).max(2000),
+});
+const reportSchema = z.object({
+  messageId: z.string().uuid(),
+  reason: z.string().trim().min(3).max(200),
+  details: z.string().trim().max(1000).optional().default(''),
+});
+const preferencesSchema = z.object({
+  quietHoursEnabled: z.boolean(),
+  quietStart: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+  quietEnd: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+  timeZone: z.string().trim().min(1).max(64).default('Africa/Lagos'),
 });
 
 function createRelayToken(payload) {
@@ -120,6 +132,10 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
         `select c.id, c.student_id as "studentId", st.full_name as "studentName",
                 c.recipient_kind as "recipientKind", c.status,
                 c.updated_at as "updatedAt",
+                (select count(*)::int from parent_school_chat_messages unread
+                  where unread.school_id = c.school_id and unread.conversation_id = c.id
+                    and unread.sender_kind = 'staff'
+                    and unread.created_at > coalesce(c.last_parent_read_at, c.created_at)) as "unreadCount",
                 (select m.body from parent_school_chat_messages m
                   where m.school_id = c.school_id and m.conversation_id = c.id
                   order by m.created_at desc, m.id desc limit 1) as "lastMessage"
@@ -143,6 +159,10 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
               c.parent_id as "parentId", p.full_name as "parentName",
               c.recipient_kind as "recipientKind", c.status,
               c.updated_at as "updatedAt",
+              (select count(*)::int from parent_school_chat_messages unread
+                where unread.school_id = c.school_id and unread.conversation_id = c.id
+                  and unread.sender_kind = 'parent'
+                  and unread.created_at > coalesce(c.last_staff_read_at, c.created_at)) as "unreadCount",
               (select m.body from parent_school_chat_messages m
                 where m.school_id = c.school_id and m.conversation_id = c.id
                 order by m.created_at desc, m.id desc limit 1) as "lastMessage"
@@ -211,6 +231,162 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
   res.status(201).json(conversation);
 });
 
+router.post('/schools/:schoolId/conversations/:conversationId/read', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const conversationId = conversationIdSchema.parse(req.params.conversationId);
+  await withSchoolAccess(req, schoolId, async () => {
+    await loadVisibleConversation(req, schoolId, conversationId);
+    const column = req.user.isParent ? 'last_parent_read_at' : 'last_staff_read_at';
+    await query(
+      'update parent_school_chat_conversations set ' + column + ' = now() where school_id = $1 and id = $2',
+      [schoolId, conversationId]
+    );
+  });
+  res.json({ ok: true });
+});
+
+router.post('/schools/:schoolId/conversations/:conversationId/block', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const conversationId = conversationIdSchema.parse(req.params.conversationId);
+  await withSchoolAccess(req, schoolId, async () => {
+    await loadVisibleConversation(req, schoolId, conversationId);
+    const parent = Boolean(req.user.isParent);
+    await query(
+      `insert into parent_school_chat_blocks
+        (school_id, conversation_id, blocker_kind, blocker_parent_id, blocker_user_id)
+       values ($1, $2, $3, $4, $5) on conflict do nothing`,
+      [schoolId, conversationId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id]
+    );
+    await query(
+      `update parent_school_chat_blocks set active = true, updated_at = now()
+        where school_id = $1 and conversation_id = $2 and blocker_kind = $3
+          and blocker_parent_id is not distinct from $4 and blocker_user_id is not distinct from $5`,
+      [schoolId, conversationId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id]
+    );
+  }, { write: true });
+  res.json({ blocked: true });
+});
+
+router.post('/schools/:schoolId/conversations/:conversationId/unblock', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const conversationId = conversationIdSchema.parse(req.params.conversationId);
+  await withSchoolAccess(req, schoolId, async () => {
+    await loadVisibleConversation(req, schoolId, conversationId);
+    const parent = Boolean(req.user.isParent);
+    await query(
+      `update parent_school_chat_blocks set active = false, updated_at = now()
+        where school_id = $1 and conversation_id = $2 and blocker_kind = $3
+          and blocker_parent_id is not distinct from $4 and blocker_user_id is not distinct from $5`,
+      [schoolId, conversationId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id]
+    );
+  }, { write: true });
+  res.json({ blocked: false });
+});
+
+router.post('/schools/:schoolId/conversations/:conversationId/reports', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const conversationId = conversationIdSchema.parse(req.params.conversationId);
+  const input = reportSchema.parse(req.body);
+  const report = await withSchoolAccess(req, schoolId, async () => {
+    await loadVisibleConversation(req, schoolId, conversationId);
+    const message = await queryOne(
+      'select id from parent_school_chat_messages where school_id = $1 and conversation_id = $2 and id = $3',
+      [schoolId, conversationId, input.messageId]
+    );
+    if (!message) throw httpError(404, 'The reported message was not found in this conversation.');
+    const parent = Boolean(req.user.isParent);
+    return queryOne(
+      `insert into parent_school_chat_reports
+        (school_id, conversation_id, message_id, reporter_kind, reporter_parent_id, reporter_user_id, reason, details)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       returning id, status, created_at as "createdAt"`,
+      [schoolId, conversationId, input.messageId, parent ? 'parent' : 'staff',
+        parent ? req.user.id : null, parent ? null : req.user.id, input.reason, input.details]
+    );
+  }, { write: true });
+  res.status(201).json(report);
+});
+
+router.post('/schools/:schoolId/reports/:reportId/review', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const reportId = conversationIdSchema.parse(req.params.reportId);
+  if (req.user.role !== 'admin') throw httpError(403, 'Only the school office can review reported chat messages.');
+  const report = await withSchoolAccess(req, schoolId, async () => {
+    const row = await queryOne(
+      `select r.id, r.conversation_id as "conversationId", r.message_id as "messageId",
+              r.reason, r.details, r.status, m.body as "messageBody",
+              r.reporter_kind as "reporterKind", r.created_at as "createdAt"
+         from parent_school_chat_reports r
+         join parent_school_chat_messages m
+           on m.school_id = r.school_id and m.id = r.message_id
+        where r.school_id = $1 and r.id = $2`,
+      [schoolId, reportId]
+    );
+    if (!row) throw httpError(404, 'Chat report not found.');
+    await query(
+      `update parent_school_chat_reports
+          set status = 'reviewed', reviewed_by = $3, reviewed_at = now()
+        where school_id = $1 and id = $2`,
+      [schoolId, reportId, req.user.id]
+    );
+    await logActivity(req.user, 'Parent-school chat report reviewed', 'Reviewed reported chat message ' + reportId);
+    return row;
+  }, { write: true });
+  res.json({ ...report, status: 'reviewed' });
+});
+
+router.get('/schools/:schoolId/preferences', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const data = await withSchoolAccess(req, schoolId, async () => {
+    const parent = Boolean(req.user.isParent);
+    const row = await queryOne(
+      `select quiet_hours_enabled as "quietHoursEnabled",
+              to_char(quiet_start, 'HH24:MI') as "quietStart",
+              to_char(quiet_end, 'HH24:MI') as "quietEnd",
+              time_zone as "timeZone"
+         from parent_school_chat_preferences
+        where school_id = $1 and actor_kind = $2
+          and parent_id is not distinct from $3 and user_id is not distinct from $4`,
+      [schoolId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id]
+    );
+    return row || { quietHoursEnabled: false, quietStart: '21:00', quietEnd: '07:00', timeZone: 'Africa/Lagos' };
+  });
+  res.json({ data });
+});
+
+router.put('/schools/:schoolId/preferences', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const input = preferencesSchema.parse(req.body);
+  const data = await withSchoolAccess(req, schoolId, async () => {
+    const parent = Boolean(req.user.isParent);
+    return queryOne(
+      `insert into parent_school_chat_preferences
+        (school_id, actor_kind, parent_id, user_id, quiet_hours_enabled, quiet_start, quiet_end, time_zone)
+       values ($1, $2, $3, $4, $5, $6::time, $7::time, $8)
+       on conflict do nothing
+       returning quiet_hours_enabled as "quietHoursEnabled",
+                 to_char(quiet_start, 'HH24:MI') as "quietStart",
+                 to_char(quiet_end, 'HH24:MI') as "quietEnd",
+                 time_zone as "timeZone"`,
+      [schoolId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id,
+        input.quietHoursEnabled, input.quietStart, input.quietEnd, input.timeZone]
+    ).then(async inserted => {
+      if (inserted) return inserted;
+      await query(
+        `update parent_school_chat_preferences
+            set quiet_hours_enabled = $5, quiet_start = $6::time, quiet_end = $7::time,
+                time_zone = $8, updated_at = now()
+          where school_id = $1 and actor_kind = $2
+            and parent_id is not distinct from $3 and user_id is not distinct from $4`,
+        [schoolId, parent ? 'parent' : 'staff', parent ? req.user.id : null, parent ? null : req.user.id,
+          input.quietHoursEnabled, input.quietStart, input.quietEnd, input.timeZone]
+      );
+      return input;
+    });
+  }, { write: true });
+  res.json({ data });
+});
+
 router.post('/schools/:schoolId/conversations/:conversationId/realtime-token', async (req, res) => {
   const schoolId = schoolIdSchema.parse(req.params.schoolId);
   const conversationId = conversationIdSchema.parse(req.params.conversationId);
@@ -258,6 +434,11 @@ router.post('/schools/:schoolId/conversations/:conversationId/messages', async (
     const input = messageSchema.parse(req.body);
     const conversation = await loadVisibleConversation(req, schoolId, conversationId);
     if (conversation.status !== 'open') throw httpError(409, 'This conversation is closed.');
+    const activeBlock = await queryOne(
+      'select 1 from parent_school_chat_blocks where school_id = $1 and conversation_id = $2 and active = true limit 1',
+      [schoolId, conversationId]
+    );
+    if (activeBlock) throw httpError(403, 'Messaging is blocked in this conversation.');
 
     const parent = Boolean(req.user.isParent);
     const result = await queryOne(
