@@ -67,3 +67,14 @@
 ## Owner freeze rule
 - When the owner says **freeze**, stop all new features, refactors, UI changes and scope expansion. Only bug fixes, tests, security fixes needed to keep existing behavior safe, and the launch checklist are allowed until the owner lifts the freeze.
 - Before any Gemini feature is enabled or launched, re-read the current official Gemini API terms, pricing, rate limits, supported regions and data-use policy. Confirm age restrictions and the use of children's/student data with the owner and legal counsel. Never enable Google Cloud Billing or a paid Gemini tier without separate written approval.
+
+
+## Parent-school chat and local report-comment suggestions (approved scope)
+
+- Parent-school chat is a Tier 2 feature using the canonical `parent_school_chat` key.
+- Parent chat access requires an approved parent-to-student link in the same school. Parents may contact the linked child's class teacher or the school office only; no parent-to-parent or student-account chat.
+- A teacher may access only conversations addressed to that teacher for an assigned class. School admins handle school-office conversations; they do not have blanket access to teacher conversations. Platform admins have no routine chat access.
+- Chat messages are plain text, at most 2,000 characters, stored in Neon with a 90-day retention period. Do not add attachments or message-deletion controls. Every route must be represented in the role/authorization matrix.
+- Durable Object relay, polling fallback, reporting, blocking, quiet hours, unread badge and scheduled cleanup are later stages; do not mark them complete until implemented and tested.
+- Gemini and all external AI calls remain disabled. Do not send student, parent, class, marks, attendance or behaviour data to any external model or service.
+- The local report-comment bank is a separate, offline feature. Do not add or enable any comment wording until the owner approves the complete sentence list. Build comments from independently validated academic, attendance and behaviour categories; omit unavailable parts and do not generate suggestions when marks are missing.
