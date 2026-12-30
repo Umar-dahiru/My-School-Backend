@@ -462,13 +462,16 @@ router.get('/schools/:schoolId/conversations/:conversationId/messages', async (r
       }
     }
     const result = await query(
-      `select id, sender_kind as "senderKind", sender_parent_id as "senderParentId",
-              sender_user_id as "senderUserId", body, created_at as "createdAt"
-         from parent_school_chat_messages
-        where school_id = $1 and conversation_id = $2
-          and expires_at > now()
-        order by created_at asc, id asc
-        limit 100`,
+      `select id, "senderKind", "senderParentId", "senderUserId", body, "createdAt"
+         from (
+           select id, sender_kind as "senderKind", sender_parent_id as "senderParentId",
+                  sender_user_id as "senderUserId", body, created_at as "createdAt"
+             from parent_school_chat_messages
+            where school_id = $1 and conversation_id = $2 and expires_at > now()
+            order by created_at desc, id desc
+            limit 100
+         ) recent_messages
+        order by "createdAt" asc, id asc`,
       [schoolId, conversationId]
     );
     return result.rows;
