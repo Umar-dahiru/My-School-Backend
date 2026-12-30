@@ -73,23 +73,6 @@ values (
 )
 on conflict (feature_key) do nothing;
 
-do $
-declare table_name text;
-begin
-  foreach table_name in array array[
-    'parent_school_chat_conversations',
-    'parent_school_chat_messages'
-  ] loop
-    execute format('alter table %I enable row level security', table_name);
-    execute format('alter table %I force row level security', table_name);
-    execute format('drop policy if exists %I on %I', table_name || '_tenant_policy', table_name);
-    execute format(
-      'create policy %I on %I using (school_id = nullif(current_setting(''app.tenant_id'', true), '''')::uuid) with check (school_id = nullif(current_setting(''app.tenant_id'', true), '''')::uuid)',
-      table_name || '_tenant_policy', table_name
-    );
-  end loop;
-end $$;
-
 alter table parent_school_chat_conversations enable row level security;
 alter table parent_school_chat_conversations force row level security;
 drop policy if exists parent_school_chat_conversations_tenant_policy on parent_school_chat_conversations;
