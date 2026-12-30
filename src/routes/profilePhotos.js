@@ -137,43 +137,6 @@ router.get('/:role/:id', requireRole('admin', 'teacher'), requireProfilePictures
   return readPhoto(member?.photoPath, res);
 });
 
-// Only school administrators can set or remove pictures for other staff.
-router.post('/:role/:id', adminOnly, requireProfilePictures, async (req, res) => {
-  const role = req.params.role;
-  const membershipRole = roleMap[role];
-  if (!membershipRole) throw httpError(400, 'Only teacher or administrator pictures can be managed here.');
-  const id = z.string().uuid().parse(req.params.id);
-  const { dataUrl } = photoSchema.parse(req.body);
-  const member = await queryOne(
-    'select id from school_memberships where school_id = $1 and user_id = $2 and role = $3',
-    [req.user.schoolId, id, membershipRole]
-  );
-  if (!member) throw httpError(404, 'Staff member not found in this school.');
-  const path = `profiles/${req.user.schoolId}/${role}${id}.jpg`;
-  await savePhoto(path, dataUrl);
-  await query(
-    'update school_memberships set profile_photo_path = $1, updated_at = now() where school_id = $2 and user_id = $3',
-    [path, req.user.schoolId, id]
-  );
-  await logActivity(req.user, 'Staff profile picture updated', id);
-  setPrivatePhotoHeaders(res);
-  return res.json({ ok: true, hasPhoto: true, dataUrl });
-});
-
-router.delete('/:role/:id', adminOnly, requireProfilePictures, async (req, res) => {
-  const role = req.params.role;
-  const membershipRole = roleMap[role];
-  if (!membershipRole) throw httpError(400, 'Only teacher or administrator pictures can be managed here.');
-  const id = z.string().uuid().parse(req.params.id);
-  const member = await queryOne(
-    'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2 and role = $3',
-    [req.user.schoolId, id, membershipRole]
-  );
-  if (!member) throw httpError(404, 'Staff member not found in this school.');
-  await query('update school_memberships set profile_photo_path = null, updated_at = now() where school_id = $1 and user_id = $2 and role = $3', [req.user.schoolId, id, membershipRole]);
-  if (member.photoPath) await deletePhoto(member.photoPath);
-  await logActivity(req.user, 'Staff profile picture removed', id);
-  return res.json({ ok: true, hasPhoto: false });
-});
+// Profile-photo writes are intentionally available only through /me. No role may edit another person's photo.
 
 export default router;
