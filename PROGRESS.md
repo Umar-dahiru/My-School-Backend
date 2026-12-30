@@ -231,3 +231,11 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 ### Phase 2/3 approval boundary
 - Parent-school chat and all AI features remain unbuilt and disabled.
 - Wait for the owner's approval before implementing either feature.
+
+## Final verification record — 30 December 2026
+- Backend dev HEAD at this record: 4670dab30593521b5ae06a790859298077645188. Backend CI passed and the Cloudflare dev Worker deployment passed on this commit.
+- Frontend dev HEAD at this record: 30ee7a20f613078c1a788421d27bb2c60357cd1e. Frontend CI and the Render React static-site deployment are being verified for this final documentation commit; the preceding frontend commit bfe623c1206effebb7f770b0246bf09d44654759 passed CI and was live on Render.
+- The Durable Object SQLite/WebSocket Hibernation smoke test passed in the Cloudflare deployment workflow on commit 9fe7c635155cdcff9f9686ab5065a3d5eb275b01. The temporary public probe path and workflow smoke step were removed afterward; the SQLite test class and binding remain on the existing Worker.
+- No paid plan, payment method, card, new Worker, Neon database or package dependency was enabled. The only SQLite storage created was the one Durable Object probe instance explicitly requested for the free-plan test.
+- The old Render backend test service remains suspended and was not resumed or repointed. The active Render deployment in this workflow is the React static preview; the API runs on Cloudflare.
+- Phase 2 chat and Phase 3 AI are reports only. Do not build either until the owner approves.
