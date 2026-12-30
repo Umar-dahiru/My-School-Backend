@@ -23,6 +23,7 @@ test('feature definitions cover the protected optional route groups', () => {
       [FEATURE_KEYS.AI_ASSISTANT, ['/api/ai']],
       [FEATURE_KEYS.STUDENT_PASSPORT_PHOTOS, ['/api/students/:id/photo']],
       [FEATURE_KEYS.RESULT_QR_VERIFICATION, ['/api/report-verification']],
+      [FEATURE_KEYS.PARENT_SCHOOL_CHAT, ['/api/parent-school-chat/schools/:schoolId/conversations', '/api/parent-school-chat/schools/:schoolId/conversations/:conversationId/messages']],
       [FEATURE_KEYS.EMAIL_MESSAGING, ['/api/announcements (when channels.email=true)', '/api/announcements/:id/send (when emailRequested=true)', '/api/announcements/email-test', '/api/announcements/:id/email']],
     ]
   );
