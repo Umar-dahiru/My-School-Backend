@@ -89,8 +89,8 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 
 ### Academic — Fair
 1. {name} has made fair progress this term. More private study will improve the results.
-2. Fair results this term. {name} should revise regularly and ask teachers for help where needed.
-3. {name}'s performance is average. Consistent effort will bring improvement.
+2. Fair results this term. {name} should revise regularly and ask teachers for help.
+3. {name}'s performance is average across the subjects assessed this term. Consistent effort will bring improvement.
 
 ### Academic — Needs improvement
 1. {name}'s results need improvement. Regular study and subject-teacher support are advised.
