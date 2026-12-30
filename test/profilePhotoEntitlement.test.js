@@ -19,7 +19,7 @@ test('profile pictures are classified as a Tier 3 entitlement', () => {
 test('staff profile-photo routes are self-service only and enforce Tier 3', async () => {
   const source = await readFile(new URL('../src/routes/profilePhotos.js', import.meta.url), 'utf8');
   assert.match(source, /const requireProfilePictures = requireFeature\('profile_pictures'\)/);
-  assert.equal((source.match(/requireProfilePictures/g) || []).length, 4);
+  assert.equal((source.match(/requireProfilePictures/g) || []).length, 5);
   assert.match(source, /router\.get\('\/me'/);
   assert.match(source, /router\.post\('\/me'/);
   assert.match(source, /router\.delete\('\/me'/);
