@@ -267,6 +267,6 @@ This section supersedes the earlier "chat was not built" / "wait for approval" s
 - Stage 4: report submission, audited school-office report review, parent/staff block and unblock, quiet-hours preferences, unread counts/read markers, and a daily 03:00 UTC cleanup function for expired messages. Reported message text is snapshotted so the 90-day message cleanup does not erase report evidence.
 - Chat routes are included in the authorization matrix, including explicit admin-only report queue/review probes. Platform callers are rejected before report/preference body validation.
 - Local comment bank support exposes school grading bands in report data; no AI provider is used and no student data is sent to an external service.
-- Backend CI on commit `d6437ecc` passed: JavaScript validation, Worker bundle validation and disposable PostgreSQL tenant/migration integration all passed. Cloudflare dev deployment on `d6437ecc` succeeded.
+- Latest backend CI on commit `8193de6e` passed: JavaScript validation, Worker bundle validation and disposable PostgreSQL tenant/migration integration all passed. Cloudflare dev deployment on `8193de6e` succeeded.
 - Live parent/teacher/office/other-class end-to-end exchange has not yet been performed. Quiet-hours preferences are stored, but this chat currently has no push/browser notification channel to suppress.
 - No new Worker, database, paid service or package dependency was added. No main branch was touched.
