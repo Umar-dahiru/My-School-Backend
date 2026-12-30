@@ -69,7 +69,6 @@ jobs:
             }
             console.log("Nextech API and database schema readiness verified.");
           '
-          '
 
       - name: Smoke test free SQLite Durable Object WebSocket Hibernation
         run: node scripts/chatRelayProbeSmoke.mjs

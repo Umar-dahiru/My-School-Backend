@@ -19,5 +19,5 @@ test('probe endpoint is secret-gated and is not the chat API', async () => {
   assert.match(worker, /CHAT_RELAY_PROBE_PATH/);
   assert.match(worker, /requestUrl\.pathname !== allowedPath/);
   assert.match(worker, /return stub\.fetch\(request\)/);
-  assert.match(worker, /one-time-free-plan-probe/);
+  assert.match(worker, /CHAT_RELAY_PROBE_PATH && requestUrl\.pathname === bindings\.CHAT_RELAY_PROBE_PATH/);
 });

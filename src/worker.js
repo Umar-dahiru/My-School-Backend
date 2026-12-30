@@ -83,7 +83,7 @@ export default {
   async fetch(request, workerEnv, _ctx) {
     const bindings = workerEnv || env;
     const requestUrl = new URL(request.url);
-    if (requestUrl.pathname === '/__dev/chat-relay-probe') {
+    if (bindings.CHAT_RELAY_PROBE_PATH && requestUrl.pathname === bindings.CHAT_RELAY_PROBE_PATH) {
       const allowedPath = bindings.CHAT_RELAY_PROBE_PATH;
       if (!allowedPath || requestUrl.pathname !== allowedPath) {
         return new Response('Not found', { status: 404 });
