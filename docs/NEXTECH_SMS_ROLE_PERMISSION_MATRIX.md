@@ -97,3 +97,11 @@ Before treating this matrix as final, the product owner must approve:
 - Whether school admins may delegate document template editing.
 - Parent/Guardian and Student portal permissions.
 - The exact scope and audit process for platform support access.
+
+
+### Parent-school chat realtime route scope (approved Stage 3)
+
+- `POST /api/parent-school-chat/schools/:schoolId/conversations/:conversationId/realtime-token` is available only to the parent linked to the conversation or the assigned class teacher / school-office admin for that conversation.
+- Token issuance rechecks active school membership, approved parent link, conversation visibility and the Tier 2 entitlement. Tokens expire after two minutes; the Durable Object rejects invalid or expired signatures and closes expired sockets.
+- The Worker routes only `/api/parent-school-chat/realtime` WebSocket upgrades to one Durable Object named by school ID. Conversation IDs are socket tags; messages are broadcast only after Neon persistence.
+- The polling fallback is client-side, every 20 seconds while the chat tab is visible and the socket is unavailable. It stops while hidden and deduplicates messages by ID.
