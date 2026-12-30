@@ -42,6 +42,17 @@ test('quiet hours preferences and unread counts are exposed without message dele
   assert.doesNotMatch(route, /router\.delete\(/i);
 });
 
+test('unauthorised platform callers are rejected before report and preference body validation', () => {
+  const reportStart = route.indexOf("router.post('/schools/:schoolId/conversations/:conversationId/reports'");
+  const reportEnd = route.indexOf("router.get('/schools/:schoolId/reports'", reportStart);
+  const reportRoute = route.slice(reportStart, reportEnd);
+  assert.ok(reportRoute.indexOf('withSchoolAccess') < reportRoute.indexOf('reportSchema.parse'));
+  const preferencesStart = route.indexOf("router.put('/schools/:schoolId/preferences'");
+  const preferencesEnd = route.indexOf("router.post('/schools/:schoolId/conversations/:conversationId/realtime-token'", preferencesStart);
+  const preferencesRoute = route.slice(preferencesStart, preferencesEnd);
+  assert.ok(preferencesRoute.indexOf('withSchoolAccess') < preferencesRoute.indexOf('preferencesSchema.parse'));
+});
+
 test('daily retention runs through a restricted cleanup function, not direct DELETE grants', () => {
   assert.match(migration, /security definer/i);
   assert.match(migration, /where expires_at <= now\(\)/i);
