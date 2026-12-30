@@ -298,9 +298,9 @@ router.post('/schools/:schoolId/conversations/:conversationId/unblock', async (r
 router.post('/schools/:schoolId/conversations/:conversationId/reports', async (req, res) => {
   const schoolId = schoolIdSchema.parse(req.params.schoolId);
   const conversationId = conversationIdSchema.parse(req.params.conversationId);
-  const input = reportSchema.parse(req.body);
   const report = await withSchoolAccess(req, schoolId, async () => {
     await loadVisibleConversation(req, schoolId, conversationId);
+    const input = reportSchema.parse(req.body);
     const message = await queryOne(
       'select id, body from parent_school_chat_messages where school_id = $1 and conversation_id = $2 and id = $3',
       [schoolId, conversationId, input.messageId]
@@ -385,8 +385,8 @@ router.get('/schools/:schoolId/preferences', async (req, res) => {
 
 router.put('/schools/:schoolId/preferences', async (req, res) => {
   const schoolId = schoolIdSchema.parse(req.params.schoolId);
-  const input = preferencesSchema.parse(req.body);
   const data = await withSchoolAccess(req, schoolId, async () => {
+    const input = preferencesSchema.parse(req.body);
     const parent = Boolean(req.user.isParent);
     return queryOne(
       `insert into parent_school_chat_preferences
