@@ -162,7 +162,7 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
 
   const conversation = await withSchoolAccess(req, schoolId, async () => {
     const link = await queryOne(
-      `select st.id, st.class_id as "classId", c.class_teacher_id as "classTeacherId"
+      `select st.id, st.class_id as "classId", sm.user_id as "classTeacherId"
          from parent_student_links l
          join students st on st.school_id = l.school_id and st.id = l.student_id
          join classes c on c.school_id = st.school_id and c.id = st.class_id
