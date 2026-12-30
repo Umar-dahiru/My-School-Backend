@@ -2031,7 +2031,7 @@ async function main() {
               return fixedId;
             }
             const known = {
-              schoolId: foreignIds.schoolId,
+              schoolId: probe.file === 'parentSchoolChat.js' ? schoolAId : foreignIds.schoolId,
               membershipId: foreignIds.membershipId,
               classId: foreignIds.classId,
               studentId: foreignIds.studentId,
