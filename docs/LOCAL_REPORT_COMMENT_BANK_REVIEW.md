@@ -42,7 +42,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 
 ### Academic — Needs improvement
 1. {name} needs more support to improve in many subjects. Please help with regular practice at home.
-2. {name}'s results this term are below what we expect. Extra practice and support will help.
+2. {name}'s results this term are below the school's expected standard. Extra practice and support will help.
 3. {name} is finding the work difficult at present. Extra practice at home and support in class will help.
 
 ### Attendance — Good
@@ -95,7 +95,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Academic — Needs improvement
 1. {name}'s results this term need improvement. Regular study and extra help from subject teachers are strongly advised.
 2. {name} must work harder next term. Please seek extra help from subject teachers.
-3. {name}'s performance is below what we expect. Steady and serious effort is needed to improve.
+3. {name}'s performance is below the school's expected standard. Steady and serious effort is needed to improve.
 
 ### SSS-only academic closing sentence
 - Excellent: Keep this standard for the external examinations.
@@ -126,7 +126,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Behaviour and skills — Developing
 1. {name}'s behaviour and skills are developing well, with room to grow.
 2. {name} is making progress in behaviour and skills. Encouragement will help.
-3. Behaviour and skills are improving. {name} should keep working at it.
+3. Behaviour and skills are improving. {name} should keep working consistently.
 
 ### Behaviour and skills — Needs support
 1. {name} needs more support with behaviour and skills. Guidance at home and in school will help.
