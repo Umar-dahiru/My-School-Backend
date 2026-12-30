@@ -48,6 +48,7 @@ import schoolFeatureRoutes from './routes/schoolFeatures.js';
 import documentTemplateRoutes from './routes/documentTemplates.js';
 import { createAiRouter } from './routes/ai.js';
 import { createBillingRouter } from './routes/billing.js';
+import { createParentSchoolChatRouter } from './routes/parentSchoolChat.js';
 
 
 const app = express();
@@ -99,6 +100,9 @@ app.use('/api/public/school-applications', publicSchoolApplicationRoutes);
 app.use('/api/public', publicFeaturesRoutes);
 app.use('/api/public', brandingRoutes);
 app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
+// Parent-school chat authenticates both parent identities and school memberships;
+// the router establishes tenant context only after checking the relevant link.
+app.use('/api/parent-school-chat', authenticate, createParentSchoolChatRouter());
 
 
 // ---------- Everything below needs a valid login token ----------
