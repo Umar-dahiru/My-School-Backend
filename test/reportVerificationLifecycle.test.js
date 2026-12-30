@@ -19,7 +19,7 @@ test('AI comment approval uses the shared revocation function and preserves toke
 test('the lifecycle migration marks tokens revoked and preserves the records', async () => {
   const migration = await read('../sql/migrations/20261227_report_verification_lifecycle.sql');
   assert.match(migration, /set revoked_at = coalesce\(revoked_at, now\(\)\)/i);
-  assert.match(migration, /set revocation_reason = coalesce\(revocation_reason, p_reason\)/i);
+  assert.match(migration, /revocation_reason = coalesce\(revocation_reason, p_reason\)/i);
   assert.match(migration, /where[\s\S]{0,300}revoked_at is null/i);
   assert.match(migration, /existing_count >= 100/i);
 });
