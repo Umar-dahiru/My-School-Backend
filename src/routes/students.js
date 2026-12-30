@@ -309,7 +309,7 @@ router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), 
   if (!parsed.success) throw httpError(400, 'Choose a valid passport photo and try again.');
 
   const student = await queryOne(
-    'select id, class_id as "classId" from students where school_id = $1 and id = $2',
+    'select id, class_id as "classId", photo_path as "photoPath" from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
   );
   if (!student) throw httpError(404, 'Student not found.');
@@ -333,7 +333,7 @@ router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), 
     [objectKey, req.user.schoolId, student.id]
   );
 
-  await logActivity(req.user, 'Student passport photo updated', student.id);
+  await logActivity(req.user, student.photoPath ? 'Student passport photo changed' : 'Student passport photo added', student.id);
   res.set('Cache-Control', 'private, no-store');
   res.set('Vary', 'Authorization');
   res.json({ ok: true, hasPhoto: true, dataUrl: parsed.data.dataUrl });
