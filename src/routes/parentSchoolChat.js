@@ -3,9 +3,12 @@ import { z } from 'zod';
 import { query, queryOne, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { createSubscriptionAccess } from '../middleware/tierAccess.js';
 import { httpError } from '../middleware/errors.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
+import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 
 const router = Router();
 const subscriptionAccess = createSubscriptionAccess();
+const CHAT_REQUIRED_TIER = FEATURE_TIER_LEVELS[FEATURE_KEYS.PARENT_SCHOOL_CHAT];
 const schoolIdSchema = z.string().uuid();
 const conversationIdSchema = z.string().uuid();
 const conversationSchema = z.object({
@@ -43,7 +46,7 @@ async function withSchoolAccess(req, schoolId, callback, { write = false } = {})
     schoolId,
     async () => {
       const access = await subscriptionAccess.load({ user: { schoolId } });
-      if (access.state === 'missing' || access.state === 'ended' || access.tierLevel < 2) {
+      if (access.state === 'missing' || access.state === 'ended' || access.tierLevel < CHAT_REQUIRED_TIER) {
         throw httpError(402, 'Parent-school chat requires an active Tier 2 or Tier 3 subscription.');
       }
       if (write && !access.writeAllowed) {
@@ -59,7 +62,16 @@ function staffConversationCondition(user) {
   if (user.role === 'admin') {
     return `(c.recipient_kind = 'office')`;
   }
-  return `(c.recipient_kind = 'teacher' and c.recipient_user_id = $2)`;
+  return `(c.recipient_kind = 'teacher' and c.recipient_user_id = $2
+    and exists (
+      select 1 from students assigned_student
+      join classes assigned_class
+        on assigned_class.school_id = assigned_student.school_id
+       and assigned_class.id = assigned_student.class_id
+      where assigned_student.school_id = c.school_id
+        and assigned_student.id = c.student_id
+        and assigned_class.class_teacher_id = $2
+    ))`;
 }
 
 async function loadVisibleConversation(req, schoolId, conversationId) {
@@ -154,7 +166,7 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
          from parent_student_links l
          join students st on st.school_id = l.school_id and st.id = l.student_id
          join classes c on c.school_id = st.school_id and c.id = st.class_id
-         join school_memberships sm on sm.school_id = c.school_id and sm.user_id = c.class_teacher_id
+         left join school_memberships sm on sm.school_id = c.school_id and sm.user_id = c.class_teacher_id
           and sm.status = 'active' and sm.role = 'teacher'
         where l.school_id = $1 and l.student_id = $2
           and l.parent_id = $3 and l.status = 'approved'`,
@@ -162,7 +174,7 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
     );
     if (!link) throw httpError(403, 'You can only message a school about a child with an approved link.');
 
-    if (input.recipientKind === 'teacher' && !link.classTeacherId) {
+    if (input.recipientKind === 'teacher' && !link?.classTeacherId) {
       throw httpError(409, 'A class teacher has not been assigned to this class yet.');
     }
 
