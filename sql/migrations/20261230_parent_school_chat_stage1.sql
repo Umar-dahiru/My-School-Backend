@@ -90,15 +90,22 @@ begin
   end loop;
 end $$;
 
-do $grants$
-begin
-  if exists (select 1 from pg_roles where rolname = 'nextech_worker') then
-    grant select, insert, update on parent_school_chat_conversations, parent_school_chat_messages to nextech_worker;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'nextech_api') then
-    grant select, insert, update on parent_school_chat_conversations, parent_school_chat_messages to nextech_api;
-  end if;
-end
-$grants$;
+alter table parent_school_chat_conversations enable row level security;
+alter table parent_school_chat_conversations force row level security;
+drop policy if exists parent_school_chat_conversations_tenant_policy on parent_school_chat_conversations;
+create policy parent_school_chat_conversations_tenant_policy
+  on parent_school_chat_conversations
+  using (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
+alter table parent_school_chat_messages enable row level security;
+alter table parent_school_chat_messages force row level security;
+drop policy if exists parent_school_chat_messages_tenant_policy on parent_school_chat_messages;
+create policy parent_school_chat_messages_tenant_policy
+  on parent_school_chat_messages
+  using (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  with check (school_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+grant select, insert, update on parent_school_chat_conversations, parent_school_chat_messages to nextech_worker;
+grant select, insert, update on parent_school_chat_conversations, parent_school_chat_messages to nextech_api;
 commit;
