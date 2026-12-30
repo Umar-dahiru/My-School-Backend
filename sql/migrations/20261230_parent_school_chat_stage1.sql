@@ -62,7 +62,18 @@ create index if not exists parent_school_chat_messages_thread_idx
 create index if not exists parent_school_chat_messages_expiry_idx
   on parent_school_chat_messages (expires_at);
 
-do $$
+insert into saas_features (feature_key, name, description, price_per_term, currency, is_active)
+values (
+  'parent_school_chat',
+  'Parent-School Chat',
+  'Private conversations between approved parents and their child’s teacher or school office.',
+  0,
+  'NGN',
+  false
+)
+on conflict (feature_key) do nothing;
+
+do $
 declare table_name text;
 begin
   foreach table_name in array array[
