@@ -35,6 +35,8 @@ test('Worker routes only the authenticated chat WebSocket path to the school-nam
 test('reconnect catch-up fetches messages after the last persisted message ID', () => {
   assert.match(route, /req\.query\.afterId/);
   assert.match(route, /\(created_at, id\) > \(\$3::timestamptz, \$4::uuid\)/);
+  assert.match(route, /order by created_at desc, id desc\s+limit 100/);
+  assert.match(route, /order by "CreatedAt" asc, id asc/i);
 });
 
 test('realtime token issuance rechecks the conversation under school entitlement and identity access', () => {
