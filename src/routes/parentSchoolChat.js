@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { query, queryOne, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { createSubscriptionAccess } from '../middleware/tierAccess.js';
 import { httpError } from '../middleware/errors.js';
 import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
+import { currentWorkerBindings } from '../utils/cloudflareBindings.js';
 
 const router = Router();
 const subscriptionAccess = createSubscriptionAccess();
@@ -18,6 +20,12 @@ const conversationSchema = z.object({
 const messageSchema = z.object({
   body: z.string().trim().min(1).max(2000),
 });
+
+function createRelayToken(payload) {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', process.env.JWT_SECRET).update(encoded).digest('base64url');
+  return encoded + '.' + signature;
+}
 
 async function assertSchoolIdentity(req, schoolId) {
   if (req.user?.isParent) {
@@ -203,6 +211,26 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
   res.status(201).json(conversation);
 });
 
+router.post('/schools/:schoolId/conversations/:conversationId/realtime-token', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  const conversationId = conversationIdSchema.parse(req.params.conversationId);
+  const result = await withSchoolAccess(req, schoolId, async () => {
+    await loadVisibleConversation(req, schoolId, conversationId);
+    const expiresAt = Date.now() + 120000;
+    return {
+      token: createRelayToken({
+        schoolId,
+        conversationId,
+        actorId: req.user.id,
+        actorKind: req.user.isParent ? 'parent' : 'staff',
+        expiresAt,
+      }),
+      expiresAt,
+    };
+  });
+  res.json(result);
+});
+
 router.get('/schools/:schoolId/conversations/:conversationId/messages', async (req, res) => {
   const schoolId = schoolIdSchema.parse(req.params.schoolId);
   const conversationId = conversationIdSchema.parse(req.params.conversationId);
@@ -244,6 +272,19 @@ router.post('/schools/:schoolId/conversations/:conversationId/messages', async (
       'update parent_school_chat_conversations set updated_at = now() where school_id = $1 and id = $2',
       [schoolId, conversationId]
     );
+    const relay = currentWorkerBindings()?.PARENT_SCHOOL_CHAT_RELAY;
+    if (relay) {
+      try {
+        const stub = relay.get(relay.idFromName(String(schoolId)));
+        await stub.fetch('https://parent-school-chat-relay/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversationId, message: result }),
+        });
+      } catch {
+        // The Neon message is already persisted; polling remains the delivery fallback.
+      }
+    }
     return result;
   }, { write: true });
 
