@@ -282,6 +282,7 @@ async function buildClassReport(classId, year, term, { onlyApproved = false, wit
         return sum + Number(config.examMarks || 0) + (config.caMarks || []).slice(0, Number(config.caCount || 0)).reduce((value, mark) => value + Number(mark || 0), 0);
       }, 0),
       average: roundedAverage,
+      unroundedAverage: average,
       gradingBands: (records.find(record => record.gradingConfig)?.gradingConfig || fallbackGradingConfig).grades || [],
       ...(overallGrade || {}),
       missing,
