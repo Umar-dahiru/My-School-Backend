@@ -121,7 +121,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Behaviour and skills — Positive
 1. {name} shows positive behaviour and good skills.
 2. {name}'s conduct and practical skills are very good this term.
-3. Good conduct and skills this term. {name} should continue the good work.
+3. Good conduct and skills this term. {name} should maintain this standard.
 
 ### Behaviour and skills — Developing
 1. {name}'s behaviour and skills are developing well, with room to grow.
