@@ -146,8 +146,13 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 
 ## Wording notes
 
-Two expressions in the supplied wording were adjusted only to honour the no-pronouns requirement:
-- Nursery/Primary Academic Excellent item 1: “Keep it up!” → “Continue the good work!”
-- Nursery/Primary Behaviour and skills Developing item 3: “We will keep supporting {name}.” → “Class support will continue.”
+A small number of expressions were adjusted only to satisfy the no-pronouns and 25–45-word requirements:
+- “Keep it up!” → “Continue the good work!” or “should maintain this standard.”
+- “We will keep supporting {name}.” → “Class support will continue.”
+- “below what we expect” → “below the school's expected standard.”
+- “keep working at it” → “continue working consistently.”
+- The longest combinations were shortened while retaining the reviewer’s intended meaning and category.
+
+A full combination-length check covered 972 wording combinations for each tone group: Nursery/Primary 27–45 words; JSS 25–38 words; SSS 32–45 words including the academic closing sentence. The Good attendance and Positive behaviour sentence lists were also checked against the six prohibited negative terms.
 
 No wording in this file is active application content.
