@@ -32,6 +32,11 @@ test('Worker routes only the authenticated chat WebSocket path to the school-nam
   assert.equal(config.durable_objects.bindings[0].class_name, 'ChatRelayProbe');
 });
 
+test('reconnect catch-up fetches messages after the last persisted message ID', () => {
+  assert.match(route, /req\.query\.afterId/);
+  assert.match(route, /\(created_at, id\) > \(\$3::timestamptz, \$4::uuid\)/);
+});
+
 test('realtime token issuance rechecks the conversation under school entitlement and identity access', () => {
   assert.match(route, /realtime-token/);
   assert.match(route, /await withSchoolAccess\(req, schoolId, async \(\) => \{/);
