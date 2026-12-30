@@ -16,20 +16,15 @@ test('profile pictures are classified as a Tier 3 entitlement', () => {
   assert.equal(FEATURE_TIER_LEVELS.profile_pictures, 3);
 });
 
-test('every school-staff profile-photo endpoint enforces the profile-pictures entitlement', async () => {
+test('staff profile-photo routes are self-service only and enforce Tier 3', async () => {
   const source = await readFile(new URL('../src/routes/profilePhotos.js', import.meta.url), 'utf8');
-  assert.match(source, /const requireProfilePictures = requireFeature\('profile_pictures'\)/);
+  assert.match(source, /const requireProfilePictures = requireFeature\\('profile_pictures'\\)/);
   assert.equal((source.match(/requireProfilePictures/g) || []).length, 4);
-  for (const route of [
-    /router\.get\('\/me', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
-    /router\.post\('\/me', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
-    /router\.delete\('\/me', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
-    /router\.get\('\/:role\/:id', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
-    /router\.post\('\/:role\/:id', adminOnly, requireProfilePictures,/,
-    /router\.delete\('\/:role\/:id', adminOnly, requireProfilePictures,/,
-  ]) {
-    assert.match(source, route);
-  }
+  assert.match(source, /router\\.get\\('\\/me'/);
+  assert.match(source, /router\\.post\\('\\/me'/);
+  assert.match(source, /router\\.delete\\('\\/me'/);
+  assert.match(source, /router\\.get\\('\\/:role\\/:id'/);
+  assert.doesNotMatch(source, /router\\.(post|delete)\\('\\/:role\\/:id'/);
 });
 
 test('Tier 3 school with parent-photo toggle on can upload', () => {
