@@ -226,9 +226,8 @@ router.get('/schools/:schoolId/conversations/:conversationId/messages', async (r
 router.post('/schools/:schoolId/conversations/:conversationId/messages', async (req, res) => {
   const schoolId = schoolIdSchema.parse(req.params.schoolId);
   const conversationId = conversationIdSchema.parse(req.params.conversationId);
-  const input = messageSchema.parse(req.body);
-
   const message = await withSchoolAccess(req, schoolId, async () => {
+    const input = messageSchema.parse(req.body);
     const conversation = await loadVisibleConversation(req, schoolId, conversationId);
     if (conversation.status !== 'open') throw httpError(409, 'This conversation is closed.');
 
