@@ -12,6 +12,9 @@ import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
+import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
+import { hasActiveFeature } from '../utils/featureAccess.js';
+import { logActivity } from '../utils/activity.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
@@ -456,6 +459,102 @@ async function assertParentPhotoSchool(parentId, schoolId) {
   if (!link) throw httpError(403, 'An approved parent link to this school is required.');
 }
 
+function decodeParentStudentJpeg(dataUrl) {
+  const match = /^data:image\\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || '');
+  if (!match) throw httpError(400, 'Upload a JPEG passport photo.');
+  let binary;
+  try { binary = atob(match[1]); } catch { throw httpError(400, 'The uploaded photo is not valid JPEG data.'); }
+  if (!binary || binary.length > 200 * 1024) throw httpError(413, 'The compressed photo must be 200 KB or smaller.');
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw httpError(400, 'The uploaded file is not a valid JPEG image.');
+  }
+  return bytes;
+}
+
+function parentStudentStorage() {
+  const value = currentStudentPhotoStorage();
+  if (!value) throw httpError(503, 'Student photo storage is not configured. Please contact the school.');
+  return value;
+}
+
+async function assertParentStudentPhotoAccess(parentId, schoolId, studentId) {
+  const link = await runWithTenantContext(schoolId, () => queryOne(
+    "select 1 from parent_student_links where school_id = $1 and parent_id = $2 and student_id = $3 and status = 'approved' limit 1",
+    [schoolId, parentId, studentId]
+  ));
+  if (!link) throw httpError(403, 'An approved parent link to this child is required.');
+  const enabled = await runWithTenantContext(schoolId, () => hasActiveFeature('student_passport_photos'));
+  if (!enabled) throw httpError(402, 'Student passport photos require an active Tier 3 subscription for this school.');
+}
+
+router.get('/parent-students/:studentId/photo', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const schoolId = z.string().uuid().parse(req.query.schoolId);
+  const studentId = z.string().uuid().parse(req.params.studentId);
+  await assertParentStudentPhotoAccess(req.user.id, schoolId, studentId);
+  const student = await runWithTenantContext(schoolId, () => queryOne(
+    'select photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    [schoolId, studentId]
+  ));
+  if (!student) throw httpError(404, 'Student not found.');
+  if (!student.photoPath) throw httpError(404, 'This student has no passport photo.');
+  let bytes;
+  try { bytes = await parentStudentStorage().get(student.photoPath); }
+  catch (error) {
+    console.error('Parent student photo KV read failed:', error.message);
+    throw httpError(503, 'Student photo storage is temporarily unavailable.');
+  }
+  if (!bytes) throw httpError(404, 'The saved student photo is no longer available.');
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Vary', 'Authorization');
+  res.set('X-Content-Type-Options', 'nosniff');
+  return res.json({ dataUrl: encodeParentJpeg(bytes) });
+});
+
+router.post('/parent-students/:studentId/photo', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ schoolId: z.string().uuid(), dataUrl: z.string().min(1).max(280_000) }).parse(req.body);
+  const studentId = z.string().uuid().parse(req.params.studentId);
+  await assertParentStudentPhotoAccess(req.user.id, input.schoolId, studentId);
+  const student = await runWithTenantContext(input.schoolId, () => queryOne(
+    'select id, photo_path as "photoPath" from students where school_id = $1 and id = $2',
+    [input.schoolId, studentId]
+  ));
+  if (!student) throw httpError(404, 'Student not found.');
+  if (student.photoPath) throw httpError(409, 'Contact the school to change this photo.');
+  const bytes = decodeParentStudentJpeg(input.dataUrl);
+  const path = 'photos/' + input.schoolId + '/' + studentId + '-' + randomBytes(8).toString('hex') + '.jpg';
+  const storage = parentStudentStorage();
+  try { await storage.save({ path, bytes }); }
+  catch (error) {
+    console.error('Parent student photo KV save failed:', error.message);
+    throw httpError(503, 'Student photo storage is temporarily unavailable.');
+  }
+  let saved;
+  try {
+    saved = await runWithTenantContext(input.schoolId, () => queryOne(
+      'update students set photo_path = $1 where school_id = $2 and id = $3 and photo_path is null returning id',
+      [path, input.schoolId, studentId]
+    ));
+  } catch (error) {
+    try { await storage.delete(path); } catch (cleanupError) { console.error('Orphan parent student photo cleanup failed:', cleanupError.message); }
+    throw error;
+  }
+  if (!saved) {
+    try { await storage.delete(path); } catch (cleanupError) { console.error('Orphan parent student photo cleanup failed:', cleanupError.message); }
+    throw httpError(409, 'A photo has already been added. Contact the school to change this photo.');
+  }
+  await runWithTenantContext(input.schoolId, () => logActivity(
+    { id: req.user.id, name: req.user.name, role: 'parent', schoolId: input.schoolId },
+    'Student passport photo added by parent',
+    studentId
+  ));
+  res.set('Cache-Control', 'private, no-store');
+  res.set('Vary', 'Authorization');
+  return res.json({ ok: true, hasPhoto: true, dataUrl: input.dataUrl });
+});
+
 router.get('/parent-profile-photo', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const schoolId = z.string().uuid().parse(req.query.schoolId);
@@ -489,6 +588,10 @@ router.post('/parent-profile-photo', authenticate, async (req, res) => {
   ));
   await assertParentProfilePhotoTier3(input.schoolId, { allowUploads: Boolean(setting?.allowed), requireUploadToggle: true });
   const bytes = decodeParentJpeg(input.dataUrl);
+  const existingProfile = await runWithPlatformContext(() => queryOne(
+    'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
+    [input.schoolId, req.user.id]
+  ));
   const path = 'profiles/' + input.schoolId + '/parent' + req.user.id + '.jpg';
   try { await parentPhotoStorage().save({ path, bytes }); }
   catch (error) {
@@ -501,6 +604,11 @@ router.post('/parent-profile-photo', authenticate, async (req, res) => {
      on conflict (school_id, parent_id) do update
        set profile_photo_path = excluded.profile_photo_path, updated_at = now()`,
     [input.schoolId, req.user.id, path]
+  ));
+  await runWithTenantContext(input.schoolId, () => logActivity(
+    { id: req.user.id, name: req.user.name, role: 'parent', schoolId: input.schoolId },
+    existingProfile?.photoPath ? 'Parent profile picture changed' : 'Parent profile picture added',
+    req.user.id
   ));
   res.set('Cache-Control', 'private, no-store');
   res.set('Vary', 'Authorization');
@@ -527,6 +635,11 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
       throw httpError(503, 'Your profile picture was cleared, but stored-file cleanup is pending. Please contact the school administrator.');
     }
   }
+  await runWithTenantContext(schoolId, () => logActivity(
+    { id: req.user.id, name: req.user.name, role: 'parent', schoolId },
+    'Parent profile picture removed',
+    req.user.id
+  ));
   return res.json({ ok: true, hasPhoto: false });
 });
 
