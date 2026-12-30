@@ -2154,8 +2154,13 @@ async function main() {
             assert.ok(parent.status < 500, 'Parent chat route must not return 5xx.');
             const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.222');
             const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.223');
-            assert.ok(![401, 403].includes(admin.status), 'School admin must reach the chat handler; got ' + admin.status + '.');
-            assert.ok(![401, 403].includes(teacher.status), 'Assigned teacher identity must reach the chat handler; got ' + teacher.status + '.');
+            if (probe.method === 'POST' && probe.routeTemplate === '/schools/:schoolId/conversations') {
+              assert.equal(admin.status, 403, 'Only parents may start a chat conversation.');
+              assert.equal(teacher.status, 403, 'Only parents may start a chat conversation.');
+            } else {
+              assert.ok(![401, 403].includes(admin.status), 'School admin must reach the chat handler; got ' + admin.status + '.');
+              assert.ok(![401, 403].includes(teacher.status), 'Assigned teacher identity must reach the chat handler; got ' + teacher.status + '.');
+            }
             const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.224');
             assert.equal(platform.status, 403, 'Platform admins must not access school chat.');
             matrixResults.parentRoutes += 1;
