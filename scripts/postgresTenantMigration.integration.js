@@ -1267,7 +1267,7 @@ async function main() {
       const missingRuntimeTablePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
         "where n.nspname = 'public' and c.relkind = 'r' " +
-        "and c.relname not in ('report_templates', 'report_template_versions') " +
+        "and c.relname not in ('report_templates', 'report_template_versions', 'parent_school_chat_conversations', 'parent_school_chat_messages') " +
         "and not (has_table_privilege(current_user, c.oid, 'SELECT') " +
         "and has_table_privilege(current_user, c.oid, 'INSERT') " +
         "and has_table_privilege(current_user, c.oid, 'UPDATE') " +
@@ -1275,6 +1275,20 @@ async function main() {
       ));
       assert.deepEqual(missingRuntimeTablePrivileges.rows, [],
         'The Worker runtime role must match the existing dev table-grant contract for application tables.');
+      const chatPrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select c.relname, has_table_privilege(current_user, c.oid, 'SELECT') as can_read, " +
+        "has_table_privilege(current_user, c.oid, 'INSERT') as can_insert, " +
+        "has_table_privilege(current_user, c.oid, 'UPDATE') as can_update, " +
+        "has_table_privilege(current_user, c.oid, 'DELETE') as can_delete " +
+        "from pg_class c where c.relname in ('parent_school_chat_conversations', 'parent_school_chat_messages') order by c.relname",
+      ));
+      assert.equal(chatPrivileges.rows.length, 2, 'Both chat tables must exist for the Worker runtime.');
+      for (const privilege of chatPrivileges.rows) {
+        assert.equal(privilege.can_read, true, privilege.relname + ' must be readable by the Worker runtime.');
+        assert.equal(privilege.can_insert, true, privilege.relname + ' must accept inserts from the Worker runtime.');
+        assert.equal(privilege.can_update, true, privilege.relname + ' must accept updates from the Worker runtime.');
+        assert.equal(privilege.can_delete, false, privilege.relname + ' must not grant message/conversation deletion.');
+      }
       const legacyTemplatePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select has_table_privilege(current_user, 'report_templates', 'SELECT') as can_read_templates, " +
         "has_table_privilege(current_user, 'report_templates', 'INSERT') as can_insert_templates, " +
