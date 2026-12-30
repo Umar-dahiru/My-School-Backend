@@ -60,6 +60,7 @@ Legend: **Allow** = intended authority; **Limited** = only within assigned/linke
 - School admins may read and reply to school-office conversations. They do not receive blanket access to private teacher conversations.
 - Platform admins and students have no routine chat access. Any later reported-message review must be separately authorized and audited.
 - Every request is school-scoped and gated by the Tier 2 `parent_school_chat` feature entitlement.
+- Stage 1 routes: `GET/POST /api/parent-school-chat/schools/:schoolId/conversations` and `GET/POST /api/parent-school-chat/schools/:schoolId/conversations/:conversationId/messages`. Parent tokens are authenticated before the generic school-membership gate; the chat router checks the approved link and then establishes the requested school tenant context.
 
 ## 3. Non-negotiable authorization rules
 
