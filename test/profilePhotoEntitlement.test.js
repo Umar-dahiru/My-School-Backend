@@ -19,7 +19,7 @@ test('profile pictures are classified as a Tier 3 entitlement', () => {
 test('every school-staff profile-photo endpoint enforces the profile-pictures entitlement', async () => {
   const source = await readFile(new URL('../src/routes/profilePhotos.js', import.meta.url), 'utf8');
   assert.match(source, /const requireProfilePictures = requireFeature\('profile_pictures'\)/);
-  assert.equal((source.match(/requireProfilePictures/g) || []).length, 7);
+  assert.equal((source.match(/requireProfilePictures/g) || []).length, 4);
   for (const route of [
     /router\.get\('\/me', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
     /router\.post\('\/me', requireRole\('admin', 'teacher'\), requireProfilePictures,/,
@@ -82,4 +82,12 @@ test('Parent Portal upload continues to require the school setting and approved 
   const source = await readFile(new URL('../src/routes/parentAuth.js', import.meta.url), 'utf8');
   assert.match(source, /select allow_parent_profile_photos as "allowed" from settings where school_id = \$1/);
   assert.match(source, /An approved parent link to this school is required/);
+});
+
+
+test('admins cannot upload or delete another staff member profile photo', async () => {
+  const source = await readFile(new URL('../src/routes/profilePhotos.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /router\\.(post|delete)\\('\\/:role\\/:id'/);
+  assert.match(source, /router\\.post\\('\\/me'/);
+  assert.match(source, /router\\.delete\\('\\/me'/);
 });
