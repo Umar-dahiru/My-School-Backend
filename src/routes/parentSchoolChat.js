@@ -141,6 +141,8 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
                 exists (select 1 from parent_school_chat_blocks b
                   where b.school_id = c.school_id and b.conversation_id = c.id
                     and b.blocker_kind = 'parent' and b.blocker_parent_id = $2 and b.active = true) as "isBlockedByMe",
+                exists (select 1 from parent_school_chat_blocks b
+                  where b.school_id = c.school_id and b.conversation_id = c.id and b.active = true) as "isBlocked",
                 (select m.body from parent_school_chat_messages m
                   where m.school_id = c.school_id and m.conversation_id = c.id
                   order by m.created_at desc, m.id desc limit 1) as "lastMessage"
@@ -171,6 +173,8 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
               exists (select 1 from parent_school_chat_blocks b
                 where b.school_id = c.school_id and b.conversation_id = c.id
                   and b.blocker_kind = 'staff' and b.blocker_user_id = $2 and b.active = true) as "isBlockedByMe",
+              exists (select 1 from parent_school_chat_blocks b
+                where b.school_id = c.school_id and b.conversation_id = c.id and b.active = true) as "isBlocked",
               (select m.body from parent_school_chat_messages m
                 where m.school_id = c.school_id and m.conversation_id = c.id
                 order by m.created_at desc, m.id desc limit 1) as "lastMessage"
