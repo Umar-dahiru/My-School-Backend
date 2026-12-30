@@ -87,13 +87,17 @@ router.get('/me', requireRole('admin', 'teacher'), requireProfilePictures, async
 
 router.post('/me', requireRole('admin', 'teacher'), requireProfilePictures, async (req, res) => {
   const { dataUrl } = photoSchema.parse(req.body);
+  const existing = await queryOne(
+    'select profile_photo_path as "photoPath" from school_memberships where school_id = $1 and user_id = $2',
+    [req.user.schoolId, req.user.id]
+  );
   const path = `profiles/${req.user.schoolId}/${req.user.membershipRole === 'school_admin' ? 'admin' : 'teacher'}${req.user.id}.jpg`;
   await savePhoto(path, dataUrl);
   await query(
     'update school_memberships set profile_photo_path = $1, updated_at = now() where school_id = $2 and user_id = $3',
     [path, req.user.schoolId, req.user.id]
   );
-  await logActivity(req.user, 'Profile picture updated', req.user.name);
+  await logActivity(req.user, existing?.photoPath ? 'Profile picture changed' : 'Profile picture added', req.user.name);
   setPrivatePhotoHeaders(res);
   return res.json({ ok: true, hasPhoto: true, dataUrl });
 });
