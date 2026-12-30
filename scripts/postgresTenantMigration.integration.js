@@ -1912,6 +1912,11 @@ async function main() {
           [schoolBId, createdStudentB.body.id, parentAccount.rows[0].id],
         );
         await client.query("update parent_student_links set status = 'approved' where id = $1", [foreignParentLink.rows[0].id]);
+        const parentSchoolALink = await client.query(
+          "insert into parent_student_links (school_id, student_id, parent_id, relationship, status) values ($1, $2, $3, 'father', 'approved') returning id",
+          [schoolAId, aiStudentAId, parentAccount.rows[0].id],
+        );
+        assert.ok(parentSchoolALink.rows[0]?.id, 'Parent chat route fixture must include an approved School A child link.');
         const foreignSection = await client.query(
           'select id from school_sections where school_id = $1 order by sort_order, name limit 1',
           [schoolBId],
