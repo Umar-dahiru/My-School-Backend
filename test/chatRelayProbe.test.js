@@ -14,10 +14,9 @@ test('Durable Object probe is SQLite-backed and uses the WebSocket Hibernation A
   assert.deepEqual(config.migrations[0].new_sqlite_classes, ['ChatRelayProbe']);
 });
 
-test('probe endpoint is secret-gated and is not the chat API', async () => {
+test('the temporary probe route is not exposed after the one-time smoke test', async () => {
   const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /CHAT_RELAY_PROBE_PATH/);
-  assert.match(worker, /requestUrl\.pathname !== allowedPath/);
-  assert.match(worker, /return stub\.fetch\(request\)/);
-  assert.match(worker, /CHAT_RELAY_PROBE_PATH && requestUrl\.pathname === bindings\.CHAT_RELAY_PROBE_PATH/);
+  const config = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.doesNotMatch(worker, /CHAT_RELAY_PROBE_PATH/);
+  assert.equal(config.vars?.CHAT_RELAY_PROBE_PATH, undefined);
 });

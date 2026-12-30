@@ -81,19 +81,6 @@ function getRuntime() {
 
 export default {
   async fetch(request, workerEnv, _ctx) {
-    const bindings = workerEnv || env;
-    const requestUrl = new URL(request.url);
-    if (bindings.CHAT_RELAY_PROBE_PATH && requestUrl.pathname === bindings.CHAT_RELAY_PROBE_PATH) {
-      const allowedPath = bindings.CHAT_RELAY_PROBE_PATH;
-      if (!allowedPath || requestUrl.pathname !== allowedPath) {
-        return new Response('Not found', { status: 404 });
-      }
-      const namespace = bindings.CHAT_RELAY_PROBE;
-      if (!namespace) return new Response('Probe is not configured', { status: 503 });
-      const id = namespace.idFromName('one-time-free-plan-probe');
-      const stub = namespace.get(id);
-      return stub.fetch(request);
-    }
     let client;
     const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
