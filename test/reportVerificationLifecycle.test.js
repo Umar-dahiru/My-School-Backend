@@ -26,6 +26,6 @@ test('the lifecycle migration marks tokens revoked and preserves the records', a
 
 test('verification endpoint distinguishes revoked and never-issued tokens', async () => {
   const source = await read('../src/routes/reportVerification.js');
-  assert.match(source, /Outdated/);
-  assert.match(source, /Invalid/);
+  assert.match(source, /outdated/i);
+  assert.match(source, /invalid/i);
 });
