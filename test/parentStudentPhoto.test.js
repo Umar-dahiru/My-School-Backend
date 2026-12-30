@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { saveStudentPhotoIfEmpty } from '../src/utils/parentStudentPhoto.js';
+import { assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../src/utils/parentStudentPhoto.js';
 
 function memoryStorage() {
   const files = new Map();
@@ -53,4 +53,12 @@ test('a parent upload loses cleanly when a photo already exists', async () => {
   });
   assert.equal(result, false);
   assert.equal(storage.files.size, 0);
+});
+
+test('parent photo access rejects unauthenticated users, non-parents, unlinked and cross-school parents, and non-Tier-3 schools', () => {
+  assert.throws(() => assertParentStudentPhotoEligibility({ isParent: false, approvedLink: false, featureEnabled: false }), { status: 403 });
+  assert.throws(() => assertParentStudentPhotoEligibility({ isParent: true, approvedLink: false, featureEnabled: true }), { status: 403 });
+  assert.throws(() => assertParentStudentPhotoEligibility({ isParent: true, approvedLink: false, featureEnabled: false }), { status: 403 });
+  assert.throws(() => assertParentStudentPhotoEligibility({ isParent: true, approvedLink: true, featureEnabled: false }), { status: 402 });
+  assert.equal(assertParentStudentPhotoEligibility({ isParent: true, approvedLink: true, featureEnabled: true }), true);
 });
