@@ -248,3 +248,10 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - No paid plan, payment method, card, new Worker, Neon database or package dependency was enabled. The only SQLite storage created was the one Durable Object probe instance explicitly requested for the free-plan test.
 - The old Render backend test service remains suspended and was not resumed or repointed. The active Render deployment in this workflow is the React static preview; the API runs on Cloudflare.
 - Phase 2 chat and Phase 3 AI are reports only. Do not build either until the owner approves.
+
+
+## 2026-12-30 — Parent-school chat CI correction
+
+- Backend CI on commit `87df9ab820294e7a1a1cd0b20b3915781a3819e6` **failed**. The disposable PostgreSQL integration test found that `parentSchoolChat.js` was missing from its route matrix; the test then reached an un-applied chat migration and returned a 500.
+- Added the chat migration to the disposable PostgreSQL migration sequence, added both chat tables to the tenant-table assertions, and added explicit parent, school-admin, teacher and platform-admin route identity checks.
+- The route matrix correction is on `dev`; a fresh CI run is required to confirm the fix. Do not treat the earlier failed run as passed.
