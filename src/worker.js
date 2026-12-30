@@ -80,6 +80,27 @@ function getRuntime() {
 }
 
 export default {
+  async scheduled(_controller, workerEnv) {
+    let client;
+    try {
+      const { pg } = await getRuntime();
+      const bindings = workerEnv || env;
+      if (!bindings.HYPERDRIVE?.connectionString) throw new Error('HYPERDRIVE is unavailable for chat retention cleanup.');
+      client = new pg.Client({ connectionString: bindings.HYPERDRIVE.connectionString });
+      await client.connect();
+      const result = await client.query('select cleanup_parent_school_chat_expired() as removed_count');
+      console.log(JSON.stringify({
+        event: 'parent_school_chat_retention_cleanup',
+        removedCount: Number(result.rows?.[0]?.removed_count || 0),
+      }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'parent_school_chat_retention_cleanup_failed', errorClass: error?.name || 'Error' }));
+      throw error;
+    } finally {
+      if (client) await client.end().catch(() => {});
+    }
+  },
+
   async fetch(request, workerEnv, _ctx) {
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === '/api/parent-school-chat/realtime'
