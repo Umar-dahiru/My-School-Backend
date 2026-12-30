@@ -1291,6 +1291,14 @@ async function main() {
         assert.equal(privilege.can_update, true, privilege.relname + ' must accept updates from the Worker runtime.');
         assert.equal(privilege.can_delete, false, privilege.relname + ' must not grant message/conversation deletion.');
       }
+      const chatCleanupPrivilege = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select has_function_privilege(current_user, 'cleanup_parent_school_chat_expired()', 'EXECUTE') as can_cleanup",
+      ));
+      assert.equal(chatCleanupPrivilege.rows[0].can_cleanup, true, 'Worker runtime must execute the restricted 90-day chat cleanup function.');
+      const chatCleanupProbe = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        'select cleanup_parent_school_chat_expired() as removed_count',
+      ));
+      assert.ok(Number.isInteger(chatCleanupProbe.rows[0].removed_count), 'Chat cleanup function must return the number of expired messages removed.');
       const legacyTemplatePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select has_table_privilege(current_user, 'report_templates', 'SELECT') as can_read_templates, " +
         "has_table_privilege(current_user, 'report_templates', 'INSERT') as can_insert_templates, " +
