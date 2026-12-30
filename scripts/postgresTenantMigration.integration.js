@@ -74,6 +74,7 @@ const migrationPaths = [
   '../../migrations/20261226_parent_school_profiles_worker_grants.sql',
   '20261225_nextech_refresh_sessions.sql',
   '20261225_nextech_unique_user_phones.sql',
+  '20261230_parent_school_chat_stage1.sql',
 ];
 
 const tenantTables = [
@@ -83,6 +84,7 @@ const tenantTables = [
   'attendance', 'exam_papers', 'exam_questions', 'announcement_attachments',
   'assessment_sheets', 'assessment_drafts', 'result_corrections',
   'attendance_edit_requests', 'announcement_sms', 'report_header',
+  'parent_school_chat_conversations', 'parent_school_chat_messages',
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
@@ -2122,6 +2124,21 @@ async function main() {
               const denied = await matrixRequest(probe, token, body, '198.51.100.208');
               assert.equal(denied.status, 403, label + ' must not use Parent Portal ' + probe.routeTemplate + '.');
             }
+            matrixResults.parentRoutes += 1;
+            continue;
+          }
+          if (probe.access === 'parent-school-chat') {
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.220');
+            assert.equal(anonymous.status, 401, 'Unauthenticated chat access must be denied.');
+            const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.221');
+            assert.ok(![401, 403].includes(parent.status), 'Parent identity must reach its chat handler; got ' + parent.status + '.');
+            assert.ok(parent.status < 500, 'Parent chat route must not return 5xx.');
+            const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.222');
+            const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.223');
+            assert.ok(![401, 403].includes(admin.status), 'School admin must reach the chat handler; got ' + admin.status + '.');
+            assert.ok(![401, 403].includes(teacher.status), 'Assigned teacher identity must reach the chat handler; got ' + teacher.status + '.');
+            const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.224');
+            assert.equal(platform.status, 403, 'Platform admins must not access school chat.');
             matrixResults.parentRoutes += 1;
             continue;
           }
