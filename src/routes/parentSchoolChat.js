@@ -441,6 +441,26 @@ router.get('/schools/:schoolId/conversations/:conversationId/messages', async (r
   const conversationId = conversationIdSchema.parse(req.params.conversationId);
   const data = await withSchoolAccess(req, schoolId, async () => {
     await loadVisibleConversation(req, schoolId, conversationId);
+    const afterId = req.query.afterId ? conversationIdSchema.parse(req.query.afterId) : null;
+    if (afterId) {
+      const cursor = await queryOne(
+        'select created_at as "createdAt" from parent_school_chat_messages where school_id = $1 and conversation_id = $2 and id = $3 and expires_at > now()',
+        [schoolId, conversationId, afterId]
+      );
+      if (cursor) {
+        const result = await query(
+          `select id, sender_kind as "senderKind", sender_parent_id as "senderParentId",
+                  sender_user_id as "senderUserId", body, created_at as "createdAt"
+             from parent_school_chat_messages
+            where school_id = $1 and conversation_id = $2 and expires_at > now()
+              and (created_at, id) > ($3::timestamptz, $4::uuid)
+            order by created_at asc, id asc
+            limit 100`,
+          [schoolId, conversationId, cursor.createdAt, afterId]
+        );
+        return result.rows;
+      }
+    }
     const result = await query(
       `select id, sender_kind as "senderKind", sender_parent_id as "senderParentId",
               sender_user_id as "senderUserId", body, created_at as "createdAt"
