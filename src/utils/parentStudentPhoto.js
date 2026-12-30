@@ -10,6 +10,12 @@ export function assertParentStudentPhotoEligibility({ isParent, approvedLink, fe
   return true;
 }
 
+export function assertParentCanAddStudentPhoto({ isParent, approvedLink, featureEnabled, photoExists }) {
+  assertParentStudentPhotoEligibility({ isParent, approvedLink, featureEnabled });
+  if (photoExists) throw httpError(409, 'Contact the school to change this photo.');
+  return true;
+}
+
 /**
  * Store a parent-supplied student photo only if the database row is still empty.
  * The conditional update is the concurrency boundary; a losing upload is deleted.
