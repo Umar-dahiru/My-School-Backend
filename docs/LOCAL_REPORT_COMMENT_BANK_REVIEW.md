@@ -42,7 +42,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 
 ### Academic — Needs improvement
 1. {name} needs more support to improve in many subjects. Please help with regular practice at home.
-2. {name}'s results this term are below the school's expected standard. Extra practice and support will help.
+2. {name}'s results this term are below what is expected. Extra practice and support will help.
 3. {name} is finding some work difficult. Extra practice and class support will help.
 
 ### Attendance — Good
@@ -95,7 +95,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Academic — Needs improvement
 1. {name}'s results need improvement. Regular study and subject-teacher support are advised.
 2. {name} needs more effort next term. Please seek help from subject teachers.
-3. {name}'s performance is below the school's expected standard. Steady effort is needed.
+3. {name}'s performance is below what is expected. Steady effort is needed.
 
 ### SSS-only academic closing sentence
 - Excellent: Keep this standard for the external examinations.
@@ -149,7 +149,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 A small number of expressions were adjusted only to satisfy the no-pronouns and 25–45-word requirements:
 - “Keep it up!” → “Continue the good work!” or “should maintain this standard.”
 - “We will keep supporting {name}.” → “Class support will continue.”
-- “below what we expect” → “below the school's expected standard.”
+- “below what we expect” → “below what is expected.”
 - “keep working at it” → “continue working consistently.”
 - The longest combinations were shortened while retaining the reviewer’s intended meaning and category.
 
