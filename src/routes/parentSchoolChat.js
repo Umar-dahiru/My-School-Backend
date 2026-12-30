@@ -148,7 +148,7 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
                and l.parent_id = c.parent_id and l.status = 'approved'
           )
         order by c.updated_at desc, c.id desc`,
-      [schoolId, req.user.id]
+      req.user.role === 'admin' ? [schoolId] : [schoolId, req.user.id]
     );
     return result.rows;
   });
