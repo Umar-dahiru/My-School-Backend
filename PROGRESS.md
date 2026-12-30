@@ -255,3 +255,18 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - Backend CI on commit `87df9ab820294e7a1a1cd0b20b3915781a3819e6` **failed**. The disposable PostgreSQL integration test found that `parentSchoolChat.js` was missing from its route matrix; the test then reached an un-applied chat migration and returned a 500.
 - Added the chat migration to the disposable PostgreSQL migration sequence, added both chat tables to the tenant-table assertions, and added explicit parent, school-admin, teacher and platform-admin route identity checks.
 - The route matrix correction is on `dev`; a fresh CI run is required to confirm the fix. Do not treat the earlier failed run as passed.
+
+
+## 2026-12-30 — Approved parent-school chat stages 1–4 and local comment support
+
+This section supersedes the earlier "chat was not built" / "wait for approval" status above.
+
+- Stage 1: tenant-scoped chat conversations/messages, Tier 2 `parent_school_chat` entitlement, route authorization matrix and no direct DELETE grants.
+- Stage 2: API-backed parent and staff chat screens are implemented.
+- Stage 3: the existing Worker and existing Durable Object class are reused as a school-named relay. Two-minute signed tokens are issued after school entitlement and conversation access checks. Neon persists messages before relay broadcast. The UI reconnects, deduplicates by message ID and polls every 20 seconds without a socket / every 30 seconds as a visible-tab safety net; polling stops while hidden.
+- Stage 4: report submission, audited school-office report review, parent/staff block and unblock, quiet-hours preferences, unread counts/read markers, and a daily 03:00 UTC cleanup function for expired messages. Reported message text is snapshotted so the 90-day message cleanup does not erase report evidence.
+- Chat routes are included in the authorization matrix, including explicit admin-only report queue/review probes. Platform callers are rejected before report/preference body validation.
+- Local comment bank support exposes school grading bands in report data; no AI provider is used and no student data is sent to an external service.
+- Backend CI on commit `d6437ecc` passed: JavaScript validation, Worker bundle validation and disposable PostgreSQL tenant/migration integration all passed. Cloudflare dev deployment on `d6437ecc` succeeded.
+- Live parent/teacher/office/other-class end-to-end exchange has not yet been performed. Quiet-hours preferences are stored, but this chat currently has no push/browser notification channel to suppress.
+- No new Worker, database, paid service or package dependency was added. No main branch was touched.
