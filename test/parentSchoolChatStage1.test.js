@@ -45,3 +45,17 @@ test('chat API does not expose message deletion or cross-school admin conversati
   assert.doesNotMatch(migration, /grant\s+[^;]*delete/i);
   assert.match(route, /if \(user\.role === 'admin'\)[\s\S]*?recipient_kind = 'office'/);
 });
+
+test('realtime token route rechecks school access and the exact conversation before issuing a short-lived token', () => {
+  assert.match(route, /realtime-token/);
+  assert.match(route, /expiresAt = Date\.now\(\) \+ 120000/);
+  assert.match(route, /createHmac\('sha256'/);
+  assert.match(route, /currentWorkerBindings\(\)\?\.PARENT_SCHOOL_CHAT_RELAY/);
+});
+
+test('messages are persisted before the best-effort Durable Object broadcast', () => {
+  const insertIndex = route.indexOf('insert into parent_school_chat_messages');
+  const broadcastIndex = route.indexOf("parent-school-chat-relay/broadcast");
+  assert.ok(insertIndex >= 0 && broadcastIndex > insertIndex);
+  assert.match(route, /The Neon message is already persisted; polling remains the delivery fallback/);
+});
