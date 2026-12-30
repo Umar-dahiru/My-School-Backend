@@ -109,6 +109,8 @@ async function loadVisibleConversation(req, schoolId, conversationId) {
           where l.school_id = c.school_id and l.student_id = c.student_id
             and l.parent_id = c.parent_id and l.status = 'approved'
        )`;
+  const officeAdmin = !parent && req.user.role === 'admin';
+  const conversationParameter = officeAdmin ? '$2' : '$3';
   const row = await queryOne(
     `select c.id, c.school_id as "schoolId", c.parent_id as "parentId",
             c.student_id as "studentId", c.recipient_kind as "recipientKind",
@@ -117,8 +119,8 @@ async function loadVisibleConversation(req, schoolId, conversationId) {
        from parent_school_chat_conversations c
        join students st on st.school_id = c.school_id and st.id = c.student_id
        join parent_accounts p on p.id = c.parent_id
-      where c.school_id = $1 and c.id = $3 and ${condition}`,
-    [schoolId, parent ? req.user.id : req.user.id, conversationId]
+      where c.school_id = $1 and c.id = ${conversationParameter} and ${condition}`,
+    officeAdmin ? [schoolId, conversationId] : [schoolId, req.user.id, conversationId]
   );
   if (!row) throw httpError(404, 'Conversation not found.');
   return row;
