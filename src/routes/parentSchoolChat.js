@@ -57,7 +57,7 @@ async function withSchoolAccess(req, schoolId, callback, { write = false } = {})
 
 function staffConversationCondition(user) {
   if (user.role === 'admin') {
-    return `(c.recipient_kind = 'office' or (c.recipient_kind = 'teacher' and c.recipient_user_id = $2))`;
+    return `(c.recipient_kind = 'office')`;
   }
   return `(c.recipient_kind = 'teacher' and c.recipient_user_id = $2)`;
 }
@@ -71,7 +71,12 @@ async function loadVisibleConversation(req, schoolId, conversationId) {
           where l.school_id = c.school_id and l.student_id = c.student_id
             and l.parent_id = c.parent_id and l.status = 'approved'
        )`
-    : staffConversationCondition(req.user);
+    : `${staffConversationCondition(req.user)}
+       and exists (
+         select 1 from parent_student_links l
+          where l.school_id = c.school_id and l.student_id = c.student_id
+            and l.parent_id = c.parent_id and l.status = 'approved'
+       )`;
   const row = await queryOne(
     `select c.id, c.school_id as "schoolId", c.parent_id as "parentId",
             c.student_id as "studentId", c.recipient_kind as "recipientKind",
@@ -125,6 +130,11 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
          join students st on st.school_id = c.school_id and st.id = c.student_id
          join parent_accounts p on p.id = c.parent_id
         where c.school_id = $1 and ${condition}
+          and exists (
+            select 1 from parent_student_links l
+             where l.school_id = c.school_id and l.student_id = c.student_id
+               and l.parent_id = c.parent_id and l.status = 'approved'
+          )
         order by c.updated_at desc, c.id desc`,
       [schoolId, req.user.id]
     );
@@ -144,6 +154,8 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
          from parent_student_links l
          join students st on st.school_id = l.school_id and st.id = l.student_id
          join classes c on c.school_id = st.school_id and c.id = st.class_id
+         join school_memberships sm on sm.school_id = c.school_id and sm.user_id = c.class_teacher_id
+          and sm.status = 'active' and sm.role = 'teacher'
         where l.school_id = $1 and l.student_id = $2
           and l.parent_id = $3 and l.status = 'approved'`,
       [schoolId, input.studentId, req.user.id]
