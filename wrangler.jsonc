@@ -77,7 +77,7 @@
   "durable_objects": {
     "bindings": [
       {
-        "name": "CHAT_RELAY_PROBE",
+        "name": "PARENT_SCHOOL_CHAT_RELAY",
         "class_name": "ChatRelayProbe"
       }
     ]
