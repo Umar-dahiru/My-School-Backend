@@ -105,3 +105,20 @@ Before treating this matrix as final, the product owner must approve:
 - Token issuance rechecks active school membership, approved parent link, conversation visibility and the Tier 2 entitlement. Tokens expire after two minutes; the Durable Object rejects invalid or expired signatures and closes expired sockets.
 - The Worker routes only `/api/parent-school-chat/realtime` WebSocket upgrades to one Durable Object named by school ID. Conversation IDs are socket tags; messages are broadcast only after Neon persistence.
 - The polling fallback is client-side, every 20 seconds while the chat tab is visible and the socket is unavailable. It stops while hidden and deduplicates messages by ID.
+
+### Parent-school chat Stage 4 route scope (approved)
+
+| Route | Parent | Assigned class teacher | School office admin | Platform admin |
+|---|---|---|---|---|
+| `POST /schools/:schoolId/conversations/:conversationId/read` | Own conversation | Assigned conversation | Office conversation | No |
+| `POST /schools/:schoolId/conversations/:conversationId/block` / `unblock` | Own conversation | Assigned conversation | Office conversation | No |
+| `POST /schools/:schoolId/conversations/:conversationId/reports` | Visible conversation | Visible conversation | Office conversation | No |
+| `GET /schools/:schoolId/preferences` / `PUT /schools/:schoolId/preferences` | Own preferences | Own preferences | Own preferences | No |
+| `GET /schools/:schoolId/reports` | No | No | School report queue | No |
+| `POST /schools/:schoolId/reports/:reportId/review` | No | No | Audited reported-message review | No |
+
+- A block by either participant prevents further message sends in that conversation. Unblocking changes only the block record; no messages are deleted.
+- Reported message content is returned to the school office only by the review route, which appends an activity-log entry. The report queue itself returns report metadata only.
+- Quiet-hours preferences are per parent/staff account and school. They do not delete or hide messages; messages remain available in the conversation.
+- Unread counts are derived from sender kind and each participant's last-read timestamp.
+- The daily Worker cron invokes the restricted `cleanup_parent_school_chat_expired()` function. The application roles do not receive direct `DELETE` privilege on chat tables.
