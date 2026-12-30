@@ -21,12 +21,12 @@ export async function saveStudentPhotoIfEmpty({ storage, path, bytes, updatePhot
     updated = await updatePhotoPath();
   } catch (error) {
     try { await storage.delete(path); }
-    catch (cleanupError) { console.error('Orphan student photo cleanup failed:', cleanupError.message); }
+    catch (cleanupError) { console.error('Orphan student photo cleanup failed:', cleanupError.message); throw new Error('The photo was not attached and storage cleanup failed.', { cause: cleanupError }); }
     throw error;
   }
   if (!updated) {
     try { await storage.delete(path); }
-    catch (cleanupError) { console.error('Orphan student photo cleanup failed:', cleanupError.message); }
+    catch (cleanupError) { console.error('Orphan student photo cleanup failed:', cleanupError.message); throw new Error('The photo was not attached and storage cleanup failed.', { cause: cleanupError }); }
     return false;
   }
   return true;
