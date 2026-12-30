@@ -73,5 +73,21 @@
         "period": 60
       }
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CHAT_RELAY_PROBE",
+        "class_name": "ChatRelayProbe"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-chat-relay-probe",
+      "new_sqlite_classes": [
+        "ChatRelayProbe"
+      ]
+    }
   ]
 }

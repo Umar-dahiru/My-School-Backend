@@ -3,6 +3,7 @@ import { handleAsNodeRequest } from 'cloudflare:node';
 import process from 'node:process';
 import { classifyWorkerHealthRequest, databaseUnavailableResponse } from './utils/workerHealth.js';
 import { runWithWorkerBindings } from './utils/cloudflareBindings.js';
+export { ChatRelayProbe } from './durableObjects/ChatRelayProbe.js';
 
 let runtimePromise;
 
@@ -80,6 +81,19 @@ function getRuntime() {
 
 export default {
   async fetch(request, workerEnv, _ctx) {
+    const bindings = workerEnv || env;
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === '/__dev/chat-relay-probe') {
+      const expectedToken = bindings.CHAT_RELAY_PROBE_TOKEN;
+      if (!expectedToken || requestUrl.searchParams.get('token') !== expectedToken) {
+        return new Response('Not found', { status: 404 });
+      }
+      const namespace = bindings.CHAT_RELAY_PROBE;
+      if (!namespace) return new Response('Probe is not configured', { status: 503 });
+      const id = namespace.idFromName('one-time-free-plan-probe');
+      const stub = namespace.get(id);
+      return stub.fetch(new Request('https://chat-relay-probe.internal/_probe', { method: 'POST' }));
+    }
     let client;
     const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
