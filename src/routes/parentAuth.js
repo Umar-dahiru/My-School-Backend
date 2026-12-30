@@ -492,6 +492,7 @@ async function assertParentStudentPhotoAccess(parentId, schoolId, studentId) {
 router.get('/parent-students', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const schoolId = z.string().uuid().parse(req.query.schoolId);
+  const canManageStudentPhotos = await runWithTenantContext(schoolId, () => hasActiveFeature('student_passport_photos'));
   const children = await runWithTenantContext(schoolId, () => query(
     `select s.id, s.full_name as name, s.admission_no as "admissionNumber",
             s.photo_path is not null as "hasPhoto", c.name as "className"
@@ -502,7 +503,7 @@ router.get('/parent-students', authenticate, async (req, res) => {
       order by s.full_name`,
     [schoolId, req.user.id]
   ));
-  return res.json({ data: children.rows });
+  return res.json({ data: children.rows.map(child => ({ ...child, canAddPhoto: canManageStudentPhotos })) });
 });
 
 router.get('/parent-students/:studentId/photo', authenticate, async (req, res) => {
