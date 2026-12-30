@@ -1942,6 +1942,7 @@ async function main() {
           ['overview.js', '/api/overview', 'school'],
           ['parentAuth.js', '/api/auth', 'parent-auth'],
           ['parentLinks.js', '/api/parent-links', 'school'],
+          ['parentSchoolChat.js', '/api/parent-school-chat', 'parent-school-chat'],
           ['platform.js', '/api/platform', 'platform'],
           ['profilePhotos.js', '/api/profile-photos', 'school'],
           ['promotions.js', '/api/promotions', 'school'],
