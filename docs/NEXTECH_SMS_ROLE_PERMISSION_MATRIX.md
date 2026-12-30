@@ -43,6 +43,7 @@ Legend: **Allow** = intended authority; **Limited** = only within assigned/linke
 | Configure grading/report settings | Platform catalogue/defaults only | Allow | Limited (proposed) | No | No | No |
 | Generate/print reports | Explicit support access only | Allow | Allow (proposed) | Limited to assigned classes | Linked child reports (future) | Own reports (future) |
 | Create/send announcements | Platform notices only | Allow | Limited (proposed) | No unless delegated | No | No |
+| Parent-school chat | No routine access; reported-message review only when audited | School-office conversations; reported-message review | No | Conversations for assigned class as class teacher | Only approved linked children; class teacher or school office | No |
 | View SMS provider/account billing | Platform billing only | School-level usage (if enabled) | No | No | No | No |
 | Select optional paid features | No (catalogue owner) | Request | No | No | No | No |
 | Approve feature payment/activation | Allow | No | No | No | No | No |
@@ -50,6 +51,15 @@ Legend: **Allow** = intended authority; **Limited** = only within assigned/linke
 | Create/edit document templates | Platform defaults | Allow within school | Allow (proposed) | Limited (proposed) | No | No |
 | Approve AI report comments | No routine approval | Oversight | Oversight (proposed) | Allow for own assigned students | No | No |
 | Access another school's data | No implicit access; explicit audited support only | No | No | No | No | No |
+
+### Parent-school chat route scope (approved)
+
+- Parent access is limited to an approved `parent_student_links` row for the requested school and child.
+- A parent may open one private conversation per linked child with the current class teacher, and one with the school office.
+- A teacher may read and reply only to conversations addressed to that teacher for the teacher's assigned class.
+- School admins may read and reply to school-office conversations. They do not receive blanket access to private teacher conversations.
+- Platform admins and students have no routine chat access. Any later reported-message review must be separately authorized and audited.
+- Every request is school-scoped and gated by the Tier 2 `parent_school_chat` feature entitlement.
 
 ## 3. Non-negotiable authorization rules
 
