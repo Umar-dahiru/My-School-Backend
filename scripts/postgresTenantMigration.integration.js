@@ -2125,6 +2125,21 @@ async function main() {
             matrixResults.parentRoutes += 1;
             continue;
           }
+          if (probe.access === 'parent-school-chat') {
+            const anonymous = await matrixRequest(probe, null, body, '198.51.100.220');
+            assert.equal(anonymous.status, 401, 'Unauthenticated chat access must be denied.');
+            const parent = await matrixRequest(probe, parentLogin.body.token, body, '198.51.100.221');
+            assert.ok(![401, 403].includes(parent.status), 'Parent identity must reach its chat handler; got ' + parent.status + '.');
+            assert.ok(parent.status < 500, 'Parent chat route must not return 5xx.');
+            const admin = await matrixRequest(probe, loginA.body.token, body, '198.51.100.222');
+            const teacher = await matrixRequest(probe, teacherLogin.body.token, body, '198.51.100.223');
+            assert.ok(![401, 403].includes(admin.status), 'School admin must reach the chat handler; got ' + admin.status + '.');
+            assert.ok(![401, 403].includes(teacher.status), 'Assigned teacher identity must reach the chat handler; got ' + teacher.status + '.');
+            const platform = await matrixRequest(probe, platformLogin.body.token, body, '198.51.100.224');
+            assert.equal(platform.status, 403, 'Platform admins must not access school chat.');
+            matrixResults.parentRoutes += 1;
+            continue;
+          }
           if (probe.access === 'platform') {
             const anonymous = await matrixRequest(probe, null, body, '198.51.100.209');
             assert.equal(anonymous.status, 401, 'Unauthenticated access to ' + probe.prefix + probe.routeTemplate + ' must be denied.');
