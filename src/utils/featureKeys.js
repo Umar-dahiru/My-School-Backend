@@ -15,6 +15,7 @@ export const FEATURE_KEYS = Object.freeze({
   AI_ASSISTANT: 'ai_assistant',
   STUDENT_PASSPORT_PHOTOS: 'student_passport_photos',
   RESULT_QR_VERIFICATION: 'result_qr_verification',
+  PARENT_SCHOOL_CHAT: 'parent_school_chat',
 });
 
 export const FEATURE_DEFINITIONS = Object.freeze([
