@@ -36,6 +36,7 @@ create table if not exists parent_school_chat_reports (
   school_id uuid not null,
   conversation_id uuid not null,
   message_id uuid not null,
+  message_snapshot text not null,
   reporter_kind text not null check (reporter_kind in ('parent', 'staff')),
   reporter_parent_id uuid references parent_accounts(id) on delete restrict,
   reporter_user_id uuid references users(id) on delete restrict,
@@ -47,8 +48,6 @@ create table if not exists parent_school_chat_reports (
   created_at timestamptz not null default now(),
   foreign key (school_id, conversation_id)
     references parent_school_chat_conversations(school_id, id) on delete restrict,
-  foreign key (school_id, message_id)
-    references parent_school_chat_messages(school_id, id) on delete restrict,
   check (
     (reporter_kind = 'parent' and reporter_parent_id is not null and reporter_user_id is null)
     or (reporter_kind = 'staff' and reporter_user_id is not null and reporter_parent_id is null)
