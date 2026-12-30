@@ -82,7 +82,8 @@ test('Parent Portal upload continues to require the school setting and approved 
 
 test('admins cannot upload or delete another staff member profile photo', async () => {
   const source = await readFile(new URL('../src/routes/profilePhotos.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /router\\.(post|delete)\\('\\/:role\\/:id'/);
-  assert.match(source, /router\\.post\\('\\/me'/);
-  assert.match(source, /router\\.delete\\('\\/me'/);
+  assert.equal(source.includes("router.post('/:role/:id'"), false);
+  assert.equal(source.includes("router.delete('/:role/:id'"), false);
+  assert.equal(source.includes("router.post('/me'"), true);
+  assert.equal(source.includes("router.delete('/me'"), true);
 });
