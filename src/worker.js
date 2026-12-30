@@ -81,6 +81,23 @@ function getRuntime() {
 
 export default {
   async fetch(request, workerEnv, _ctx) {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === '/api/parent-school-chat/realtime'
+      && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const token = requestUrl.searchParams.get('token') || '';
+      const encodedPayload = token.split('.')[0];
+      let schoolId = '';
+      try {
+        const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+        schoolId = JSON.parse(atob(padded)).schoolId || '';
+      } catch {
+        return new Response('Invalid chat connection token.', { status: 401 });
+      }
+      const relay = (workerEnv || env).PARENT_SCHOOL_CHAT_RELAY;
+      if (!schoolId || !relay) return new Response('Chat relay is unavailable.', { status: 503 });
+      return relay.get(relay.idFromName(String(schoolId))).fetch(request);
+    }
     let client;
     const { isLivenessProbe, isDatabaseReadinessProbe } = classifyWorkerHealthRequest(request);
 
