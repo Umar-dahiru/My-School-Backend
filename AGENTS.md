@@ -63,3 +63,7 @@
 - Do not rotate secrets or credentials until the owner approves the non-disclosing shared-value report and rotation plan.
 - Account-based automatic lockout after repeated wrong passwords remains deferred. The existing in-memory five-attempts-per-minute per-IP login limit is not an account lockout.
 - Phase status and evidence live in `PROGRESS.md`; update it after each checklist item and distinguish automated evidence from owner-only browser verification.
+
+## Owner freeze rule
+- When the owner says **freeze**, stop all new features, refactors, UI changes and scope expansion. Only bug fixes, tests, security fixes needed to keep existing behavior safe, and the launch checklist are allowed until the owner lifts the freeze.
+- Before any Gemini feature is enabled or launched, re-read the current official Gemini API terms, pricing, rate limits, supported regions and data-use policy. Confirm age restrictions and the use of children's/student data with the owner and legal counsel. Never enable Google Cloud Billing or a paid Gemini tier without separate written approval.

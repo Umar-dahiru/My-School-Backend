@@ -165,3 +165,44 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - [ ] Add stronger account lockout rules after launch requirements are clear.
 - [ ] Expand academic_coordinator permissions only after the school defines exactly what this role should be allowed to change.
 - [ ] Improve monitoring, reports and other non-essential features after the first school is operating safely.
+
+## 2026-12-30 — QR verification and photo privacy
+
+### Phase 0 — QR verification lifecycle
+- Rechecked the current dev backend source and the connected Neon schema/functions.
+- Confirmed the revoked_at field, lookup function and report-data-change revocation triggers exist.
+- Report generation inserts a new token without invalidating earlier tokens.
+- Revoked tokens are returned as Outdated; unknown tokens are returned as Invalid.
+- No new table or migration was created for this check.
+
+### Phase 1 — Photo privacy implementation
+- Profile photo write routes are self-service only. The old admin POST/DELETE /profile-photos/:role/:id routes were removed.
+- Student photo writes are restricted to school administrators. Teachers retain assigned-class photo viewing only; their write requests are denied.
+- Parent Portal student listing and photo routes return only approved linked children in the selected school.
+- Parent student-photo upload is add-only and requires the existing Tier 3 feature entitlement and an active subscription.
+- The database update is conditional (photo_path IS NULL). A losing upload is deleted from private storage; cleanup failure is surfaced rather than hidden.
+- JPEG validation and the existing private storage adapters are retained. No public photo URLs are introduced.
+- Add/change/removal actions use the existing activity_logs table. No new audit table was added.
+- Existing photos were not deleted.
+- The React student-photo panel is read-only for teachers. The Parent Portal displays Add photo only for eligible linked children and displays “Contact the school to change this photo.” once a photo exists.
+- Admin/teacher profile records no longer expose controls to edit another person's profile photo. Each user retains their own profile-photo controls.
+
+### Phase 1 — verification and deployment
+- Backend CI: **passed** on fbddbb20c6cbe60d09dccf614a038d8c646573de.
+- Cloudflare dev deployment: **passed** on fbddbb20c6cbe60d09dccf614a038d8c646573de.
+- Frontend CI: **passed** on 7165e13b97b10ca867301918c71a636744e93e26.
+- Render React preview static-site deployment: **passed/live** on 7165e13b97b10ca867301918c71a636744e93e26.
+- The old Render backend test service is still suspended and points to a non-dev branch. It was not resumed or repointed. Cloudflare remains the deployed API runtime.
+- Photo authorization, route-contract, parent-link/Tier 3, JPEG and two-parent race/cleanup tests were added and passed in Backend CI.
+
+### Removed or restricted paths
+- Removed: administrator writes to another administrator/teacher profile photo via /profile-photos/:role/:id.
+- Restricted: the existing student photo POST and DELETE endpoints to school admins only; teacher uploads/changes/removals are no longer allowed.
+- No stored photo files were removed.
+
+### BEFORE LAUNCH
+- Add an audited platform-owner emergency removal process for inappropriate staff or parent profile photos. Do not build it in this phase. It must require a reason, record the actor/time/target, and preserve the photo-removal audit trail.
+
+### Task B — paid-later planning
+- PAID_LATER.md records current free limits, usage estimates for 1/10/50 schools, budget estimates, switches/adapters and exact activation steps.
+- No paid provider, paid plan, payment method, card, new Worker, database or dependency was enabled.
