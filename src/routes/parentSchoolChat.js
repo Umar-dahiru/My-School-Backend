@@ -296,17 +296,17 @@ router.post('/schools/:schoolId/conversations/:conversationId/reports', async (r
   const report = await withSchoolAccess(req, schoolId, async () => {
     await loadVisibleConversation(req, schoolId, conversationId);
     const message = await queryOne(
-      'select id from parent_school_chat_messages where school_id = $1 and conversation_id = $2 and id = $3',
+      'select id, body from parent_school_chat_messages where school_id = $1 and conversation_id = $2 and id = $3',
       [schoolId, conversationId, input.messageId]
     );
     if (!message) throw httpError(404, 'The reported message was not found in this conversation.');
     const parent = Boolean(req.user.isParent);
     return queryOne(
       `insert into parent_school_chat_reports
-        (school_id, conversation_id, message_id, reporter_kind, reporter_parent_id, reporter_user_id, reason, details)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
+        (school_id, conversation_id, message_id, message_snapshot, reporter_kind, reporter_parent_id, reporter_user_id, reason, details)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        returning id, status, created_at as "createdAt"`,
-      [schoolId, conversationId, input.messageId, parent ? 'parent' : 'staff',
+      [schoolId, conversationId, input.messageId, message.body, parent ? 'parent' : 'staff',
         parent ? req.user.id : null, parent ? null : req.user.id, input.reason, input.details]
     );
   }, { write: true });
@@ -339,11 +339,9 @@ router.post('/schools/:schoolId/reports/:reportId/review', async (req, res) => {
   const report = await withSchoolAccess(req, schoolId, async () => {
     const row = await queryOne(
       `select r.id, r.conversation_id as "conversationId", r.message_id as "messageId",
-              r.reason, r.details, r.status, m.body as "messageBody",
+              r.reason, r.details, r.status, r.message_snapshot as "messageBody",
               r.reporter_kind as "reporterKind", r.created_at as "createdAt"
          from parent_school_chat_reports r
-         join parent_school_chat_messages m
-           on m.school_id = r.school_id and m.id = r.message_id
         where r.school_id = $1 and r.id = $2`,
       [schoolId, reportId]
     );
