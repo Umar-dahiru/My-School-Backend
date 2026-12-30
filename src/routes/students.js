@@ -304,7 +304,7 @@ function encodeBase64(bytes) {
 // These routes inherit authenticate + requireSchoolMembership from app.js.
 // Future QR verification may add a narrowly scoped token check here; do not
 // expose a public photo URL or weaken the normal staff session requirement.
-router.post('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
+router.post('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
   const parsed = z.object({ dataUrl: z.string().min(1).max(280_000) }).safeParse(req.body);
   if (!parsed.success) throw httpError(400, 'Choose a valid passport photo and try again.');
 
@@ -314,7 +314,7 @@ router.post('/:id/photo', requireFeature('student_passport_photos'), async (req,
   );
   if (!student) throw httpError(404, 'Student not found.');
   if (!(await canManageStudentPhoto(req.user, student.classId))) {
-    throw httpError(403, 'You can only manage photos for students in your assigned classes.');
+    throw httpError(403, 'Only a school administrator can add, change or remove student photos. Teachers can view photos in their assigned classes.');
   }
 
   const bytes = decodeJpegDataUrl(parsed.data.dataUrl);
@@ -367,7 +367,7 @@ router.get('/:id/photo', requireFeature('student_passport_photos'), async (req, 
   res.json({ dataUrl: 'data:image/jpeg;base64,' + encodeBase64(bytes) });
 });
 
-router.delete('/:id/photo', requireFeature('student_passport_photos'), async (req, res) => {
+router.delete('/:id/photo', adminOnly, requireFeature('student_passport_photos'), async (req, res) => {
   const student = await queryOne(
     'select photo_path as "photoPath", class_id as "classId" from students where school_id = $1 and id = $2',
     [req.user.schoolId, req.params.id]
