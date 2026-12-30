@@ -28,7 +28,7 @@ test('parent student-photo routes require a parent session, an approved link and
   assert.match(source, /router\.get\('\/parent-students\/:studentId\/photo', authenticate/);
   assert.match(source, /router\.post\('\/parent-students\/:studentId\/photo', authenticate/);
   assert.match(source, /if \(!req\.user\?\.isParent\)/);
-  assert.match(source, /l\.parent_id = \$2 and l\.student_id = \$3 and l\.status = 'approved'/);
+  assert.match(source, /parent_id = \\$2 and student_id = \\$3 and status = 'approved'/);
   assert.match(source, /hasActiveFeature\('student_passport_photos'\)/);
   assert.doesNotMatch(source, /router\.delete\('\/parent-students\/:studentId\/photo'/);
 });
