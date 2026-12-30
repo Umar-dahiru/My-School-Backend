@@ -86,6 +86,12 @@ export const FEATURE_DEFINITIONS = Object.freeze([
     routes: Object.freeze(['/api/report-verification']),
   }),
   Object.freeze({
+    key: FEATURE_KEYS.PARENT_SCHOOL_CHAT,
+    name: 'Parent-School Chat',
+    description: 'Private, tenant-scoped conversations between approved parents and their child’s teacher or school office.',
+    routes: Object.freeze(['/api/parent-school-chat/schools/:schoolId/conversations', '/api/parent-school-chat/schools/:schoolId/conversations/:conversationId/messages']),
+  }),
+  Object.freeze({
     key: FEATURE_KEYS.EMAIL_MESSAGING,
     name: 'Email Messaging',
     description: 'Send school announcements and transactional school email communications.',
