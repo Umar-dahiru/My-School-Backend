@@ -84,8 +84,8 @@ export default {
     const bindings = workerEnv || env;
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === '/__dev/chat-relay-probe') {
-      const expectedToken = bindings.CHAT_RELAY_PROBE_TOKEN;
-      if (!expectedToken || requestUrl.searchParams.get('token') !== expectedToken) {
+      const allowedPath = bindings.CHAT_RELAY_PROBE_PATH;
+      if (!allowedPath || requestUrl.pathname !== allowedPath) {
         return new Response('Not found', { status: 404 });
       }
       const namespace = bindings.CHAT_RELAY_PROBE;

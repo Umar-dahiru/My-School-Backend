@@ -29,7 +29,8 @@
     "FRONTEND_URL": "https://nextechsms.vercel.app",
     "AI_ENABLED": "false",
     "ALLOW_DEMO_RESET": "false",
-    "CORS_ORIGIN": "https://nextechsms.vercel.app,https://nextech-platform-admin.vercel.app,https://nextech-testing-react.onrender.com"
+    "CORS_ORIGIN": "https://nextechsms.vercel.app,https://nextech-platform-admin.vercel.app,https://nextech-testing-react.onrender.com",
+    "CHAT_RELAY_PROBE_PATH": "/__dev/relay-probe-2093437519547b01d0a842fac2e13eacafc7"
   },
   "account_id": "02eabcefc46f2a2646cc8c245c455b89",
   "ratelimits": [

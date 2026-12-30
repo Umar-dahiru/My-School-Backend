@@ -31,6 +31,11 @@ export class ChatRelayProbe extends DurableObject {
       return new Response('Not found', { status: 404 });
     }
 
+    const previous = this.sql.exec('SELECT COUNT(*) AS total FROM probe_events').toArray()[0];
+    if (Number(previous?.total || 0) > 0) {
+      return Response.json({ ok: false, reason: 'probe-already-used' }, { status: 409 });
+    }
+
     const pair = new WebSocketPair();
     const server = pair[1];
     this.ctx.acceptWebSocket(server);

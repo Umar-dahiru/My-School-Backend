@@ -15,7 +15,7 @@ test('Durable Object probe is SQLite-backed and uses the WebSocket Hibernation A
 
 test('probe endpoint is secret-gated and is not the chat API', async () => {
   const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /CHAT_RELAY_PROBE_TOKEN/);
-  assert.match(worker, /requestUrl\.searchParams\.get\('token'\)/);
+  assert.match(worker, /CHAT_RELAY_PROBE_PATH/);
+  assert.match(worker, /requestUrl\.pathname !== allowedPath/);
   assert.match(worker, /one-time-free-plan-probe/);
 });
