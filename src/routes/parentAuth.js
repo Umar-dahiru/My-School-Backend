@@ -15,7 +15,7 @@ import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 import { hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
-import { assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
+import { assertParentCanAddStudentPhoto, assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
@@ -486,6 +486,7 @@ async function assertParentStudentPhotoAccess(parentId, schoolId, studentId) {
   ));
   const enabled = await runWithTenantContext(schoolId, () => hasActiveFeature('student_passport_photos'));
   assertParentStudentPhotoEligibility({ isParent: true, approvedLink: Boolean(link), featureEnabled: enabled });
+  return { approvedLink: Boolean(link), featureEnabled: enabled };
 }
 
 router.get('/parent-students', authenticate, async (req, res) => {
@@ -533,13 +534,13 @@ router.post('/parent-students/:studentId/photo', authenticate, async (req, res) 
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = z.object({ schoolId: z.string().uuid(), dataUrl: z.string().min(1).max(280_000) }).parse(req.body);
   const studentId = z.string().uuid().parse(req.params.studentId);
-  await assertParentStudentPhotoAccess(req.user.id, input.schoolId, studentId);
+  const photoEligibility = await assertParentStudentPhotoAccess(req.user.id, input.schoolId, studentId);
   const student = await runWithTenantContext(input.schoolId, () => queryOne(
     'select id, photo_path as "photoPath" from students where school_id = $1 and id = $2',
     [input.schoolId, studentId]
   ));
   if (!student) throw httpError(404, 'Student not found.');
-  if (student.photoPath) throw httpError(409, 'Contact the school to change this photo.');
+  assertParentCanAddStudentPhoto({ isParent: true, ...photoEligibility, photoExists: Boolean(student.photoPath) });
   const bytes = decodeParentStudentJpeg(input.dataUrl);
   const path = 'photos/' + input.schoolId + '/' + studentId + '-' + randomBytes(8).toString('hex') + '.jpg';
   const storage = parentStudentStorage();
