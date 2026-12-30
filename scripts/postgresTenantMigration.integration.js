@@ -75,6 +75,7 @@ const migrationPaths = [
   '20261225_nextech_refresh_sessions.sql',
   '20261225_nextech_unique_user_phones.sql',
   '20261230_parent_school_chat_stage1.sql',
+  '20261230_parent_school_chat_stage4.sql',
 ];
 
 const tenantTables = [
@@ -85,6 +86,7 @@ const tenantTables = [
   'assessment_sheets', 'assessment_drafts', 'result_corrections',
   'attendance_edit_requests', 'announcement_sms', 'report_header',
   'parent_school_chat_conversations', 'parent_school_chat_messages',
+  'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences',
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
@@ -1267,7 +1269,7 @@ async function main() {
       const missingRuntimeTablePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
         "where n.nspname = 'public' and c.relkind = 'r' " +
-        "and c.relname not in ('report_templates', 'report_template_versions', 'parent_school_chat_conversations', 'parent_school_chat_messages') " +
+        "and c.relname not in ('report_templates', 'report_template_versions', 'parent_school_chat_conversations', 'parent_school_chat_messages', 'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences') " +
         "and not (has_table_privilege(current_user, c.oid, 'SELECT') " +
         "and has_table_privilege(current_user, c.oid, 'INSERT') " +
         "and has_table_privilege(current_user, c.oid, 'UPDATE') " +
@@ -1280,9 +1282,9 @@ async function main() {
         "has_table_privilege(current_user, c.oid, 'INSERT') as can_insert, " +
         "has_table_privilege(current_user, c.oid, 'UPDATE') as can_update, " +
         "has_table_privilege(current_user, c.oid, 'DELETE') as can_delete " +
-        "from pg_class c where c.relname in ('parent_school_chat_conversations', 'parent_school_chat_messages') order by c.relname",
+        "from pg_class c where c.relname in ('parent_school_chat_conversations', 'parent_school_chat_messages', 'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences') order by c.relname",
       ));
-      assert.equal(chatPrivileges.rows.length, 2, 'Both chat tables must exist for the Worker runtime.');
+      assert.equal(chatPrivileges.rows.length, 5, 'All parent-school chat tables must exist for the Worker runtime.');
       for (const privilege of chatPrivileges.rows) {
         assert.equal(privilege.can_read, true, privilege.relname + ' must be readable by the Worker runtime.');
         assert.equal(privilege.can_insert, true, privilege.relname + ' must accept inserts from the Worker runtime.');
