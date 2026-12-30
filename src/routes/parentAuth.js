@@ -15,7 +15,7 @@ import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 import { hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
-import { saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
+import { assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
@@ -484,9 +484,8 @@ async function assertParentStudentPhotoAccess(parentId, schoolId, studentId) {
     "select 1 from parent_student_links where school_id = $1 and parent_id = $2 and student_id = $3 and status = 'approved' limit 1",
     [schoolId, parentId, studentId]
   ));
-  if (!link) throw httpError(403, 'An approved parent link to this child is required.');
   const enabled = await runWithTenantContext(schoolId, () => hasActiveFeature('student_passport_photos'));
-  if (!enabled) throw httpError(402, 'Student passport photos require an active Tier 3 subscription for this school.');
+  assertParentStudentPhotoEligibility({ isParent: true, approvedLink: Boolean(link), featureEnabled: enabled });
 }
 
 router.get('/parent-students', authenticate, async (req, res) => {
