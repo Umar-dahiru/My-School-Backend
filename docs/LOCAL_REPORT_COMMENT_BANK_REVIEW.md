@@ -28,7 +28,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Academic — Excellent
 1. {name} has achieved excellent results across the subjects this term. Continue the good work!
 2. Excellent work this term. {name} should be proud of these results.
-3. {name} has had an excellent term, with very good results in the subjects assessed.
+3. {name} has had an excellent term, with very good subject results.
 
 ### Academic — Good
 1. {name} has done well this term, with good results across the subjects.
@@ -43,7 +43,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Academic — Needs improvement
 1. {name} needs more support to improve in many subjects. Please help with regular practice at home.
 2. {name}'s results this term are below the school's expected standard. Extra practice and support will help.
-3. {name} is finding the work difficult at present. Extra practice at home and support in class will help.
+3. {name} is finding some work difficult. Extra practice and class support will help.
 
 ### Attendance — Good
 1. Attendance has been very good this term.
@@ -52,7 +52,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 
 ### Attendance — Some concerns
 1. {name} missed some school days this term. More regular attendance will help.
-2. Attendance has not been fully regular this term. Please help {name} attend every school day.
+2. Attendance was not fully regular this term. Please help {name} attend daily.
 3. Some absences this term may have affected learning. Regular attendance will help.
 
 ### Attendance — Needs attention
@@ -63,7 +63,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Behaviour and skills — Positive
 1. {name} shows positive behaviour and good skills in class.
 2. {name}'s behaviour and class skills are very good. Well done.
-3. Good conduct and skills this term. {name} should keep it up.
+3. Good conduct and skills this term. {name} should continue the good work.
 
 ### Behaviour and skills — Developing
 1. {name}'s behaviour and skills are developing well. Keep encouraging {name}.
@@ -71,9 +71,9 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 3. Behaviour and skills are improving. Class support will continue.
 
 ### Behaviour and skills — Needs support
-1. {name} needs more support with behaviour and skills. Encouragement at home and in school will help.
+1. More support with behaviour and skills will help {name} at home and in class.
 2. {name} needs guidance to improve class habits and skills.
-3. Extra encouragement and guidance will help {name} improve behaviour and skills.
+3. Encouragement and guidance will help {name} develop behaviour and skills.
 
 ## JSS and SSS
 
@@ -93,9 +93,9 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 3. {name}'s performance is average. Consistent effort will bring improvement.
 
 ### Academic — Needs improvement
-1. {name}'s results this term need improvement. Regular study and extra help from subject teachers are strongly advised.
-2. {name} must work harder next term. Please seek extra help from subject teachers.
-3. {name}'s performance is below the school's expected standard. Steady and serious effort is needed to improve.
+1. {name}'s results need improvement. Regular study and subject-teacher support are advised.
+2. {name} needs more effort next term. Please seek help from subject teachers.
+3. {name}'s performance is below the school's expected standard. Steady effort is needed.
 
 ### SSS-only academic closing sentence
 - Excellent: Keep this standard for the external examinations.
@@ -114,23 +114,23 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 3. Some absences this term may have affected learning. Regular attendance is advised.
 
 ### Attendance — Needs attention
-1. {name} was absent too often this term. Regular attendance is essential for progress.
+1. {name} missed too many school days. Daily attendance is essential for progress.
 2. Frequent absences this term are a serious concern. Daily attendance is required.
-3. Poor attendance may be limiting progress. Please ensure {name} attends every school day.
+3. Poor attendance may limit progress. Please ensure {name} attends daily.
 
 ### Behaviour and skills — Positive
 1. {name} shows positive behaviour and good skills.
 2. {name}'s conduct and practical skills are very good this term.
-3. Good conduct and skills this term. {name} should keep it up.
+3. Good conduct and skills this term. {name} should continue the good work.
 
 ### Behaviour and skills — Developing
 1. {name}'s behaviour and skills are developing well, with room to grow.
 2. {name} is making progress in behaviour and skills. Encouragement will help.
-3. Behaviour and skills are improving. {name} should keep working consistently.
+3. Behaviour and skills are improving. {name} should continue working consistently.
 
 ### Behaviour and skills — Needs support
-1. {name} needs more support with behaviour and skills. Guidance at home and in school will help.
-2. {name} needs guidance to improve conduct and practical skills.
+1. More guidance with behaviour and skills will help {name} in class.
+2. {name} needs guidance with conduct and practical skills.
 3. Extra encouragement and guidance will help {name} improve behaviour and skills.
 
 ## Required validation before activation
