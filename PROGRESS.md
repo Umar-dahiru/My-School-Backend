@@ -20,7 +20,7 @@
 
 | Workstream | Status | Evidence / qualification |
 |---|---|---|
-| Parent-school chat stage 1 | Implemented in backend source; Neon dev schema applied | Added tenant-scoped conversation/message tables, forced RLS, composite school foreign keys, 90-day expiry metadata, 2,000-character plain-text limit, Tier 2 `parent_school_chat` key, and REST routes. Migration rehearsed on a temporary Neon branch and applied to the dev branch. CI and Worker deployment for the latest code are pending. |
+| Parent-school chat stage 1 | Implemented in backend source; Neon dev schema applied | Added tenant-scoped conversation/message tables, forced RLS, composite school foreign keys, 90-day expiry metadata, 2,000-character plain-text limit, Tier 2 `parent_school_chat` key, and REST routes. Migration rehearsed on a temporary Neon branch and applied to the dev branch. The schema migration was validated on a temporary Neon branch and applied to the development branch. Route and tenant-boundary regression tests were added; latest CI and Worker deployment are pending final runs. |
 | Parent-school chat stages 2–4 | Not started | Staff/parent screens; Durable Object relay and polling fallback; reporting, blocking, quiet hours, unread badge and scheduled cleanup remain later stages. |
 | Local report-comment bank | Not implemented; wording awaiting owner approval | The earlier proposed list was rejected as incorrect. No comment bank was added or enabled. Academic categories must follow each school's existing grading bands; attendance and trait thresholds remain central configuration. |
 | Gemini / external AI | Disabled | No Gemini calls or external AI processing are approved. |
