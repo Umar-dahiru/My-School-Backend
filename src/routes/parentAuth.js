@@ -15,6 +15,7 @@ import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 import { hasActiveFeature } from '../utils/featureAccess.js';
 import { logActivity } from '../utils/activity.js';
+import { saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
 import { clientIpKeyGenerator } from '../utils/clientIp.js';
 import { cloudflareRateLimit } from '../utils/cloudflareRateLimit.js';
@@ -526,25 +527,22 @@ router.post('/parent-students/:studentId/photo', authenticate, async (req, res) 
   const bytes = decodeParentStudentJpeg(input.dataUrl);
   const path = 'photos/' + input.schoolId + '/' + studentId + '-' + randomBytes(8).toString('hex') + '.jpg';
   const storage = parentStudentStorage();
-  try { await storage.save({ path, bytes }); }
-  catch (error) {
-    console.error('Parent student photo KV save failed:', error.message);
+  let wonRace;
+  try {
+    wonRace = await saveStudentPhotoIfEmpty({
+      storage,
+      path,
+      bytes,
+      updatePhotoPath: () => runWithTenantContext(input.schoolId, () => queryOne(
+        'update students set photo_path = $1 where school_id = $2 and id = $3 and photo_path is null returning id',
+        [path, input.schoolId, studentId]
+      )),
+    });
+  } catch (error) {
+    console.error('Parent student photo save failed:', error.message);
     throw httpError(503, 'Student photo storage is temporarily unavailable.');
   }
-  let saved;
-  try {
-    saved = await runWithTenantContext(input.schoolId, () => queryOne(
-      'update students set photo_path = $1 where school_id = $2 and id = $3 and photo_path is null returning id',
-      [path, input.schoolId, studentId]
-    ));
-  } catch (error) {
-    try { await storage.delete(path); } catch (cleanupError) { console.error('Orphan parent student photo cleanup failed:', cleanupError.message); }
-    throw error;
-  }
-  if (!saved) {
-    try { await storage.delete(path); } catch (cleanupError) { console.error('Orphan parent student photo cleanup failed:', cleanupError.message); }
-    throw httpError(409, 'A photo has already been added. Contact the school to change this photo.');
-  }
+  if (!wonRace) throw httpError(409, 'A photo has already been added. Contact the school to change this photo.');
   await runWithTenantContext(input.schoolId, () => logActivity(
     { id: req.user.id, name: req.user.name, role: 'parent', schoolId: input.schoolId },
     'Student passport photo added by parent',
