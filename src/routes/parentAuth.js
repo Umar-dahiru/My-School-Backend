@@ -489,6 +489,22 @@ async function assertParentStudentPhotoAccess(parentId, schoolId, studentId) {
   if (!enabled) throw httpError(402, 'Student passport photos require an active Tier 3 subscription for this school.');
 }
 
+router.get('/parent-students', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const schoolId = z.string().uuid().parse(req.query.schoolId);
+  const children = await runWithTenantContext(schoolId, () => query(
+    `select s.id, s.full_name as name, s.admission_no as "admissionNumber",
+            s.photo_path is not null as "hasPhoto", c.name as "className"
+       from parent_student_links l
+       join students s on s.school_id = l.school_id and s.id = l.student_id
+       join classes c on c.school_id = s.school_id and c.id = s.class_id
+      where l.school_id = $1 and l.parent_id = $2 and l.status = 'approved'
+      order by s.full_name`,
+    [schoolId, req.user.id]
+  ));
+  return res.json({ data: children.rows });
+});
+
 router.get('/parent-students/:studentId/photo', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const schoolId = z.string().uuid().parse(req.query.schoolId);
