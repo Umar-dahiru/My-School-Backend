@@ -1,8 +1,8 @@
 # Local report-comment wording — owner review required
 
-**Status: REVIEW ONLY — NOT IMPLEMENTED OR ENABLED**
+**Status: APPROVED — IMPLEMENTED BEHIND AN OFF-BY-DEFAULT SWITCH**
 
-This file stores the reviewer wording for approval. It is not imported by the application, exposed in teacher screens, or used to generate comments. No student data leaves Nextech SMS.
+This file records the approved wording. The application implementation is in the React local comment-bank utility and the Development Assessment screen. The switch remains off by default and resets to off when the screen is reopened. Comment generation is local; no student data is sent to an external service.
 
 ## Generation rules
 
@@ -142,7 +142,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 - Verify all assembled full comments contain 25–45 words. Missing-data comments omit unavailable parts without filler; the no-marks state returns no suggestion and displays a friendly message.
 - Good attendance and Good behaviour wording must fail tests if any sentence contains any of these case-insensitive terms: `absent`, `missed`, `irregular`, `poor`, `concern`, `improve`.
 - Verify local-only name substitution, with no network request or external model call.
-- Keep the feature disabled until the owner approves the final wording and all tests pass.
+- Keep the feature switch off by default. The owner can enable it for a test session; teachers must review/edit each suggestion before saving.
 
 ## Wording notes
 
@@ -155,4 +155,4 @@ A small number of expressions were adjusted only to satisfy the no-pronouns and 
 
 A full combination-length check covered 972 wording combinations for each tone group: Nursery/Primary 27–45 words; JSS 25–38 words; SSS 32–45 words including the academic closing sentence. The Good attendance and Positive behaviour sentence lists were also checked against the six prohibited negative terms.
 
-No wording in this file is active application content.
+The approved wording in this file is implemented in `react-app/src/utils/localReportCommentBank.js`. The feature remains opt-in and off by default.
