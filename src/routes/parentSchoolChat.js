@@ -28,8 +28,8 @@ const reportSchema = z.object({
 });
 const preferencesSchema = z.object({
   quietHoursEnabled: z.boolean(),
-  quietStart: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
-  quietEnd: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+  quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   timeZone: z.string().trim().min(1).max(64).default('Africa/Lagos'),
 });
 
