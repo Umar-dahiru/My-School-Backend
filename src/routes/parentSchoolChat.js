@@ -136,6 +136,9 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
                   where unread.school_id = c.school_id and unread.conversation_id = c.id
                     and unread.sender_kind = 'staff'
                     and unread.created_at > coalesce(c.last_parent_read_at, c.created_at)) as "unreadCount",
+                exists (select 1 from parent_school_chat_blocks b
+                  where b.school_id = c.school_id and b.conversation_id = c.id
+                    and b.blocker_kind = 'parent' and b.blocker_parent_id = $2 and b.active = true) as "isBlockedByMe",
                 (select m.body from parent_school_chat_messages m
                   where m.school_id = c.school_id and m.conversation_id = c.id
                   order by m.created_at desc, m.id desc limit 1) as "lastMessage"
@@ -163,6 +166,9 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
                 where unread.school_id = c.school_id and unread.conversation_id = c.id
                   and unread.sender_kind = 'parent'
                   and unread.created_at > coalesce(c.last_staff_read_at, c.created_at)) as "unreadCount",
+              exists (select 1 from parent_school_chat_blocks b
+                where b.school_id = c.school_id and b.conversation_id = c.id
+                  and b.blocker_kind = 'staff' and b.blocker_user_id = $2 and b.active = true) as "isBlockedByMe",
               (select m.body from parent_school_chat_messages m
                 where m.school_id = c.school_id and m.conversation_id = c.id
                 order by m.created_at desc, m.id desc limit 1) as "lastMessage"
@@ -176,7 +182,7 @@ router.get('/schools/:schoolId/conversations', async (req, res) => {
                and l.parent_id = c.parent_id and l.status = 'approved'
           )
         order by c.updated_at desc, c.id desc`,
-      req.user.role === 'admin' ? [schoolId] : [schoolId, req.user.id]
+      [schoolId, req.user.id]
     );
     return result.rows;
   });
@@ -305,6 +311,25 @@ router.post('/schools/:schoolId/conversations/:conversationId/reports', async (r
     );
   }, { write: true });
   res.status(201).json(report);
+});
+
+router.get('/schools/:schoolId/reports', async (req, res) => {
+  const schoolId = schoolIdSchema.parse(req.params.schoolId);
+  if (req.user.role !== 'admin') throw httpError(403, 'Only the school office can list reported chat messages.');
+  const data = await withSchoolAccess(req, schoolId, async () => {
+    const result = await query(
+      `select id, conversation_id as "conversationId", message_id as "messageId",
+              reporter_kind as "reporterKind", reason, details, status,
+              created_at as "createdAt"
+         from parent_school_chat_reports
+        where school_id = $1
+        order by created_at desc, id desc
+        limit 100`,
+      [schoolId]
+    );
+    return result.rows;
+  });
+  res.json({ data });
 });
 
 router.post('/schools/:schoolId/reports/:reportId/review', async (req, res) => {
