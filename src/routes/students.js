@@ -441,7 +441,7 @@ router.put('/:id', adminOnly, async (req, res) => {
 // Deleting a student also deletes their assessments (ON DELETE CASCADE).
 router.delete('/:id', adminOnly, async (req, res) => {
   const removed = await queryOne(
-    'delete from students where school_id = $1 and id = $2 returning full_name, photo_path',
+    'delete from students where school_id = $1 and id = $2 returning id, full_name, photo_path',
     [req.user.schoolId, req.params.id]
   );
 
