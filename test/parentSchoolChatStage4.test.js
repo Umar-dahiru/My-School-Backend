@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const migration = await readFile(new URL('../sql/migrations/20261230_parent_school_chat_stage4.sql', import.meta.url), 'utf8');
+const route = await readFile(new URL('../src/routes/parentSchoolChat.js', import.meta.url), 'utf8');
+const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
+const config = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+
+test('chat moderation, preferences and read state are tenant-scoped and RLS protected', () => {
+  for (const table of ['parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences']) {
+    assert.match(migration, new RegExp('alter table ' + table + ' force row level security', 'i'));
+    assert.match(migration, new RegExp('create policy ' + table + '_tenant_policy', 'i'));
+  }
+  assert.match(migration, /last_parent_read_at/);
+  assert.match(migration, /last_staff_read_at/);
+  assert.match(migration, /quiet_hours_enabled/);
+});
+
+test('messages cannot be sent while either participant has an active block', () => {
+  assert.match(route, /parent_school_chat_blocks where school_id = \$1 and conversation_id = \$2 and active = true/);
+  assert.match(route, /Messaging is blocked in this conversation/);
+  assert.match(route, /router\.post\('\/schools\/:schoolId\/conversations\/:conversationId\/block'/);
+  assert.match(route, /router\.post\('\/schools\/:schoolId\/conversations\/:conversationId\/unblock'/);
+});
+
+test('reports are limited to visible conversations and admin review is audited', () => {
+  assert.match(route, /router\.post\('\/schools\/:schoolId\/conversations\/:conversationId\/reports'/);
+  assert.match(route, /router\.get\('\/schools\/:schoolId\/reports'/);
+  assert.match(route, /router\.post\('\/schools\/:schoolId\/reports\/:reportId\/review'/);
+  assert.match(route, /req\.user\.role !== 'admin'/);
+  assert.match(route, /logActivity\(req\.user, 'Parent-school chat report reviewed'/);
+});
+
+test('quiet hours preferences and unread counts are exposed without message deletion routes', () => {
+  assert.match(route, /router\.get\('\/schools\/:schoolId\/preferences'/);
+  assert.match(route, /router\.put\('\/schools\/:schoolId\/preferences'/);
+  assert.match(route, /as "unreadCount"/);
+  assert.match(route, /last_parent_read_at/);
+  assert.match(route, /last_staff_read_at/);
+  assert.match(route, /router\.post\('\/schools\/:schoolId\/conversations\/:conversationId\/read'/);
+  assert.doesNotMatch(route, /router\.delete\(/i);
+});
+
+test('daily retention runs through a restricted cleanup function, not direct DELETE grants', () => {
+  assert.match(migration, /security definer/i);
+  assert.match(migration, /where expires_at <= now\(\)/i);
+  assert.match(migration, /grant execute on function cleanup_parent_school_chat_expired\(\) to nextech_worker/i);
+  assert.doesNotMatch(migration, /grant\s+[^;]*delete/i);
+  assert.match(worker, /cleanup_parent_school_chat_expired\(\)/);
+  assert.deepEqual(config.triggers.crons, ['0 3 * * *']);
+});
