@@ -12,6 +12,7 @@ export const FEATURE_TIER_LEVELS = Object.freeze({
   attendance: 1,
   exam_papers: 2,
   email_messaging: 2,
+  parent_school_chat: 2,
   school_analytics: 3,
   document_designer: 3,
   ai_assistant: 3,
