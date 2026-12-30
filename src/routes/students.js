@@ -454,6 +454,7 @@ router.delete('/:id', adminOnly, async (req, res) => {
     catch (error) { console.error('Deleted student photo cleanup failed:', error.message); }
   }
 
+  if (removed.photo_path) await logActivity(req.user, 'Student passport photo removed with student record', removed.id || req.params.id);
   await logActivity(req.user, 'Student deleted', removed.full_name);
 
   res.json({ ok: true });
