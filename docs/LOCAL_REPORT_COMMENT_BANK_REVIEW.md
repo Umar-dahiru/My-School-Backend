@@ -90,7 +90,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Academic — Fair
 1. {name} has made fair progress this term. More private study will improve the results.
 2. Fair results this term. {name} should revise regularly and ask teachers for help.
-3. {name}'s performance is average across the subjects assessed this term. Consistent effort will bring improvement.
+3. {name}'s performance is average across the assessed subjects. Consistent effort will bring improvement.
 
 ### Academic — Needs improvement
 1. {name}'s results need improvement. Regular study and subject-teacher support are advised.
@@ -106,7 +106,7 @@ Insert the student's first name into `{name}` locally. Do not use he/she or othe
 ### Attendance — Good
 1. Attendance has been very good this term.
 2. {name} has attended school regularly this term.
-3. Attendance has been commendable this term.
+3. Attendance has been commendable throughout the school term.
 
 ### Attendance — Some concerns
 1. {name} missed some school days this term. Better attendance will help.
