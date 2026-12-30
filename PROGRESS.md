@@ -206,3 +206,28 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 ### Task B — paid-later planning
 - PAID_LATER.md records current free limits, usage estimates for 1/10/50 schools, budget estimates, switches/adapters and exact activation steps.
 - No paid provider, paid plan, payment method, card, new Worker, database or dependency was enabled.
+
+## 2026-12-30 — Phase 2 and Phase 3 reports prepared (no feature build)
+
+### Phase 2 — parent-school chat audit
+- The current ParentChat React screen is a demo/local-state screen. It uses mock messages and does not call a chat API.
+- The backend has no chat, conversation or message tables and no private-chat routes. The database check for table names containing chat, conversation or message returned no rows.
+- Existing parent-school links and email messaging are Tier 2 capabilities. The private chat feature has no current feature key or entitlement. School notices and announcements remain separate from chat.
+- Proposed tier: Tier 2 Communication, with a new parent_school_chat entitlement only after approval.
+- Proposed rules: approved linked parents can contact their child's assigned class teacher and school office; teachers/office can contact parents of their students; no parent-to-parent or student chat; no attachments; plain text up to 2,000 characters; no user deletion; staff block/unblock; report-message action; rate limits; school quiet hours; in-app unread badge only.
+- Proposed privacy: school_id on every record, composite school-bound foreign keys and tenant RLS, teacher access only to parents of assigned students, and no admin browsing of private conversations. Reported messages may be reviewed only through an audited, narrowly scoped review action.
+- Proposed transport: Neon is the message source of truth. Save first through the authenticated Worker route, then broadcast through one SQLite Durable Object relay per school. Use a short-lived connection token, re-check membership and parent link on conversation open, deduplicate by message ID, reconnect with backoff, and use 30-second polling fallback when WebSockets are unavailable. No SMS, WhatsApp or email alerts.
+- Durable Object free-plan probe: a SQLite-backed ChatRelayProbe class was added to the existing Worker (no new Worker or external database). The Cloudflare deployment and CI smoke test verified a real WebSocket Hibernation API handshake plus a SQLite write/read on the Free plan. The temporary public probe path and smoke workflow step were removed after the successful test; the test class/binding remains. No paid plan or card was used.
+- Chat was not built.
+
+### Phase 3 — AI audit and proposal (no AI service called)
+- Existing backend AI scaffolding is present, but AI_ENABLED defaults to false and the AI feature is Tier 3 gated. The React result-entry screen has no Suggest comment button. No Gemini request was made and no key was requested or added.
+- The existing backend route is only a partial match: it produces one draft, does not include attendance or trait ratings, has no outgoing personal-data detector, no small cache and no per-school daily cap. Existing limits include a monthly school cap and global rate limits.
+- The current prompt uses education level, class label, academic year, term, language/tone, subject averages and generated strengths/improvement areas. Student ID is used for an internal database lookup and is not part of the prompt. The ai_usage_events usage record does not include a student ID, but ai_comment_drafts currently stores student_id, class_id and draft text. This needs a privacy decision before enabling the feature.
+- The AI approval path previously deleted QR tokens. Phase 0 corrected it to call the shared revocation function, preserving old tokens as Outdated.
+- The free Gemini tier is not approved for student-linked academic data: Google's unpaid-service terms allow submitted content to be used to improve products and permit human review, and prohibit submitting personal/sensitive/confidential information. The terms also restrict applications directed to or likely to be accessed by under-18s. Nigeria is listed as a supported region. Exact project RPM/TPM/RPD limits must be checked in AI Studio; they are not one fixed public quota.
+- No AI feature was built or enabled. Legal review is required before any provider call.
+
+### Phase 2/3 approval boundary
+- Parent-school chat and all AI features remain unbuilt and disabled.
+- Wait for the owner's approval before implementing either feature.
