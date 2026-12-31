@@ -60,7 +60,7 @@ router.get('/parents', async (req, res) => {
   const where = conditions.join(' and ');
   const count = await queryOne("select count(*)::int as total from parent_accounts p where " + where, params);
   const rowsResult = await query(
-    "select p.id, p.full_name as \"name\", p.email, p.phone, p.status, p.created_at as \"createdAt\", sessions.\"lastSignInAt\", links.\"approvedChildren\", links.\"pendingRequests\", links.\"totalLinks\" from parent_accounts p left join lateral (select max(coalesce(last_used_at, created_at)) as \"lastSignInAt\" from auth_refresh_sessions where parent_id = p.id) sessions on true left join lateral (select count(*) filter (where status = 'approved')::int as \"approvedChildren\", count(*) filter (where status = 'pending')::int as \"pendingRequests\", count(*)::int as \"totalLinks\" from parent_student_links where school_id = $1 and parent_id = p.id) links on true where " + where + " order by p.full_name asc, p.id asc limit " + limit + " offset " + offset,
+    "select p.id, p.full_name as \"name\", p.email, p.phone, p.status, p.created_at as \"createdAt\", p.last_sign_in_at as \"lastSignInAt\", links.\"approvedChildren\", links.\"pendingRequests\", links.\"totalLinks\" from parent_accounts p left join lateral (select count(*) filter (where status = 'approved')::int as \"approvedChildren\", count(*) filter (where status = 'pending')::int as \"pendingRequests\", count(*)::int as \"totalLinks\" from parent_student_links where school_id = $1 and parent_id = p.id) links on true where " + where + " order by p.full_name asc, p.id asc limit " + limit + " offset " + offset,
     params
   );
   res.json({ data: rowsResult.rows, total: count.total, page, limit });
