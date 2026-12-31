@@ -76,6 +76,8 @@ begin
 end
 $grants$;
 
+revoke delete on school_notifications from nextech_worker;
+
 -- Apply the explicitly requested prices to future quotes only. Existing quotes
 -- and subscriptions retain their immutable price snapshots.
 update tiers set price_per_student_kobo = case code
