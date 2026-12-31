@@ -6,7 +6,7 @@ import {
 } from '../db.js';
 import { httpError } from '../middleware/errors.js';
 import { platformAdminOnly } from '../middleware/auth.js';
-import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
+import { resolvePaidSubscriptionPeriod, resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
 
 export function createPlatformBillingRouter(dependencies = {}) {
   const { query = defaultQuery, transaction = defaultTransaction } = dependencies;
@@ -83,11 +83,18 @@ export function createPlatformBillingRouter(dependencies = {}) {
       if (!payment) throw httpError(404, 'Payment submission not found.');
       if (payment.status !== 'pending_review') throw httpError(409, 'This payment is no longer waiting for confirmation.');
       if (!payment.period_end_date) throw httpError(409, 'The invoice has no school closing date; payment cannot be activated safely.');
-      const period = (await client.query(
-        `select (($1::date + 1)::timestamp at time zone 'Africa/Lagos') as ends_at,
-                (($1::date + 15)::timestamp at time zone 'Africa/Lagos') as grace_ends_at`,
-        [payment.period_end_date]
+      const currentPeriod = (await client.query(
+        `select coalesce(ends_at, trial_ends_at) as "currentPeriodEnd"
+           from school_subscriptions
+          where school_id = $1 and status in ('trial', 'active', 'grace')
+          order by created_at desc limit 1`,
+        [payment.school_id]
       )).rows[0];
+      const period = resolvePaidSubscriptionPeriod({
+        termStartDate: payment.term_start_date,
+        periodEndDate: payment.period_end_date,
+        currentPeriodEnd: currentPeriod?.currentPeriodEnd || null,
+      });
       const receiptSeq = (await client.query("select nextval('subscription_receipt_number_seq')::bigint as value")).rows[0].value;
       const receiptYear = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric' }).format(new Date());
       const receiptNumber = 'NXT-RCP-' + receiptYear + '-' + String(receiptSeq).padStart(6, '0');
@@ -109,7 +116,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
          returning id`,
         [payment.school_id, payment.student_count, payment.price_per_student_kobo,
           payment.minimum_invoice_kobo, payment.amount_kobo, payment.academic_year,
-          payment.term, payment.term_start_date, period.ends_at, period.grace_ends_at,
+          payment.term, payment.term_start_date, period.endsAt, period.graceEndsAt,
           req.user.id, payment.tier_id]
       )).rows[0];
       if (!subscription) throw httpError(409, 'The selected subscription tier is unavailable.');
