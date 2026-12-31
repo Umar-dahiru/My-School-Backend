@@ -1006,7 +1006,7 @@ router.get('/parent-school-info', authenticate, async (req, res) => {
   const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
   const data = await runWithTenantContext(input.schoolId, async () => {
     const link = await queryOne(
-      'select 1 from parent_student_links where school_id = $1 and parent_id = $2 and status = 'approved' limit 1',
+      "select 1 from parent_student_links where school_id = $1 and parent_id = $2 and status = 'approved' limit 1",
       [input.schoolId, req.user.id]
     );
     if (!link) throw httpError(404, 'This school is not linked to your Parent Portal account.');
