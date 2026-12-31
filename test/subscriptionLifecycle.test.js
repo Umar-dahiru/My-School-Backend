@@ -4,6 +4,7 @@ import {
   addLagosCalendarDays,
   lagosMidnightUtc,
   resolveSubscriptionLifecycle,
+  resolvePaidSubscriptionPeriod,
   SUBSCRIPTION_LIFECYCLE_TIME_ZONE,
 } from '../src/utils/subscriptionLifecycle.js';
 
@@ -57,4 +58,38 @@ test('manual suspension preserves safe read-only state dates', () => {
   assert.equal(access.state, 'suspended');
   assert.equal(access.writeAllowed, false);
   assert.equal(access.readOnlyAt, base.endsAt);
+});
+
+
+test('late payment confirmation grants the full paid term from the current date', () => {
+  const period = resolvePaidSubscriptionPeriod({
+    termStartDate: '2026-09-01',
+    periodEndDate: '2026-12-01',
+    currentPeriodEnd: '2026-12-02T23:00:00.000Z',
+    now: '2027-01-30T00:00:00.000Z',
+  });
+  assert.equal(period.startsAt, '2027-01-30T00:00:00.000Z');
+  assert.equal(period.durationDays, 92);
+  assert.equal(period.endsAt, '2027-05-02T00:00:00.000Z');
+  assert.equal(period.graceEndsAt, '2027-05-16T00:00:00.000Z');
+});
+
+test('early renewal uses the paid invoice end when it extends beyond the current period', () => {
+  const period = resolvePaidSubscriptionPeriod({
+    termStartDate: '2027-01-01',
+    periodEndDate: '2027-03-31',
+    currentPeriodEnd: '2026-12-19T23:00:00.000Z',
+    now: '2026-12-31T23:00:00.000Z',
+  });
+  assert.equal(period.endsAt, '2027-03-31T23:00:00.000Z');
+});
+
+test('a second paid term extends beyond an already later current end', () => {
+  const period = resolvePaidSubscriptionPeriod({
+    termStartDate: '2027-01-01',
+    periodEndDate: '2027-03-31',
+    currentPeriodEnd: '2027-05-01T23:00:00.000Z',
+    now: '2026-12-31T23:00:00.000Z',
+  });
+  assert.equal(period.endsAt, '2027-07-30T23:00:00.000Z');
 });
