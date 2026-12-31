@@ -80,6 +80,7 @@ const migrationPaths = [
   '20261230_parent_school_chat_stage1.sql',
   '20261230_parent_school_chat_stage4.sql',
   '20261231_parent_school_chat_revoke_worker_delete.sql',
+  '20261231_subscription_renewal_lifecycle.sql',
 ];
 
 const tenantTables = [
