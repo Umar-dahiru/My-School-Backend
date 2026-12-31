@@ -269,8 +269,8 @@ export function createBillingRouter(dependencies = {}) {
     const { rows } = await query(
       `select q.id, q.invoice_number as "invoiceNumber", q.payment_reference as "paymentReference",
               q.status, q.academic_year as "academicYear", q.term,
-              q.term_start_date as "termStartDate", q.period_end_date as "periodEndDate",
-              q.due_date as "dueDate", q.student_count as "studentCount",
+              q.term_start_date::text as "termStartDate", q.period_end_date::text as "periodEndDate",
+              q.due_date::text as "dueDate", q.student_count as "studentCount",
               q.price_per_student_kobo as "pricePerStudentKobo",
               q.minimum_invoice_kobo as "minimumInvoiceKobo", q.total_kobo as "totalKobo",
               q.issued_at as "issuedAt", t.code as "tierCode", t.name as "tierName",
