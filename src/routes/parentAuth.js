@@ -283,8 +283,9 @@ router.post('/parent-school-link', authenticate, sharedParentLinkLimiter, parent
       `insert into parent_student_links (school_id, student_id, parent_id, relationship, status, requested_at, reviewed_at, reviewed_by, review_note)
         values ($1, $2, $3, $4, 'pending', now(), null, null, null)
         on conflict (school_id, student_id, parent_id)
-        do update set relationship = excluded.relationship, requested_at = now()
-          where parent_student_links.status = 'pending'
+        do update set relationship = excluded.relationship, status = 'pending',
+          requested_at = now(), reviewed_at = null, reviewed_by = null, review_note = null
+          where parent_student_links.status in ('pending', 'unlinked')
         returning id, status, requested_at as "requestedAt"`,
       [school.id, student.id, parent.id, input.relationship]
     );
