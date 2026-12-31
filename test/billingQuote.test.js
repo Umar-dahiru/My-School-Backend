@@ -33,7 +33,7 @@ async function start({ baselineDate, termStartDate, snapshot = null, enrollmentC
         };
       }
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
-      if (sql.includes('from report_periods')) return { termStartDate };
+      if (sql.includes('from report_periods')) return { termStartDate, periodEndDate: '2027-01-31' };
       if (sql.includes('from student_enrollment_baselines')) return { baselineDate };
       if (sql.includes('from enrollment_billing_snapshots')) return snapshot;
       if (sql.includes('from student_enrollment_events')) return { studentCount: enrollmentCount };
@@ -76,8 +76,8 @@ test('quotes use append-only enrollment history for term starts after the school
   assert.equal(response.body.enrollmentSource, 'event_history');
   const insert = api.calls.find((call) => call.sql.includes('insert into billing_quotes'));
   assert.ok(insert);
-  assert.equal(insert.params[9], 'event_history');
-  assert.equal(insert.params[10], null);
+  assert.equal(insert.params[10], 'event_history');
+  assert.equal(insert.params[11], null);
 });
 
 test('quotes use an exact Platform Admin-approved snapshot for terms at or before the baseline', async (t) => {
@@ -92,8 +92,8 @@ test('quotes use an exact Platform Admin-approved snapshot for terms at or befor
   assert.equal(response.body.studentCount, 22);
   assert.equal(response.body.enrollmentSource, 'approved_snapshot');
   const insert = api.calls.find((call) => call.sql.includes('insert into billing_quotes'));
-  assert.equal(insert.params[9], 'approved_snapshot');
-  assert.equal(insert.params[10], SNAPSHOT_ID);
+  assert.equal(insert.params[10], 'approved_snapshot');
+  assert.equal(insert.params[11], SNAPSHOT_ID);
   assert.equal(api.calls.some((call) => call.sql.includes('from student_enrollment_events')), false);
 });
 
