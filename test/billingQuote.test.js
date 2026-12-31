@@ -26,7 +26,7 @@ async function start({ baselineDate, termStartDate, snapshot = null, enrollmentC
     },
     queryOne: async (sql, params) => {
       calls.push({ kind: 'queryOne', sql, params });
-      if (sql.includes('pending_tier_id')) return null;
+      if (/select pending_tier_id as "pendingTierId" from school_subscriptions/i.test(sql)) return null;
       if (sql.includes('from tiers')) {
         return {
           id: TIER_ID, code: 'tier_1', name: 'Tier 1',
