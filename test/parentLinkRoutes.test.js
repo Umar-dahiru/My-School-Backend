@@ -14,9 +14,9 @@ test('parent school-link requests authenticate and rate-limit before validating 
 });
 
 test('approved and rejected parent-link decisions cannot be reset by another request', () => {
-  assert.match(parentAuth, /where parent_student_links\.status = 'pending'/);
+  assert.match(parentAuth, /where parent_student_links\.status in \('pending', 'unlinked'\)/);
   assert.match(parentAuth, /if \(!result\) throw httpError\(409/);
-  assert.doesNotMatch(parentAuth, /do update set relationship = excluded\.relationship, status = 'pending'/);
+  assert.match(parentAuth, /do update set relationship = excluded\.relationship, status = 'pending'[\s\S]*?where parent_student_links\.status in \('pending', 'unlinked'\)/);
 });
 
 test('school link decisions are tenant-scoped, final and audited', () => {
