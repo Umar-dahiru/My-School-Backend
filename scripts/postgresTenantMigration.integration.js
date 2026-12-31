@@ -71,6 +71,7 @@ const migrationPaths = [
   '../../migrations/20261213_school_password_resets.sql',
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '20261231_parent_link_unlink_status.sql',
+  '20261231_parent_last_sign_in.sql',
   '../../migrations/20261220_profile_pictures.sql',
   '../../migrations/20261226_parent_school_profiles_worker_grants.sql',
   '20261225_nextech_refresh_sessions.sql',
@@ -125,6 +126,8 @@ async function main() {
     }
     const unlinkConstraint = await client.query("select pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'parent_student_links'::regclass and conname = 'parent_student_links_status_check'");
     assert.match(unlinkConstraint.rows[0]?.definition || '', /unlinked/, 'The additive unlink status must be accepted without deleting relationship rows.');
+    const parentLastSignIn = await client.query("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'parent_accounts' and column_name = 'last_sign_in_at'");
+    assert.equal(parentLastSignIn.rowCount, 1, 'Parent last sign-in must be stored on the existing parent account table.');
         const phoneFormats = await client.query(
       "select normalize_ng_mobile_phone($1) as local, normalize_ng_mobile_phone($2) as international, normalize_ng_mobile_phone($3) as bare_international",
       ['0803 123 4567', '+234 803 123 4567', '2348031234567'],
