@@ -821,9 +821,10 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
 
 
 async function getApprovedParentChild(parentId, schoolId, studentId) {
+  const safeStudentId = z.string().uuid().parse(studentId);
   const child = await queryOne(
     'select s.id, s.full_name as name, s.class_id as "classId", c.name as "className", c.level from parent_student_links l join students s on s.school_id = l.school_id and s.id = l.student_id join classes c on c.school_id = s.school_id and c.id = s.class_id where l.school_id = $1 and l.parent_id = $2 and l.student_id = $3 and l.status = $4',
-    [schoolId, parentId, studentId, 'approved']
+    [schoolId, parentId, safeStudentId, 'approved']
   );
   if (!child) throw httpError(404, 'This child is not linked to your account in this school.');
   return child;
