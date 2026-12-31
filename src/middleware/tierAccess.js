@@ -98,7 +98,7 @@ export function createSubscriptionAccess(dependencies = {}) {
           return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
         }
         if (['read_only', 'suspended'].includes(access.state) && !SAFE_METHODS.has(req.method.toUpperCase())) {
-          return next(billingError(req, 'SUBSCRIPTION_READ_ONLY', 'Your school's subscription is read-only. Renew to restore changes.'));
+          return next(billingError(req, 'SUBSCRIPTION_READ_ONLY', "Your school subscription is read-only. Renew to restore changes."));
         }
         return next();
       } catch (error) {
