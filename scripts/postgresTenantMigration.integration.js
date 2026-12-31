@@ -70,6 +70,7 @@ const migrationPaths = [
   '20261224_report_verification_lookup_contract.sql',
   '../../migrations/20261213_school_password_resets.sql',
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
+  '20261231_parent_link_unlink_status.sql',
   '../../migrations/20261220_profile_pictures.sql',
   '../../migrations/20261226_parent_school_profiles_worker_grants.sql',
   '20261225_nextech_refresh_sessions.sql',
@@ -122,7 +123,9 @@ async function main() {
       await client.query(sql);
       console.log(`Fresh-install validation applied ${migration}`);
     }
-    const phoneFormats = await client.query(
+    const unlinkConstraint = await client.query("select pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'parent_student_links'::regclass and conname = 'parent_student_links_status_check'");
+    assert.match(unlinkConstraint.rows[0]?.definition || '', /unlinked/, 'The additive unlink status must be accepted without deleting relationship rows.');
+        const phoneFormats = await client.query(
       "select normalize_ng_mobile_phone($1) as local, normalize_ng_mobile_phone($2) as international, normalize_ng_mobile_phone($3) as bare_international",
       ['0803 123 4567', '+234 803 123 4567', '2348031234567'],
     );
