@@ -150,7 +150,7 @@ test('Tier 3 routes remain closed while lifecycle status is coming soon', async 
 });
 
 test('subscription lookup uses the authenticated school ID, not a request parameter', async (t) => {
-  const api = await start({ status: 'active', tierCode: 'tier_1', endsAt: null });
+  const api = await start({ status: 'active', tierCode: 'tier_1', endsAt: FUTURE_END });
   t.after(() => api.close());
   await api.request('/tier1?schoolId=' + OTHER_SCHOOL_ID, 'GET');
   assert.deepEqual(api.calls[0], [SCHOOL_ID]);
@@ -181,9 +181,9 @@ test('parent school links remain visible in read-only but are hidden on an activ
     status: 'active', tierCode: 'tier_2',
     endsAt: '2026-12-10T12:00:00.000Z',
     graceEndsAt: '2026-12-13T12:00:00.000Z',
-  }, NOW), false);
+  }, NOW), true);
   assert.equal(isParentLinkVisibleForSubscription({
-    status: 'active', tierCode: 'tier_1', endsAt: null,
+    status: 'active', tierCode: 'tier_1', endsAt: FUTURE_END,
   }, NOW), false);
 });
 
