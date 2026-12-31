@@ -180,6 +180,7 @@ The subscription lifecycle is date-derived in one place. In trial, active and du
 | Method / path | Unauthenticated | Parent | Teacher | School admin | Platform admin | Read-only behavior / tenant boundary |
 |---|---|---|---|---|---|---|
 | POST /api/auth/login, /api/auth/forgot-password, /api/auth/reset-password | Public rate-limited / token-gated | N/A | Public / token-gated | Public / token-gated | Platform identity uses separate login | Always available; no billing details in reset responses |
+| GET /api/subscription/access | 401 | 403 | Own school entitlement summary only | Own school entitlement summary only | 403 | Safe status/tier-level data only; no prices or invoice details |
 | GET /api/billing/subscription, /history, /tiers | 401 | 403 | 403 | Own school only | 403 | Available to school admin so renewal remains possible |
 | POST /api/billing/quote | 401 | 403 | 403 | Own school only | 403 | Available; quote snapshots term-start student count and current price |
 | GET /api/billing/payment-instructions, /invoices | 401 | 403 | 403 | Own school only | 403 | Available in every lifecycle state |
