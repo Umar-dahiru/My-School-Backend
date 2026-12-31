@@ -76,6 +76,7 @@ const sharedParentLoginLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITE
 const sharedParentLinkLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-school-link');
 const sharedParentRecoveryLimiter = cloudflareRateLimit('AUTH_RECOVERY_SHARED_LIMITER', 'parent-recovery');
 const sharedParentResetLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'parent-reset');
+const sharedParentResendVerificationLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'parent-resend-verification');
 const sharedParentAccountChangeLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-account-change');
 const forgotSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()) });
 const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
@@ -185,6 +186,39 @@ router.post('/parent-register', sharedParentRecoveryLimiter, signupLimiter, asyn
     throw httpError(502, 'We could not send the verification email. Please try registering again.');
   }
   res.status(201).json({ ok: true, message: 'A verification code has been sent to your email address.' });
+});
+
+router.post('/parent-resend-verification', sharedParentResendVerificationLimiter, verifyLimiter, async (req, res) => {
+  const input = z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()) }).parse(req.body);
+  const parent = await runWithPlatformContext(() => queryOne(
+    'select id, email from parent_accounts where lower(email) = $1 and status = $2 and email_verified_at is null',
+    [input.email, 'pending']
+  ));
+  if (!parent) return res.json({ ok: true, message: 'If the account is waiting for verification, a new code has been sent.' });
+  const code = String(randomInt(100000, 1000000));
+  const codeHash = hashToken(code);
+  await runWithPlatformContext(() => transaction(async client => {
+    await client.query(
+      "update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and used_at is null",
+      [parent.id]
+    );
+    await client.query(
+      "insert into parent_email_verifications (parent_id, code_hash, expires_at, purpose) values ($1, $2, now() + ($3 * interval '1 minute'), 'signup')",
+      [parent.id, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes]
+    );
+  }));
+  try {
+    const email = buildParentVerificationEmail({ code, expiresMinutes: PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes });
+    const result = await sendBlock({ fromName: 'Nextech SMS', ...email, recipients: [parent.email] });
+    if (result.accepted === false || result.failures?.length || result.rejected?.length) throw new Error('Email provider rejected the verification email.');
+  } catch {
+    await runWithPlatformContext(() => query(
+      "update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and code_hash = $2 and used_at is null",
+      [parent.id, codeHash]
+    ));
+    throw httpError(502, 'We could not send a new verification code. Please try again.');
+  }
+  res.json({ ok: true, message: 'A new verification code has been sent to your email address.' });
 });
 
 router.post('/parent-verify-email', sharedParentResetLimiter, verifyLimiter, async (req, res) => {
