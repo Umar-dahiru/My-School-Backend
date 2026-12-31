@@ -45,6 +45,7 @@ import smsRoutes from './routes/sms.js';
 import overviewRoutes from './routes/overview.js';
 import platformRoutes from './routes/platform.js';
 import { createPlatformBillingRouter } from './routes/platformBilling.js';
+import subscriptionAccessRoutes from './routes/subscriptionAccess.js';
 import schoolFeatureRoutes from './routes/schoolFeatures.js';
 import documentTemplateRoutes from './routes/documentTemplates.js';
 import { createAiRouter } from './routes/ai.js';
@@ -109,6 +110,7 @@ app.use('/api/parent-school-chat', authenticate, createParentSchoolChatRouter())
 
 // ---------- Everything below needs a valid login token ----------
 app.use('/api', authenticate, requireSchoolMembership, academicCoordinatorReadOnly, requireSubscriptionAccess, requireTier(1));
+app.use('/api/subscription', subscriptionAccessRoutes);
 app.use('/api/parent-links', parentLinkRoutes);
 app.use('/api/billing', createBillingRouter());
 
