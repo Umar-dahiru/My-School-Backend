@@ -112,7 +112,7 @@ router.get('/parents/:parentId/eligible-students', async (req, res) => {
     search = ' and (st.full_name ilike $3 or st.admission_no ilike $3)';
   }
   const { rows } = await query(
-    "select st.id, st.full_name as \"name\", st.admission_no as \"admissionNumber\", c.name as \"className\" from students st join classes c on c.school_id = st.school_id and c.id = st.class_id where st.school_id = $1 and st.status = 'Active' and not exists (select 1 from parent_student_links l where l.school_id = $1 and l.student_id = st.id and l.parent_id = $2 and l.status in ('pending', 'approved'))" + search + ' order by st.full_name limit 50',
+    "select st.id, st.full_name as \"name\", st.admission_no as \"admissionNumber\", c.name as \"className\" from students st join classes c on c.school_id = st.school_id and c.id = st.class_id where st.school_id = $1 and st.status = 'Active' and not exists (select 1 from parent_student_links l where l.school_id = $1 and l.student_id = st.id and l.parent_id = $2 and l.status in ('pending', 'approved', 'rejected'))" + search + ' order by st.full_name limit 50',
     params
   );
   res.json({ data: rows });
