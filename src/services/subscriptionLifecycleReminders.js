@@ -24,7 +24,7 @@ function reminderEvents(subscription, now) {
     {
       key: 'seven-days-before-end',
       at: end - 7 * DAY_MS,
-      kind: 'subscription_trial',
+      kind: subscription.status === 'trial' ? 'subscription_trial' : 'subscription_due',
       title: subscription.status === 'trial' ? 'Your trial ends in 7 days' : 'Subscription ends in 7 days',
       body: 'Your school subscription period is approaching its end. Open Billing to review the plan and renewal invoice.',
     },
