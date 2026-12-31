@@ -9,6 +9,7 @@ import { isParentLinkVisibleForSubscription } from '../src/routes/parentAuth.js'
 const SCHOOL_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_SCHOOL_ID = '99999999-9999-4999-8999-999999999999';
 const NOW = new Date('2026-12-14T12:00:00.000Z');
+const FUTURE_END = '2027-01-31T23:00:00.000Z';
 
 async function start(subscription, method = 'GET', path = '/tier1', queryOneOverride = null) {
   const calls = [];
@@ -75,17 +76,18 @@ test('trial subscription grants Tier 2 access for reads and writes before expiry
 });
 
 test('Tier 1 subscription cannot access Tier 2 routes', async (t) => {
-  const api = await start({ status: 'active', tierCode: 'tier_1', endsAt: null });
+  const api = await start({ status: 'active', tierCode: 'tier_1', endsAt: FUTURE_END });
   t.after(() => api.close());
   const response = await api.request('/tier2', 'GET');
   assert.equal(response.status, 402);
   assert.match(response.body.error, /higher subscription tier/i);
 });
 
-test('grace period permits reads but denies writes', async (t) => {
+test('grace period permits reads and writes for all fourteen days', async (t) => {
   const subscription = {
-    status: 'grace', tierCode: 'tier_2',
-    graceEndsAt: '2026-12-20T12:00:00.000Z',
+    status: 'active', tierCode: 'tier_2',
+    endsAt: '2026-12-13T12:00:00.000Z',
+    graceEndsAt: '2026-12-27T12:00:00.000Z',
   };
   const readApi = await start(subscription, 'GET', '/tier2');
   t.after(() => readApi.close());
@@ -94,19 +96,26 @@ test('grace period permits reads but denies writes', async (t) => {
   const writeApi = await start(subscription, 'POST', '/tier2');
   t.after(() => writeApi.close());
   const response = await writeApi.request('/tier2', 'POST');
-  assert.equal(response.status, 402);
-  assert.match(response.body.error, /read-only/i);
+  assert.equal(response.status, 200);
 });
 
-test('expired trial is ended and school routes are blocked', async (t) => {
-  const api = await start({
+test('expired trial receives a full fourteen-day grace period before read-only', async (t) => {
+  const graceApi = await start({
     status: 'trial', tierCode: 'tier_2',
     trialEndsAt: '2026-12-13T12:00:00.000Z',
   });
-  t.after(() => api.close());
-  const response = await api.request('/tier1', 'GET');
-  assert.equal(response.status, 402);
-  assert.match(response.body.error, /subscription has ended/i);
+  t.after(() => graceApi.close());
+  assert.equal((await graceApi.request('/tier1', 'POST')).status, 200);
+  const readOnlyApi = await start({
+    status: 'trial', tierCode: 'tier_2',
+    trialEndsAt: '2026-11-20T12:00:00.000Z',
+  });
+  t.after(() => readOnlyApi.close());
+  const read = await readOnlyApi.request('/tier1', 'GET');
+  assert.equal(read.status, 200, 'read-only must preserve school data viewing');
+  const write = await readOnlyApi.request('/tier1', 'POST');
+  assert.equal(write.status, 402);
+  assert.equal(write.body.code, 'SUBSCRIPTION_READ_ONLY');
 });
 
 test('billing catalogue remains accessible when no subscription exists', async (t) => {
@@ -117,7 +126,7 @@ test('billing catalogue remains accessible when no subscription exists', async (
 });
 
 test('Tier 2 cannot access Tier 3 routes and receives an upgrade message', async (t) => {
-  const api = await start({ status: 'active', tierCode: 'tier_2', endsAt: null });
+  const api = await start({ status: 'active', tierCode: 'tier_2', endsAt: FUTURE_END });
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 402);
@@ -125,7 +134,7 @@ test('Tier 2 cannot access Tier 3 routes and receives an upgrade message', async
 });
 
 test('Tier 3 in development grants Tier 3 route access', async (t) => {
-  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'in_development', endsAt: null });
+  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'in_development', endsAt: FUTURE_END });
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 200);
@@ -133,7 +142,7 @@ test('Tier 3 in development grants Tier 3 route access', async (t) => {
 });
 
 test('Tier 3 routes remain closed while lifecycle status is coming soon', async (t) => {
-  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'coming_soon', endsAt: null });
+  const api = await start({ status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'coming_soon', endsAt: FUTURE_END });
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 402);
@@ -151,10 +160,10 @@ test('subscription state resolver marks an expired active term as grace when gra
   const access = resolveSubscriptionAccess({
     status: 'active', tierCode: 'tier_1',
     endsAt: '2026-12-13T12:00:00.000Z',
-    graceEndsAt: '2026-12-20T12:00:00.000Z',
+    graceEndsAt: '2026-12-27T12:00:00.000Z',
   }, NOW);
   assert.equal(access.state, 'grace');
-  assert.equal(access.writeAllowed, false);
+  assert.equal(access.writeAllowed, true);
 });
 
 
@@ -167,7 +176,7 @@ test('parent school links remain visible during grace after an active term expir
   assert.equal(visible, true);
 });
 
-test('parent school links are hidden after grace expires or when the tier is below Tier 2', () => {
+test('parent school links remain visible in read-only but are hidden on an active Tier 1 plan', () => {
   assert.equal(isParentLinkVisibleForSubscription({
     status: 'active', tierCode: 'tier_2',
     endsAt: '2026-12-10T12:00:00.000Z',
