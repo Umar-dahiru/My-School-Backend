@@ -91,7 +91,7 @@ const tenantTables = [
   'assessment_sheets', 'assessment_drafts', 'result_corrections',
   'attendance_edit_requests', 'announcement_sms', 'report_header',
   'parent_school_chat_conversations', 'parent_school_chat_messages',
-  'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences',
+  'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences', 'school_notifications',
   'report_periods', 'report_fees', 'report_level_signatures',
   'education_level_settings', 'report_level_layouts',
   'report_level_development_settings', 'report_student_development_assessments',
