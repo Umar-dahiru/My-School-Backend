@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { assertParentSchoolChatAccess } from '../src/routes/parentSchoolChat.js';
 
 const migration = await readFile(new URL('../sql/migrations/20261230_parent_school_chat_stage4.sql', import.meta.url), 'utf8');
 const route = await readFile(new URL('../src/routes/parentSchoolChat.js', import.meta.url), 'utf8');
@@ -69,4 +70,27 @@ test('Worker has no direct DELETE privilege on any parent-school chat table', as
     assert.match(privilegeMigration, new RegExp('revoke delete on[\\s\\S]*' + table, 'i'));
   }
   assert.match(privilegeMigration, /from nextech_worker/i);
+});
+
+
+test('chat reads and writes return HTTP 402 in read-only with role-safe messages', () => {
+  const access = { state: 'read_only', tierLevel: 2, writeAllowed: false };
+  assert.throws(
+    () => assertParentSchoolChatAccess(access, { isParent: true, role: 'parent' }),
+    (error) => error.status === 402 && error.publicCode === 'SUBSCRIPTION_FEATURE_PAUSED' && error.message === 'This feature is paused. Contact the school.'
+  );
+  assert.throws(
+    () => assertParentSchoolChatAccess(access, { role: 'teacher' }, { write: true }),
+    (error) => error.status === 402 && error.publicCode === 'SUBSCRIPTION_FEATURE_PAUSED'
+      && /ask your school admin/i.test(error.message) && !/₦|N\\d/.test(error.message)
+  );
+  assert.throws(
+    () => assertParentSchoolChatAccess(access, { role: 'admin' }, { write: true }),
+    (error) => error.status === 402 && error.publicCode === 'SUBSCRIPTION_FEATURE_PAUSED'
+  );
+});
+
+test('full-access grace keeps parent-school chat available', () => {
+  const access = { state: 'grace', tierLevel: 2, writeAllowed: true };
+  assert.equal(assertParentSchoolChatAccess(access, { role: 'teacher' }, { write: true }), access);
 });
