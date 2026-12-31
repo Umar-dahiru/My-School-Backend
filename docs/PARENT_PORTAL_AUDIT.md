@@ -89,9 +89,10 @@ Parent-school chat routes remain in the chat-specific section of `docs/NEXTECH_S
 ## 5. Current verification and LATER
 
 - Source-level tests were added for parent routes, link state transitions, activity logging, account actions, child scoping and admin actions.
-- The latest backend CI run failed due a syntax error in the signup-verification SQL quoting. That quoting was corrected on `dev`; the next CI result is pending. Do not mark backend CI passed until the next completed run.
-- The Cloudflare deployment for the previous failed CI commit was still running at the time of the audit. Deployment of the corrected commit must be checked.
-- No database schema was applied to Neon in this task, no test parent/student records were created, and no email provider or other outside service was called.
+- Backend CI run [53044909676](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53044909676) passed all three jobs on commit `e7ce29c31a194b88cb4db72ebf2dc2b34ff2353d`; Cloudflare dev deployment run [53044909699](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53044909699) passed.
+- Frontend CI run [53044915355](https://github.com/Umar-dahiru/My-school-frontend/actions/runs/53044915355) passed on commit `83eb3ca3c36ccf6686acbf175b7262ca21479c7d`; Render deployment `dep-dcrd09brjlhs73f9m8vg` is live.
+- No database schema was applied to Neon, no test parent/student records were created, and no email provider or other outside service was called in this continuation.
+- A full dedicated parent identity/guessed-ID matrix and authenticated browser verification remain required before Phase E can be marked complete.
 - The exact additive migration files are `sql/migrations/20261231_parent_last_sign_in.sql` and `sql/migrations/20261231_parent_email_change.sql`; they are in the PostgreSQL integration sequence.
 
 LATER: automated SMS/WhatsApp notifications, fee collection/payment processing, student accounts, parent-to-parent messaging, paid infrastructure, and platform-admin cross-school parent management outside existing platform tools.
