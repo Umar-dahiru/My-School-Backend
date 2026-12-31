@@ -833,6 +833,7 @@ router.get('/parent-profile-photo', authenticate, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const schoolId = z.string().uuid().parse(req.query.schoolId);
   await assertParentPhotoSchool(req.user.id, schoolId);
+  await assertParentProfilePhotoTier3(schoolId);
   const profile = await runWithPlatformContext(() => queryOne(
     'select profile_photo_path as "photoPath" from parent_school_profiles where school_id = $1 and parent_id = $2',
     [schoolId, req.user.id]
