@@ -4,6 +4,10 @@ import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+export function resolveSubscriptionAccess(subscription, now = new Date()) {
+  return resolveSubscriptionLifecycle(subscription, now);
+}
+
 function billingError(req, code, message) {
   if (req.user?.isParent || req.user?.role === 'parent') {
     return httpError(402, 'This feature is paused. Contact the school.', { code });
