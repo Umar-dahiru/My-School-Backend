@@ -4,6 +4,7 @@ import { query, queryOne, transaction } from '../db.js';
 import { adminOnly } from '../middleware/auth.js';
 import { requireTier } from '../middleware/tierAccess.js';
 import { httpError } from '../middleware/errors.js';
+import { logActivity } from '../utils/activity.js';
 
 const router = Router();
 router.use(adminOnly, requireTier(2));
@@ -40,12 +41,13 @@ router.patch('/:id/decision', async (req, res) => {
       `update parent_student_links
           set status = $1, reviewed_at = now(), reviewed_by = $2, review_note = $3
         where id = $4 and school_id = $5 and status = 'pending'
-        returning id, status, reviewed_at as "reviewedAt", review_note as "reviewNote"`,
+        returning id, status, parent_id as "parentId", student_id as "studentId", reviewed_at as "reviewedAt", review_note as "reviewNote"`,
       [input.decision, req.user.id, input.note, id, req.user.schoolId]
     )).rows[0];
     return row || null;
   });
   if (!updated) throw httpError(404, 'Pending parent link request not found.');
+  await logActivity(req.user, 'Parent link request ' + input.decision, 'linkId=' + updated.id + '; parentId=' + updated.parentId + '; studentId=' + updated.studentId + (input.note ? '; note=' + input.note : ''));
   res.json(updated);
 });
 
