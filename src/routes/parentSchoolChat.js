@@ -66,11 +66,21 @@ async function withSchoolAccess(req, schoolId, callback, { write = false } = {})
     schoolId,
     async () => {
       const access = await subscriptionAccess.load({ user: { schoolId } });
-      if (access.state === 'missing' || access.state === 'ended' || access.tierLevel < CHAT_REQUIRED_TIER) {
-        throw httpError(402, 'Parent-school chat requires an active Tier 2 or Tier 3 subscription.');
+      if (access.state === 'missing' || ['read_only', 'suspended'].includes(access.state) || access.tierLevel < CHAT_REQUIRED_TIER) {
+        const message = req.user?.isParent
+          ? 'This feature is paused. Contact the school.'
+          : req.user?.role === 'teacher'
+            ? "Your school's subscription has ended. Please ask your school admin."
+            : 'Parent-school chat is paused until the school renews its subscription.';
+        throw httpError(402, message, { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
       }
       if (write && !access.writeAllowed) {
-        throw httpError(402, 'Your school subscription is read-only until renewal.');
+        const message = req.user?.isParent
+          ? 'This feature is paused. Contact the school.'
+          : req.user?.role === 'teacher'
+            ? "Your school's subscription has ended. Please ask your school admin."
+            : "Your school's subscription is read-only. Renew to restore changes.";
+        throw httpError(402, message, { code: 'SUBSCRIPTION_READ_ONLY' });
       }
       return callback();
     },
