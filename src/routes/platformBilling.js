@@ -90,11 +90,16 @@ export function createPlatformBillingRouter(dependencies = {}) {
           order by created_at desc limit 1`,
         [payment.school_id]
       )).rows[0];
-      const period = resolvePaidSubscriptionPeriod({
-        termStartDate: payment.term_start_date,
-        periodEndDate: payment.period_end_date,
-        currentPeriodEnd: currentPeriod?.currentPeriodEnd || null,
-      });
+      let period;
+      try {
+        period = resolvePaidSubscriptionPeriod({
+          termStartDate: payment.term_start_date,
+          periodEndDate: payment.period_end_date,
+          currentPeriodEnd: currentPeriod?.currentPeriodEnd || null,
+        });
+      } catch {
+        throw httpError(409, 'The invoice term dates are invalid; payment cannot be activated safely.');
+      }
       const receiptSeq = (await client.query("select nextval('subscription_receipt_number_seq')::bigint as value")).rows[0].value;
       const receiptYear = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric' }).format(new Date());
       const receiptNumber = 'NXT-RCP-' + receiptYear + '-' + String(receiptSeq).padStart(6, '0');
