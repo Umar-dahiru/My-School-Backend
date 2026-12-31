@@ -39,9 +39,11 @@ export function createBillingRouter(dependencies = {}) {
               ss.trial_started_at as "trialStartedAt", ss.trial_ends_at as "trialEndsAt",
               ss.starts_at as "startsAt", ss.ends_at as "endsAt",
               ss.grace_ends_at as "graceEndsAt", ss.admin_suspended_at as "adminSuspendedAt",
-              ss.pending_tier_id as "pendingTierId", ss.created_at as "createdAt"
+              ss.pending_tier_id as "pendingTierId", pt.code as "pendingTierCode",
+              pt.name as "pendingTierName", ss.created_at as "createdAt"
          from school_subscriptions ss
          join tiers t on t.id = ss.tier_id
+         left join tiers pt on pt.id = ss.pending_tier_id
         where ss.school_id = $1
         order by ss.created_at desc
         limit 1`,
@@ -90,6 +92,11 @@ export function createBillingRouter(dependencies = {}) {
   router.post('/quote', async (req, res) => {
     const input = z.object({ tierId: z.string().uuid() }).strict().parse(req.body || {});
     const tenantId = schoolId();
+    const pendingPlan = await queryOne(
+      'select pending_tier_id as "pendingTierId" from school_subscriptions where school_id = $1 order by created_at desc limit 1',
+      [tenantId]
+    );
+    const selectedTierId = pendingPlan?.pendingTierId || input.tierId;
     const tier = await queryOne(
       `select id, code, name, price_per_student_kobo as "pricePerStudentKobo",
               minimum_invoice_kobo as "minimumInvoiceKobo",
@@ -97,7 +104,7 @@ export function createBillingRouter(dependencies = {}) {
               (availability_status <> 'coming_soon') as "isAvailable"
          from tiers
         where id = $1`,
-      [input.tierId]
+      [selectedTierId]
     );
     if (!tier) throw httpError(404, 'Subscription tier not found.');
     if (tier.availabilityStatus === 'coming_soon' || !tier.isAvailable) {
