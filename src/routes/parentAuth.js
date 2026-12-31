@@ -85,22 +85,40 @@ const genericMessage = 'If an active, verified parent account matches that email
 
 export function isParentLinkVisibleForSubscription(subscription, now = new Date()) {
   const access = resolveSubscriptionAccess(subscription, now);
-  return access.tierLevel >= 2 && ['trial', 'active', 'grace'].includes(access.state);
+  return access.tierLevel >= 1 && ['trial', 'active', 'due_soon', 'grace', 'read_only', 'suspended'].includes(access.state);
+}
+
+async function assertParentTier2FeatureAvailable(schoolId) {
+  const subscription = await runWithTenantContext(schoolId, () => queryOne(
+    `select ss.status, ss.trial_ends_at as "trialEndsAt",
+            ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
+            ss.admin_suspended_at as "adminSuspendedAt",
+            t.code as "tierCode", t.availability_status as "tierAvailabilityStatus"
+       from school_subscriptions ss
+       join tiers t on t.id = ss.tier_id
+      where ss.school_id = $1 order by ss.created_at desc limit 1`,
+    [schoolId]
+  ));
+  const access = resolveSubscriptionAccess(subscription);
+  if (access.tierLevel < 2 || ['read_only', 'suspended'].includes(access.state)) {
+    throw httpError(402, 'This feature is paused. Contact the school.', { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
+  }
+  return access;
 }
 
 export function assertParentProfilePhotoEntitlement({ subscription, allowUploads = true, requireUploadToggle = false, now = new Date() }) {
   const access = resolveSubscriptionAccess(subscription, now);
   if (access.tierLevel < FEATURE_TIER_LEVELS.profile_pictures) {
-    throw httpError(402, 'Parent profile pictures require an active Tier 3 subscription for this school.');
+    throw httpError(402, 'This feature is paused. Contact the school.', { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
   }
   if (['missing', 'ended'].includes(access.state)) {
-    throw httpError(402, 'An active Tier 3 subscription is required to manage parent profile pictures.');
+    throw httpError(402, 'This feature is paused. Contact the school.', { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
   }
   if (!['in_development', 'live'].includes(subscription?.tierAvailabilityStatus)) {
     throw httpError(402, 'Tier 3 parent profile pictures are not enabled for this school yet.');
   }
   if (!access.writeAllowed) {
-    throw httpError(402, 'Your school subscription is read-only until renewal; parent profile pictures cannot be changed.');
+    throw httpError(402, 'This feature is paused. Contact the school.', { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
   }
   if (requireUploadToggle && !allowUploads) {
     throw httpError(403, 'This school has disabled parent profile picture uploads.');
@@ -913,6 +931,7 @@ router.get('/parent-students/:studentId/notices', authenticate, async (req, res)
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
   const data = await runWithTenantContext(input.schoolId, async () => {
+    await assertParentTier2FeatureAvailable(input.schoolId);
     const child = await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
     const { rows } = await query(
       "select a.id, a.title, a.body, a.audience, a.pinned, a.created_at as \"createdAt\", a.expires_at as \"expiresAt\", c.name as \"className\" from announcements a left join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and (a.expires_at is null or a.expires_at > now()) and (a.audience = 'parents_all' or (a.audience = 'parents_level' and a.level = $2) or (a.audience = 'parents_class' and a.class_id = $3)) order by a.pinned desc, a.created_at desc limit 100",
@@ -927,6 +946,7 @@ router.get('/parent-students/:studentId/attendance', authenticate, async (req, r
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
   const data = await runWithTenantContext(input.schoolId, async () => {
+    await assertParentTier2FeatureAvailable(input.schoolId);
     const child = await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
     if (!(await hasActiveFeature(FEATURE_KEYS.ATTENDANCE))) {
       return { available: false, reason: 'not_in_plan', child: { id: child.id, name: child.name, className: child.className } };
