@@ -1,73 +1,97 @@
 # Parent Portal and Admin Parents — Backend Audit
 
-**Branch inspected:** dev  
-**Phase:** A inventory; source review only. No application code or database records changed.
+**Branch:** `dev`  
+**Last source inventory:** 31 December 2026  
+**Scope:** Parent authentication, parent-child links, Parent Portal reads, parent-school chat entry points, and the school Admin Parents area.
 
-## Backend route inventory
+This document records source-level implementation and known gaps. A source route existing is not proof of live behavior. CI, database migration application, live role tests and browser tests are tracked separately in `PROGRESS.md`.
 
-All paths are mounted under /api. Parent authentication is mounted before the generic school-membership middleware. Parent-link administration is mounted after school authentication, membership, subscription and Tier 1 middleware.
+## 1. Backend route inventory
 
-| Method | Path | Authentication / role | Tier / entitlement | Tenant scope | Authorization matrix |
-|---|---|---|---|---|---|
-| POST | /api/auth/parent-register | Public; shared + local rate limits | None | Global parent account | Not individually enumerated |
-| POST | /api/auth/parent-verify-email | Public; verification rate limits | None | Email + hashed expiring code | Not individually enumerated |
-| POST | /api/auth/parent-login | Public; login rate limits | None | Parent account | Not individually enumerated |
-| POST | /api/auth/parent-school-link | Bearer parent identity; parent role | No explicit route tier; link visibility later requires active Tier 2+ | School code lookup, student admission lookup, guardian email/phone match; creates pending link | Not individually enumerated |
-| GET | /api/auth/parent-school-links | Bearer parent identity; parent role | Only active/trial/grace Tier 2+ school links returned | Authenticated parent ID; school-bound student/class joins | Not individually enumerated |
-| POST | /api/auth/forgot-parent-password | Public; shared + local recovery limits | None | Generic response; hashed reset token | Not individually enumerated |
-| POST | /api/auth/reset-parent-password | Public; shared + local reset limits | None | One-use, 30-minute hashed token; revokes refresh sessions | Not individually enumerated |
-| GET | /api/auth/parent-students?schoolId= | Bearer parent identity; parent role | Child list has no explicit tier middleware; photo eligibility comes from existing feature check | Authenticated parent + supplied school; approved links only | Not individually enumerated |
-| GET | /api/auth/parent-students/:studentId/photo?schoolId= | Bearer parent identity; parent role | Existing student passport photo feature | Exact approved parent-school-child link | Not individually enumerated |
-| POST | /api/auth/parent-students/:studentId/photo | Bearer parent identity; parent role | Existing photo feature + Tier 3 eligibility; add-only | Exact approved parent-school-child link; atomic photo_path-is-null update | Not individually enumerated |
-| GET | /api/auth/parent-profile-photo?schoolId= | Bearer parent identity; parent role | No explicit Tier 3 check on read | Authenticated parent's own profile row; requires an approved link in school | Not individually enumerated |
-| POST | /api/auth/parent-profile-photo | Bearer parent identity; parent role | Tier 3 active subscription + school allow_parent_profile_photos setting | Authenticated parent's own school profile | Not individually enumerated |
-| DELETE | /api/auth/parent-profile-photo?schoolId= | Bearer parent identity; parent role | Tier 3 active subscription; upload toggle not required | Authenticated parent's own school profile | Not individually enumerated |
-| GET | /api/parent-links/requests | School membership + adminOnly | Tier 2 | req.user.schoolId; school-scoped joins | Not individually enumerated |
-| PATCH | /api/parent-links/:id/decision | School membership + adminOnly | Tier 2 | Update constrained by request ID + current school ID + pending status | Not individually enumerated |
-| Parent chat | /api/parent-school-chat/... | Parent identity or eligible school role; route-specific | Tier 2 parent_school_chat | School ID, approved link and conversation visibility | Chat-specific routes described, not the complete parent account route set |
+All paths below are mounted under `/api`.
 
-## Authentication and account flows
+| Method and path | Authentication / role | Tier / entitlement | Tenant and record scope | Authorization matrix |
+|---|---|---|---|---|
+| POST `/auth/parent-register` | Public; local + shared rate limits | None | Creates global parent account; email uniqueness enforced | Enumerated |
+| POST `/auth/parent-verify-email` | Public; verification rate limits | None | Hashed, expiring signup code; signup purpose only | Enumerated |
+| POST `/auth/parent-resend-verification` | Public; verification rate limits | None | Pending unverified account only; invalidates prior signup code | Enumerated |
+| POST `/auth/parent-login` | Public; local + shared login rate limits | None | Global parent identity; generic credential/status failure | Enumerated |
+| POST `/auth/forgot-parent-password` | Public; local + shared recovery limits | None | Generic response; parent email lookup does not disclose account existence | Enumerated |
+| POST `/auth/reset-parent-password` | Public; local + shared reset limits | None | One-use hashed reset token, 30-minute expiry; revokes refresh sessions | Enumerated |
+| POST `/auth/parent-school-link` | Authenticated parent | No separate route tier; eligible school visibility requires Tier 2+ | School code + admission number + guardian identity match; creates/refreshes pending link only | Enumerated |
+| GET `/auth/parent-school-links` | Authenticated parent | Only eligible active/trial/grace Tier 2+ schools returned | Authenticated parent ID; school-bound child joins | Enumerated |
+| GET `/auth/parent-students?schoolId=` | Authenticated parent | Parent Portal school eligibility | Exact parent ID + supplied school ID + approved links | Enumerated |
+| GET `/auth/parent-students/:studentId/photo?schoolId=` | Authenticated parent | Existing student-photo feature; viewing remains available | Exact approved parent-school-child link | Enumerated |
+| POST `/auth/parent-students/:studentId/photo` | Authenticated parent | Tier 3 student passport photo entitlement; add-only | Exact approved link; refuses overwrite when a photo already exists | Enumerated |
+| GET `/auth/parent-profile-photo?schoolId=` | Authenticated parent | Existing-photo viewing is not gated by upload entitlement | Parent's own school profile only; approved link | Enumerated |
+| POST `/auth/parent-profile-photo` | Authenticated parent | Tier 3 + `allow_parent_profile_photos` school setting | Parent's own profile in the approved school | Enumerated |
+| DELETE `/auth/parent-profile-photo?schoolId=` | Authenticated parent | Tier 3; existing profile-photo behavior retained | Parent's own profile in the approved school | Enumerated |
+| POST `/auth/parent-change-password` | Authenticated parent; current password required | None | Global parent account; revokes refresh sessions after change | Enumerated |
+| POST `/auth/parent-update-phone` | Authenticated parent; current password required | None | Global parent account only | Enumerated |
+| POST `/auth/parent-request-email-change` | Authenticated parent; current password required | Existing email provider configuration | Global parent account; new address stored only in verification row until confirmed | Enumerated |
+| POST `/auth/parent-confirm-email-change` | Authenticated parent; one-time code | None | Own parent account; one-time code with purpose `email_change` | Enumerated |
+| GET `/auth/parent-students/:studentId/notices?schoolId=` | Authenticated parent | Parent Portal school eligibility | Approved child only; class/level/parent audience filtered; text-only body | Enumerated |
+| GET `/auth/parent-students/:studentId/attendance?schoolId=` | Authenticated parent | Existing attendance entitlement | Approved child only; current term date window | Enumerated |
+| GET `/auth/parent-students/:studentId/results/periods?schoolId=` | Authenticated parent | Parent Portal school eligibility | Approved child only; existing `approvedOnly()` report approval rules | Enumerated |
+| GET `/auth/parent-students/:studentId/results?schoolId=&classId=&year=&term=` | Authenticated parent | Existing report rules; QR additionally requires Tier 3 verification feature + school QR setting | Builds existing report payload, then returns only the linked child; never returns other class students | Enumerated |
+| GET `/auth/parent-school-info?schoolId=` | Authenticated parent | Parent Portal school eligibility | Approved parent-school link only; school contact and current term fields | Enumerated |
+| POST `/auth/admin-parent-password-reset` | Dedicated school-admin authentication; revalidates active membership and parent link | None | Own school only; global parent reset email sent after school-scoped authorization; audited | Enumerated |
+| POST `/auth/admin-parent-resend-verification` | Dedicated school-admin authentication; revalidates active membership and parent link | None | Own school only; pending/unverified parent; audited | Enumerated |
+| GET `/parent-links/class-parents` | School admin or teacher | Tier 2 | Admin sees own school's approved parent links; teacher sees approved links for assigned classes only | Enumerated |
+| GET `/parent-links/requests?status=&q=&page=&limit=` | School admin | Tier 2 | Current school only; paginated parent/student joins | Enumerated |
+| PATCH `/parent-links/:id/decision` | School admin | Tier 2 | Current-school pending request only; approve/decline + optional reason; audited | Enumerated |
+| GET `/parent-links/parents?q=&status=&page=&limit=` | School admin | Tier 2 | Parents with a relationship row in current school; child-name search is school-bound | Enumerated |
+| GET `/parent-links/parents/:parentId` | School admin | Tier 2 | Parent must have a relationship row in current school; linked children and activity scoped to school | Enumerated |
+| GET `/parent-links/parents/:parentId/eligible-students?q=` | School admin | Tier 2 | Active students in current school; excludes pending/approved/rejected links until explicit unlink | Enumerated |
+| POST `/parent-links/parents/:parentId/links` | School admin | Tier 2 | Current-school parent + active current-school student; only new/unlinked relationship; audited | Enumerated |
+| PATCH `/parent-links/parents/:parentId/links/:linkId/unlink` | School admin | Tier 2 | Current-school relationship only; status changes to `unlinked`, row preserved, audited | Enumerated |
+| POST `/auth/logout` | Authenticated session | None | Revokes the current session using the session-type header | Existing shared auth route |
 
-| Flow | Existing behavior | Status |
+Parent-school chat routes remain in the chat-specific section of `docs/NEXTECH_SMS_ROLE_PERMISSION_MATRIX.md`; they are not duplicated in the table above.
+
+## 2. Authentication and account flows
+
+| Flow | Current source behavior | Current status |
 |---|---|---|
-| Registration | Public route validates name/email/phone/password, stores parent account and hashed verification code, sends email | Exists |
-| Email verification | Six-digit code, 10-minute expiry, max 3 attempts | Exists |
-| Resend verification | No dedicated resend route; re-registering a pending account invalidates the old code and sends another | Partial |
-| Parent login | Email/password; parent access token and refresh session | Backend exists; frontend login route redirects to school login |
-| Forgot/reset password | Generic forgot response; single-use hashed token expires in 30 minutes; refresh sessions revoked | Exists |
-| Link child | School code + admission number + relationship; guardian email or phone must match | Exists |
-| Approval/decline | School admin can approve/reject pending link and save optional note | Exists; no visible activity-log audit or direct parent outcome notification found |
-| Parent photo | Own parent-school photo; Tier 3 and school setting required for upload | Exists |
-| Multiple schools | Parent can have links across schools; frontend loads each school's children separately | Backend supports this, subject to Tier 2+ active subscription visibility |
+| Parent registration | Creates pending account and hashed email verification code; shared/local rate limits | Implemented; live email delivery not tested in this task |
+| Email verification | Six-digit code, 10-minute expiry, attempt limit; signup purpose only | Implemented |
+| Resend verification | New rate-limited route invalidates previous signup code and sends a new one | Implemented |
+| Parent login | Email/password; generic credential/status failure; records last successful sign-in | Implemented |
+| Forgot/reset password | Generic forgot response; one-use hashed reset token; reset revokes refresh sessions | Implemented |
+| Link child | School code + admission number + guardian email/phone match; creates pending relationship | Implemented |
+| Approval/decline | School admin decision is final while pending; optional review note; activity log | Implemented |
+| Unlink/relink | Unlink preserves row and audit history; a new request/manual link is possible only after unlink | Implemented |
+| Multiple schools | Parent home loads approved school links and children per school; child selection is stored in sessionStorage, not the page URL | Implemented in frontend source; runtime proof pending |
+| Parent photo | Parent's own profile photo requires Tier 3 + school setting; existing photo read remains available | Existing implementation retained |
+| Student photo | Parent can add only when no photo exists; Tier 3 feature required | Existing add-only behavior retained; a separate parent-upload school setting for student photos is not present in current helper |
 
-## Authorization matrix and security findings
+## 3. Authorization and privacy findings
 
-- docs/NEXTECH_SMS_ROLE_PERMISSION_MATRIX.md is marked Draft for product-owner approval and explicitly says it is not proof that all permissions are enforced. It describes parent chat, but does not enumerate the complete parent account, child, photo and admin parent routes.
-- No dedicated parent/admin-parent route-by-identity matrix test file was found. Existing parent tests cover email templates, photo privacy/eligibility and chat stages.
-- Parent authentication routes are mounted before the generic school-membership gate, so each route must enforce parent identity itself.
-- Parent child listing and photo queries scope by authenticated parent ID and school ID. Child-photo access additionally checks the exact approved link.
-- Parent-link requests have shared/local auth limits for registration/login/recovery, but no dedicated rate limiter was visible on POST /parent-school-link.
-- Parent-link admin routes use adminOnly + Tier 2. Teacher access is denied by backend guard; there is no office-specific role implementation visible in this router.
-- Link decision only updates rows whose status is pending. There is no unlink/reopen route. The handler does not visibly write an activity-log audit entry.
-- The admin link-request GET returns all statuses, not only pending requests. There is no search, filter or pagination.
-- Parent profile photo delete exists; student photo delete is not exposed to parents. Parent student-photo upload is add-only and uses an atomic conditional update.
-- Error middleware returns a consistent top-level error field and redacts server diagnostics for 500 responses. Zod errors return 400. A full 5xx-free identity/guessed-ID matrix has not been run for this scope.
+- Parent auth routes are mounted before the generic school middleware. Each parent endpoint checks `req.user.isParent` and validates the exact approved parent-school-child relationship before returning child data.
+- Parent child IDs are validated as UUIDs before query use. A foreign-school or unlinked child is returned as not found, not as another family's record.
+- Result generation reuses `buildBrowserReportPayload()` and `approvedOnly()`; the response filters the class report down to the linked child before serialization.
+- Teacher parent contacts use a separate read-only route. The query requires approved links and matches the teacher's class-teacher assignment or active teacher assignment. It does not expose parent status, account controls or activity history.
+- Admin parent routes remain behind `adminOnly` and Tier 2. Platform admins are rejected from school parent routes and should use existing platform tools.
+- Admin password-reset and resend-verification actions use `authenticateSchoolAdminPlatformAction`, which revalidates the active school-admin membership without retaining tenant context, then verifies the parent has a relationship in that same school before using global parent-account tables.
+- Parent actor activity logs use a nullable `activity_logs.user_id` and include `parentAccountId=...` in details; this avoids a foreign-key violation against staff `users`. Admin parent detail reads both parent and admin actions by the parent ID.
+- Parent account email changes use a distinct `email_change` purpose and `target_email` in the existing verification table. Signup verification is constrained to purpose `signup`.
+- The route authorization matrix has explicit entries for all routes listed above. The disposable PostgreSQL integration harness discovers routes and exercises auth/tenant cases; a full dedicated parent identity/guessed-ID matrix is still required.
 
-## Gaps against target
+## 4. Known gaps and product questions
 
-1. No admin parents list, search, filters, pagination or parent detail API.
-2. No unlink, enable/disable, admin-initiated password reset email or resend-verification endpoints.
-3. No parent activity timeline or complete audit entries for link decisions/admin actions.
-4. No parent child detail, results, attendance, notices or profile API flow.
-5. No parent account API for authenticated password/email/phone changes.
-6. No fees placeholder route/API contract.
-7. No parent school information/term dates API flow.
-8. No complete route authorization matrix and identity/guessed-ID tests for parent endpoints.
-9. No dedicated link-request rate limit visible.
-10. No full backend 5xx matrix, browser crawler, screenshots, accessibility or slow-network evidence.
+1. **Office role:** the current membership model has no `office_admin` role. Do not grant office parent-management access by guessing.
+2. **Disable/enable:** `parent_accounts.status` is global across schools. The UI labels a suspended account as global, but no disable/enable action is implemented. Confirm whether the requested action should suspend the global parent account or disable access only in one school.
+3. **Student photo school setting:** the existing `allow_parent_profile_photos` setting clearly gates a parent's own profile photo. The student-photo helper currently checks Tier 3 but has no separate parent-upload setting. Confirm whether the same setting should also gate parent-uploaded student photos.
+4. **Dev database target:** repository migrations for `last_sign_in_at` and email-change fields are additive and included in the disposable PostgreSQL test sequence. The Neon project has no branch literally named `dev`; do not apply these migrations to the default Neon `main` branch. Confirm the active dev database branch before applying.
+5. Parent result, attendance, notices and school-info endpoints have source-level tests but still need real dev test-account verification. No real parent/student data was used.
+6. Parent notice counts on the home page are available notices, not read/unread state. The app does not yet store parent notice-read markers.
 
-## Phase A limitations and LATER
+## 5. Current verification and LATER
 
-Source review only: no live API calls, database writes, test records, browser sessions or outside service calls. Deployment-level responses, runtime logs, console errors, direct refresh and Render rewrite still require verification.
+- Source-level tests were added for parent routes, link state transitions, activity logging, account actions, child scoping and admin actions.
+- The latest backend CI run failed due a syntax error in the signup-verification SQL quoting. That quoting was corrected on `dev`; the next CI result is pending. Do not mark backend CI passed until the next completed run.
+- The Cloudflare deployment for the previous failed CI commit was still running at the time of the audit. Deployment of the corrected commit must be checked.
+- No database schema was applied to Neon in this task, no test parent/student records were created, and no email provider or other outside service was called.
+- The exact additive migration files are `sql/migrations/20261231_parent_last_sign_in.sql` and `sql/migrations/20261231_parent_email_change.sql`; they are in the PostgreSQL integration sequence.
 
-LATER: automated SMS/WhatsApp notifications, paid storage/hosting, student accounts, parent-to-parent chat, fee collection/payment processing, and platform-admin cross-school parent operations outside existing platform tools.
+LATER: automated SMS/WhatsApp notifications, fee collection/payment processing, student accounts, parent-to-parent messaging, paid infrastructure, and platform-admin cross-school parent management outside existing platform tools.
