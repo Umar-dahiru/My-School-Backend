@@ -51,3 +51,21 @@ test('manual link and unlink actions preserve records and write audit entries', 
   assert.match(parentLinks, /logActivity\(req\.user, 'Parent-child link removed'/);
   assert.doesNotMatch(parentLinks, /delete from parent_student_links/i);
 });
+
+test('parent child endpoints verify approved links and return only published or class-scoped data', () => {
+  assert.match(parentAuth, /getApprovedParentChild\(parentId, schoolId, studentId\)/);
+  assert.match(parentAuth, /router\.get\('\/parent-students\/\:studentId\/notices'/);
+  assert.match(parentAuth, /router\.get\('\/parent-students\/\:studentId\/attendance'/);
+  assert.match(parentAuth, /router\.get\('\/parent-students\/\:studentId\/results\/periods'/);
+  assert.match(parentAuth, /router\.get\('\/parent-students\/\:studentId\/results'/);
+  assert.match(parentAuth, /approvedOnly\('a', '\$3'\)/);
+  assert.match(parentAuth, /attachReportVerificationUrls/);
+  assert.match(parentAuth, /router\.get\('\/parent-school-info'/);
+});
+
+test('parent result payload returns only the linked child and only includes QR when enabled', () => {
+  assert.match(parentAuth, /payload\.students\.find\(item => item\.student\.id === req\.params\.studentId\)/);
+  assert.match(parentAuth, /reportCardSettings\?\.show\?\.verificationQr/);
+  assert.match(parentAuth, /FEATURE_KEYS\.RESULT_QR_VERIFICATION/);
+  assert.match(parentAuth, /qrAvailable: qrAllowed/);
+});
