@@ -98,7 +98,7 @@ export default {
       console.log(JSON.stringify({ event: 'subscription_lifecycle_reminders', ...reminders }));
       if (reminders.failures.length) throw new Error('One or more school subscription reminders failed.');
     } catch (error) {
-      console.error(JSON.stringify({ event: 'parent_school_chat_retention_cleanup_failed', errorClass: error?.name || 'Error' }));
+      console.error(JSON.stringify({ event: 'scheduled_tasks_failed', errorClass: error?.name || 'Error' }));
       throw error;
     } finally {
       if (client) await client.end().catch(() => {});
