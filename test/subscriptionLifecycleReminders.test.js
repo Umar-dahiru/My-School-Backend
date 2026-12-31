@@ -66,3 +66,9 @@ test('a manually suspended school does not receive automated lifecycle reminders
   assert.equal(result.notificationsCreated, 0);
   assert.equal(inserts.length, 0);
 });
+
+
+test('the scheduled Worker can insert/read notices but is not granted direct notice deletion', async () => {
+  const migration = await readFile(new URL('../sql/migrations/20261231_subscription_renewal_lifecycle.sql', import.meta.url), 'utf8');
+  assert.match(migration, /revoke delete on school_notifications from nextech_worker/i);
+});
