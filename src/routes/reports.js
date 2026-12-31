@@ -958,7 +958,7 @@ export function reportCardData(report, card, school) {
     gradeKey,
   };
 }
-async function buildBrowserReportPayload(classId, year, term) {
+export async function buildBrowserReportPayload(classId, year, term) {
   const onlyApproved = await approvalRequired();
   const report = await buildClassReport(classId, year, term, {
     onlyApproved,
@@ -993,7 +993,7 @@ async function buildBrowserReportPayload(classId, year, term) {
   return { students, meta };
 }
 
-async function attachReportVerificationUrls(students, { classId, year, term, schoolName, className, baseUrl }) {
+export async function attachReportVerificationUrls(students, { classId, year, term, schoolName, className, baseUrl }) {
   const origin = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const schoolId = currentTenantId();
   const issued = students.map(item => {
