@@ -88,9 +88,6 @@ export function createSubscriptionAccess(dependencies = {}) {
         if (access.state === 'suspended' && requiredLevel > 1) {
           return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
         }
-        if (access.state === 'read_only' && requiredLevel > 1) {
-          return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
-        }
         if (access.state === 'missing' || access.tierLevel < 1) {
           return next(billingError(req, 'SUBSCRIPTION_REQUIRED', 'A school subscription is required. Contact Nextech support.'));
         }
