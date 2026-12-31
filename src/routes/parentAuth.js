@@ -43,6 +43,7 @@ export const PARENT_AUTH_RATE_LIMIT_OPTIONS = Object.freeze({
   link: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   forgot: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   reset: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  accountChange: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
 });
 const signupLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.signup);
 const verifyLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.verify);
@@ -70,10 +71,12 @@ const loginSchema = z.object({
 const DUMMY_PARENT_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid.';
 const forgotLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.forgot);
 const resetLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.reset);
+const parentAccountChangeLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.accountChange);
 const sharedParentLoginLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-login');
 const sharedParentLinkLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-school-link');
 const sharedParentRecoveryLimiter = cloudflareRateLimit('AUTH_RECOVERY_SHARED_LIMITER', 'parent-recovery');
 const sharedParentResetLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'parent-reset');
+const sharedParentAccountChangeLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-account-change');
 const forgotSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()) });
 const resetSchema = z.object({ token: z.string().min(32).max(256), newPassword: z.string().min(12).max(128) });
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -231,6 +234,119 @@ router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req,
   const refreshToken = await createRefreshSession({ parentId: parent.id });
   setRefreshCookie(req, res, refreshToken, 'parent');
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
+});
+
+router.post('/parent-change-password', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z.string().min(12).max(128),
+  }).parse(req.body);
+  const parent = await runWithPlatformContext(() => queryOne(
+    'select password_hash from parent_accounts where id = $1 and status = $2',
+    [req.user.id, 'active']
+  ));
+  const matches = await bcrypt.compare(input.currentPassword, parent?.password_hash || DUMMY_PARENT_HASH);
+  if (!parent || !matches) throw httpError(401, 'The current password is incorrect.');
+  if (input.currentPassword === input.newPassword) throw httpError(400, 'Choose a new password that is different from the current password.');
+  const passwordHash = await bcrypt.hash(input.newPassword, 12);
+  await runWithPlatformContext(() => transaction(async client => {
+    await client.query('update parent_accounts set password_hash = $1, updated_at = now() where id = $2', [passwordHash, req.user.id]);
+    await client.query('update auth_refresh_sessions set revoked_at = now() where parent_id = $1 and revoked_at is null', [req.user.id]);
+  }));
+  res.json({ ok: true, message: 'Your password has been changed. Sign in again with the new password.' });
+});
+
+router.post('/parent-update-phone', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({
+    currentPassword: z.string().min(1).max(128),
+    phone: z.string().trim().max(40),
+  }).parse(req.body);
+  const parent = await runWithPlatformContext(() => queryOne(
+    'select password_hash from parent_accounts where id = $1 and status = $2',
+    [req.user.id, 'active']
+  ));
+  const matches = await bcrypt.compare(input.currentPassword, parent?.password_hash || DUMMY_PARENT_HASH);
+  if (!parent || !matches) throw httpError(401, 'The current password is incorrect.');
+  await runWithPlatformContext(() => query(
+    'update parent_accounts set phone = $1, updated_at = now() where id = $2',
+    [input.phone, req.user.id]
+  ));
+  res.json({ ok: true, phone: input.phone });
+});
+
+router.post('/parent-request-email-change', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({
+    currentPassword: z.string().min(1).max(128),
+    newEmail: z.string().trim().email().max(254).transform(value => value.toLowerCase()),
+  }).parse(req.body);
+  const parent = await runWithPlatformContext(() => queryOne(
+    'select password_hash, email from parent_accounts where id = $1 and status = $2',
+    [req.user.id, 'active']
+  ));
+  const matches = await bcrypt.compare(input.currentPassword, parent?.password_hash || DUMMY_PARENT_HASH);
+  if (!parent || !matches) throw httpError(401, 'The current password is incorrect.');
+  if (input.newEmail === String(parent.email).toLowerCase()) throw httpError(400, 'Enter a different email address.');
+  if (!isEmailConfigured()) throw httpError(503, 'Email verification is not available right now. Please try again later.');
+  const existing = await runWithPlatformContext(() => queryOne(
+    'select id from parent_accounts where lower(email) = $1 and id <> $2 limit 1',
+    [input.newEmail, req.user.id]
+  ));
+  if (existing) throw httpError(409, 'That email address is already used by another parent account.');
+  const code = String(randomInt(100000, 1000000));
+  const codeHash = hashToken(code);
+  await runWithPlatformContext(() => transaction(async client => {
+    await client.query(
+      "update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'email_change' and used_at is null",
+      [req.user.id]
+    );
+    await client.query(
+      "insert into parent_email_verifications (parent_id, code_hash, expires_at, purpose, target_email) values ($1, $2, now() + ($3 * interval '1 minute'), 'email_change', $4)",
+      [req.user.id, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes, input.newEmail]
+    );
+  }));
+  try {
+    const email = buildParentVerificationEmail({ code, expiresMinutes: PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes });
+    const result = await sendBlock({ fromName: 'Nextech SMS', ...email, recipients: [input.newEmail] });
+    if (result.accepted === false || result.failures?.length || result.rejected?.length) throw new Error('Email provider rejected the verification email.');
+  } catch {
+    await runWithPlatformContext(() => query(
+      "update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'email_change' and code_hash = $2 and used_at is null",
+      [req.user.id, codeHash]
+    ));
+    throw httpError(502, 'We could not send the verification email. Please try again.');
+  }
+  res.json({ ok: true, message: 'A verification code has been sent to your new email address.' });
+});
+
+router.post('/parent-confirm-email-change', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ code: z.string().regex(/^\\d{6}$/) }).parse(req.body);
+  const codeHash = hashToken(input.code);
+  const updated = await runWithPlatformContext(() => transaction(async client => {
+    const verification = (await client.query(
+      "select id, target_email from parent_email_verifications where parent_id = $1 and purpose = 'email_change' and code_hash = $2 and used_at is null and expires_at > now() and attempts < $3 order by created_at desc limit 1 for update",
+      [req.user.id, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
+    )).rows[0];
+    if (!verification) {
+      await client.query(
+        "update parent_email_verifications set attempts = attempts + 1 where parent_id = $1 and purpose = 'email_change' and used_at is null and expires_at > now() and attempts < $2",
+        [req.user.id, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
+      );
+      return null;
+    }
+    const account = await client.query(
+      'update parent_accounts set email = $1, email_verified_at = now(), updated_at = now() where id = $2 and not exists (select 1 from parent_accounts other where lower(other.email) = lower($1) and other.id <> $2) returning email',
+      [verification.target_email, req.user.id]
+    );
+    if (!account.rows[0]) throw httpError(409, 'That email address is no longer available. Request a code for another address.');
+    await client.query('update parent_email_verifications set used_at = now() where id = $1', [verification.id]);
+    return account.rows[0];
+  }));
+  if (!updated) throw httpError(400, 'That verification code is invalid or expired. Request a new code.');
+  res.json({ ok: true, email: updated.email, message: 'Your email address has been updated.' });
 });
 
 router.post('/parent-school-link', authenticate, sharedParentLinkLimiter, parentLinkLimiter, async (req, res) => {
