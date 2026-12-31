@@ -98,3 +98,8 @@ test('admin parent reset and resend routes use tenant-verified platform-action a
   assert.match(parentAuth, /assertParentLinkedToSchool\(schoolId, input\.parentId\)/);
   assert.match(parentAuth, /runWithPlatformContext\(\(\) => transaction/);
 });
+
+test('eligible student search excludes pending, approved and rejected links until unlink', () => {
+  assert.match(parentLinks, /l\.status in \('pending', 'approved', 'rejected'\)/);
+  assert.match(parentLinks, /status = 'unlinked'/);
+});
