@@ -322,8 +322,9 @@ router.post('/admin-parent-password-reset', authenticate, async (req, res) => {
 });
 
 router.post('/admin-parent-resend-verification', authenticate, async (req, res) => {
+  const schoolId = await assertSchoolAdminForParent(req);
   const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
-  const schoolId = await assertSchoolAdminForParent(req, input.parentId);
+  await assertParentLinkedToSchool(schoolId, input.parentId);
   if (!isEmailConfigured()) throw httpError(503, 'Email verification is not available right now.');
   const parent = await runWithPlatformContext(() => queryOne(
     "select id, email from parent_accounts where id = $1 and status = 'pending' and email_verified_at is null",
