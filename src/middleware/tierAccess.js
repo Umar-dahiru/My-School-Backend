@@ -81,8 +81,8 @@ export function createSubscriptionAccess(dependencies = {}) {
         const access = req.subscription || await load(req);
         req.subscription = access;
 
-        if (access.state === 'suspended') {
-          return next(billingError(req, 'SUBSCRIPTION_SUSPENDED', 'Your school's subscription is temporarily paused. Contact Nextech support.'));
+        if (access.state === 'suspended' && requiredLevel > 1) {
+          return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
         }
         if (access.state === 'read_only' && requiredLevel > 1) {
           return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
