@@ -58,3 +58,14 @@ All switches below are planning names. They must be implemented with an adapter 
 4. Do not add a new Worker, database, paid plan, payment method, card, paid add-on or dependency without the owner's separate approval.
 5. A free allowance is not permission to activate a service if its setup asks for a payment method. Stop and ask first.
 6. Never silently switch a school to a paid plan or pass a provider bill to a school.
+
+
+## Subscription renewal and expiry — deferred items (31 December 2026)
+
+| Item | Current safe implementation | Deferred work |
+|---|---|---|
+| Online card/checkout payments | Bank transfer with manual Platform Admin confirmation. | Paystack/Flutterwave or another online payment provider, checkout, webhooks, refunds and reconciliation. Requires owner approval of fees, KYC and payment method. |
+| In-app proof upload | No proof upload. Schools submit the invoice reference and send transfer proof through the WhatsApp contact configured in src/config/billingSettings.js. | Private proof upload, file validation, storage retention, access controls and moderation. Requires owner approval; do not add R2 or a new storage service. |
+| Email lifecycle reminders | In-app notices only. | Brevo lifecycle emails are skipped. Brevo Free currently provides 300 sends/day shared between marketing and transactional email; the connected account reported 298 credits remaining at inspection. Quota is shared and not reserved for reminders. Reconsider only after checking live quota at send time and obtaining owner approval. |
+
+No email reminder, online checkout, proof upload, paid provider, new Worker, database or dependency is activated by this project.
