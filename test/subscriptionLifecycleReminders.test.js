@@ -38,7 +38,7 @@ const paid = {
 test('daily reminder emits the seven-day warning once inside its Lagos-day window', async () => {
   const { result, inserts } = await runAt('2027-01-08T23:00:00.000Z', paid);
   assert.equal(result.notificationsCreated, 1);
-  assert.equal(inserts[0][2], 'subscription_trial');
+  assert.equal(inserts[0][2], 'subscription_due');
   assert.match(inserts[0][5], /seven-days-before-end/);
 });
 
