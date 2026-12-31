@@ -26,9 +26,10 @@ export async function hasActiveFeature(featureKey) {
   const requiredTier = FEATURE_TIER_LEVELS[featureKey];
   if (!requiredTier) return false;
   const access = await subscriptionAccess.load({ user: { schoolId: currentTenantId() } });
-  return ['trial', 'active'].includes(access.state)
-    && access.tierLevel >= requiredTier
-    && access.writeAllowed;
+  const lifecycleAllowsFeature = requiredTier === 1
+    ? ['trial', 'active', 'due_soon', 'grace', 'read_only', 'suspended'].includes(access.state)
+    : ['trial', 'active', 'due_soon', 'grace'].includes(access.state);
+  return lifecycleAllowsFeature && access.tierLevel >= requiredTier;
 }
 
 /**
