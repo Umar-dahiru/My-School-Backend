@@ -221,6 +221,7 @@ router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req,
   if (!parent || !matches || parent.status !== 'active' || !parent.email_verified_at) {
     throw httpError(401, 'Invalid email or password, or the account has not been verified.');
   }
+  await runWithPlatformContext(() => query('update parent_accounts set last_sign_in_at = now(), updated_at = now() where id = $1', [parent.id]));
   const token = createAccessToken(jwt, { sub: parent.id, kind: 'parent' });
   const refreshToken = await createRefreshSession({ parentId: parent.id });
   setRefreshCookie(req, res, refreshToken, 'parent');
