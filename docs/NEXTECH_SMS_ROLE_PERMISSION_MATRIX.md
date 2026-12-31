@@ -141,6 +141,11 @@ The following route entries describe the current implemented backend boundary. T
 | GET/POST/DELETE /api/auth/parent-profile-photo | 401 | Own parent-school profile; write requires Tier 3 and upload toggle on POST | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET /api/parent-links/requests | 401 | 403 | 403 | 403 | Own school, Tier 2 | Not currently a distinct role | 403 | 403 |
 | PATCH /api/parent-links/:id/decision | 401 | 403 | 403 | 403 | Own school pending request, Tier 2; audited | Not currently a distinct role | 404 for foreign-school ID | 403 |
+| GET /api/parent-links/class-parents | 401 | 403 | Assigned-class approved parents; name/contact only | Assigned-class approved parents; name/contact only | Own school all approved parents | Not currently a distinct role | 403 | 403 |
+| GET /api/parent-links/parents | 401 | 403 | 403 | 403 | Own school; search/filter/pagination; Tier 2 | Not currently a distinct role | 403 | 403 |
+| GET /api/parent-links/parents/:parentId | 401 | 403 | 403 | 403 | Own-school parent details + activity; Tier 2 | Not currently a distinct role | 404 | 403 |
+| POST /api/parent-links/parents/:parentId/links | 401 | 403 | 403 | 403 | Own-school parent and active student; audited | Not currently a distinct role | 404 | 403 |
+| PATCH /api/parent-links/parents/:parentId/links/:linkId/unlink | 401 | 403 | 403 | 403 | Own-school link only; audited, non-destructive | Not currently a distinct role | 404 | 403 |
 | /api/parent-school-chat/* | 401 | Approved linked child and own conversation; Tier 2 chat entitlement | Assigned conversation only | 403 | Office conversations / audited report review only | Not currently a distinct role | 403 | 403 |
 
 ### Parent route guard and decision rules
@@ -150,4 +155,6 @@ The following route entries describe the current implemented backend boundary. T
 - Parent link request submission is rate-limited. A duplicate pending request may update its relationship; an approved or rejected decision is final and cannot be reset by another POST. Changing a final decision requires an explicit unlink workflow.
 - School-side approval/decline is limited to the active school and pending request. The action is written to the existing activity_logs table.
 - Office-admin is not a membership role in the current schema (school_memberships currently permits school_admin, teacher and academic_coordinator). Office-admin permissions remain a documented product question; do not grant them by guessing or by treating teachers as administrators.
-- Teacher read-only access to parents of assigned-class students will be introduced only through a separate, scoped GET route. It must not inherit the admin-only parent-management routes.
+- Teacher read-only access is exposed through GET /api/parent-links/class-parents before the admin-only router guard. It returns only approved parents connected to the teacher's assigned classes; it must not inherit admin parent-management routes.
+
+- Parent relationship status includes additive `unlinked`. It preserves the row and its audit history. A parent may submit a new request after an administrator explicitly unlinks the relationship; approved/rejected decisions cannot be overwritten by a new request.
