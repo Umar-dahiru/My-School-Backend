@@ -270,30 +270,31 @@ router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req,
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
-async function assertSchoolAdminForParent(req, parentId) {
+async function assertSchoolAdminForParent(req) {
   if (req.user?.isParent || req.user?.membershipRole !== 'school_admin' || req.user?.membershipStatus !== 'active') {
     throw httpError(403, 'Only an active school administrator can manage parent accounts.');
   }
   const schoolId = z.string().uuid().parse(req.user.schoolId);
-  const allowed = await runWithTenantContext(schoolId, async () => {
-    const membership = await queryOne(
-      "select 1 from school_memberships where school_id = $1 and user_id = $2 and role = 'school_admin' and status = 'active'",
-      [schoolId, req.user.id]
-    );
-    if (!membership) return false;
-    const link = await queryOne(
-      'select 1 from parent_student_links where school_id = $1 and parent_id = $2 limit 1',
-      [schoolId, parentId]
-    );
-    return Boolean(link);
-  });
-  if (!allowed) throw httpError(404, 'Parent not found in this school.');
+  const membership = await runWithTenantContext(schoolId, () => queryOne(
+    "select 1 from school_memberships where school_id = $1 and user_id = $2 and role = 'school_admin' and status = 'active'",
+    [schoolId, req.user.id]
+  ));
+  if (!membership) throw httpError(403, 'Only an active school administrator can manage parent accounts.');
   return schoolId;
 }
 
+async function assertParentLinkedToSchool(schoolId, parentId) {
+  const link = await runWithTenantContext(schoolId, () => queryOne(
+    'select 1 from parent_student_links where school_id = $1 and parent_id = $2 limit 1',
+    [schoolId, parentId]
+  ));
+  if (!link) throw httpError(404, 'Parent not found in this school.');
+}
+
 router.post('/admin-parent-password-reset', authenticate, async (req, res) => {
+  const schoolId = await assertSchoolAdminForParent(req);
   const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
-  const schoolId = await assertSchoolAdminForParent(req, input.parentId);
+  await assertParentLinkedToSchool(schoolId, input.parentId);
   if (!isEmailConfigured() || !config.frontendUrl) throw httpError(503, 'Password reset email is not available right now.');
   const parent = await runWithPlatformContext(() => queryOne(
     "select id, email from parent_accounts where id = $1 and status = 'active' and email_verified_at is not null",
