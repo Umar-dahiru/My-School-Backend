@@ -122,3 +122,32 @@ Before treating this matrix as final, the product owner must approve:
 - Quiet-hours preferences are per parent/staff account and school. They do not delete or hide messages; messages remain available in the conversation.
 - Unread counts are derived from sender kind and each participant's last-read timestamp.
 - The daily Worker cron invokes the restricted `cleanup_parent_school_chat_expired()` function. The application roles do not receive direct `DELETE` privilege on chat tables.
+
+## Parent Portal and Admin Parents — mounted route inventory
+
+The following route entries describe the current implemented backend boundary. They are not a replacement for the Phase E mounted-app identity/guessed-ID tests.
+
+| Method / path | Unauthenticated | Parent | Assigned teacher | Other-class teacher | School admin | Office admin | Other school admin | Platform admin |
+|---|---|---|---|---|---|---|---|---|
+| POST /api/auth/parent-register | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/parent-verify-email | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/parent-login | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/forgot-parent-password | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/reset-parent-password | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/parent-school-link | 401 | Own parent identity only; guardian contact must match | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-school-links | 401 | Own links in eligible Tier 2+ schools | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-students | 401 | Own approved children in requested school | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET/POST /api/auth/parent-students/:studentId/photo | 401 | Own approved child; photo entitlement on | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET/POST/DELETE /api/auth/parent-profile-photo | 401 | Own parent-school profile; write requires Tier 3 and upload toggle on POST | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/parent-links/requests | 401 | 403 | 403 | 403 | Own school, Tier 2 | Not currently a distinct role | 403 | 403 |
+| PATCH /api/parent-links/:id/decision | 401 | 403 | 403 | 403 | Own school pending request, Tier 2; audited | Not currently a distinct role | 404 for foreign-school ID | 403 |
+| /api/parent-school-chat/* | 401 | Approved linked child and own conversation; Tier 2 chat entitlement | Assigned conversation only | 403 | Office conversations / audited report review only | Not currently a distinct role | 403 | 403 |
+
+### Parent route guard and decision rules
+
+- Parent account routes are mounted before generic school membership middleware and must authenticate the parent identity inside each protected route.
+- Every parent student/profile read or write must be scoped by the authenticated parent ID and requested school ID; child photo operations must also verify the exact approved parent-child link.
+- Parent link request submission is rate-limited. A duplicate pending request may update its relationship; an approved or rejected decision is final and cannot be reset by another POST. Changing a final decision requires an explicit unlink workflow.
+- School-side approval/decline is limited to the active school and pending request. The action is written to the existing activity_logs table.
+- Office-admin is not a membership role in the current schema (school_memberships currently permits school_admin, teacher and academic_coordinator). Office-admin permissions remain a documented product question; do not grant them by guessing or by treating teachers as administrators.
+- Teacher read-only access to parents of assigned-class students will be introduced only through a separate, scoped GET route. It must not inherit the admin-only parent-management routes.
