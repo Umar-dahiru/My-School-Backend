@@ -111,6 +111,9 @@ test('public QR verification and parent published-result routes are mounted befo
   const subscriptionGate = source.indexOf("app.use('/api', authenticate, requireSchoolMembership, academicCoordinatorReadOnly, requireSubscriptionAccess, requireTier(1))");
   assert.ok(verificationMount >= 0 && verificationMount < subscriptionGate);
   assert.ok(parentAuthMount >= 0 && parentAuthMount < subscriptionGate);
+  const verificationSource = await readFile(new URL('../src/routes/reportVerification.js', import.meta.url), 'utf8');
+  assert.match(verificationSource, /report_card_verification_lookup/);
+  assert.doesNotMatch(verificationSource, /requireSubscriptionAccess|resolveSubscriptionLifecycle/);
   const parentSource = await readFile(new URL('../src/routes/parentAuth.js', import.meta.url), 'utf8');
   for (const path of ["router.get('/parent-students/:studentId/results/periods'", "router.get('/parent-students/:studentId/results'"]) {
     const start = parentSource.indexOf(path);
