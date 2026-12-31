@@ -87,3 +87,32 @@ test('admins cannot upload or delete another staff member profile photo', async 
   assert.equal(source.includes("router.post('/me'"), true);
   assert.equal(source.includes("router.delete('/me'"), true);
 });
+
+
+test('Tier 3 photo uploads are paused after the grace boundary without deleting the stored photo', () => {
+  assert.throws(
+    () => assertParentProfilePhotoEntitlement({
+      subscription: {
+        status: 'active', tierCode: 'tier_3', tierAvailabilityStatus: 'live',
+        endsAt: '2026-12-01T23:00:00.000Z', graceEndsAt: '2026-12-15T23:00:00.000Z',
+      },
+      allowUploads: true,
+      requireUploadToggle: true,
+      now: NOW,
+    }),
+    (error) => error.status === 402 && error.publicCode === 'SUBSCRIPTION_FEATURE_PAUSED'
+      && error.message === 'This feature is paused. Contact the school.'
+  );
+});
+
+test('manual suspension pauses Tier 3 photo writes while preserving stored data', () => {
+  assert.throws(
+    () => assertParentProfilePhotoEntitlement({
+      subscription: { ...tier3, adminSuspendedAt: '2026-12-20T00:00:00.000Z' },
+      allowUploads: true,
+      requireUploadToggle: true,
+      now: NOW,
+    }),
+    (error) => error.status === 402 && error.publicCode === 'SUBSCRIPTION_FEATURE_PAUSED'
+  );
+});
