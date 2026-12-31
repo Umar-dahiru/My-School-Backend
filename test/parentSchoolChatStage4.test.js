@@ -61,3 +61,12 @@ test('daily retention runs through a restricted cleanup function, not direct DEL
   assert.match(worker, /cleanup_parent_school_chat_expired\(\)/);
   assert.deepEqual(config.triggers.crons, ['0 3 * * *']);
 });
+
+
+test('Worker has no direct DELETE privilege on any parent-school chat table', async () => {
+  const privilegeMigration = await readFile(new URL('../sql/migrations/20261231_parent_school_chat_revoke_worker_delete.sql', import.meta.url), 'utf8');
+  for (const table of ['parent_school_chat_conversations', 'parent_school_chat_messages', 'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences']) {
+    assert.match(privilegeMigration, new RegExp('revoke delete on[\\s\\S]*' + table, 'i'));
+  }
+  assert.match(privilegeMigration, /from nextech_worker/i);
+});
