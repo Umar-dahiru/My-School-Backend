@@ -500,7 +500,8 @@ router.post('/parent-school-link', authenticate, sharedParentLinkLimiter, parent
     const subscription = await queryOne(
       `select ss.status, ss.trial_ends_at as "trialEndsAt",
               ss.grace_ends_at as "graceEndsAt", ss.ends_at as "endsAt",
-            ss.admin_suspended_at as "adminSuspendedAt", t.code as "tierCode"
+            ss.admin_suspended_at as "adminSuspendedAt", ss.admin_suspended_at as "adminSuspendedAt",
+            t.code as "tierCode"
          from school_subscriptions ss
          join tiers t on t.id = ss.tier_id
         where ss.school_id = $1
