@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const parentAuth = await readFile(new URL('../src/routes/parentAuth.js', import.meta.url), 'utf8');
 const parentLinks = await readFile(new URL('../src/routes/parentLinks.js', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+const activity = await readFile(new URL('../src/utils/activity.js', import.meta.url), 'utf8');
 
 test('parent school-link requests authenticate and rate-limit before validating input', () => {
   const route = parentAuth.match(/router\.post\('\/parent-school-link',[\s\S]*?\n\}\);/)?.[0] || '';
@@ -68,4 +69,11 @@ test('parent result payload returns only the linked child and only includes QR w
   assert.match(parentAuth, /reportCardSettings\?\.show\?\.verificationQr/);
   assert.match(parentAuth, /FEATURE_KEYS\.RESULT_QR_VERIFICATION/);
   assert.match(parentAuth, /qrAvailable: qrAllowed/);
+});
+
+test('parent activity uses a safe nullable actor reference and remains searchable by parent account', () => {
+  assert.match(activity, /isParentActor/);
+  assert.match(activity, /isParentActor \? null : user\.id/);
+  assert.match(activity, /parentAccountId=/);
+  assert.match(parentLinks, /details like \$3 or details like \$4/);
 });
