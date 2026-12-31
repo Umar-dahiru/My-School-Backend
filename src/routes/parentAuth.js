@@ -270,6 +270,83 @@ router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req,
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
+async function assertSchoolAdminForParent(req, parentId) {
+  if (req.user?.isParent || req.user?.membershipRole !== 'school_admin' || req.user?.membershipStatus !== 'active') {
+    throw httpError(403, 'Only an active school administrator can manage parent accounts.');
+  }
+  const schoolId = z.string().uuid().parse(req.user.schoolId);
+  const allowed = await runWithTenantContext(schoolId, async () => {
+    const membership = await queryOne(
+      "select 1 from school_memberships where school_id = $1 and user_id = $2 and role = 'school_admin' and status = 'active'",
+      [schoolId, req.user.id]
+    );
+    if (!membership) return false;
+    const link = await queryOne(
+      'select 1 from parent_student_links where school_id = $1 and parent_id = $2 limit 1',
+      [schoolId, parentId]
+    );
+    return Boolean(link);
+  });
+  if (!allowed) throw httpError(404, 'Parent not found in this school.');
+  return schoolId;
+}
+
+router.post('/admin-parent-password-reset', authenticate, async (req, res) => {
+  const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
+  const schoolId = await assertSchoolAdminForParent(req, input.parentId);
+  if (!isEmailConfigured() || !config.frontendUrl) throw httpError(503, 'Password reset email is not available right now.');
+  const parent = await runWithPlatformContext(() => queryOne(
+    "select id, email from parent_accounts where id = $1 and status = 'active' and email_verified_at is not null",
+    [input.parentId]
+  ));
+  if (!parent) throw httpError(404, 'An active verified parent account was not found.');
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(token);
+  await runWithPlatformContext(() => transaction(async client => {
+    await client.query('update parent_password_resets set used_at = now() where parent_id = $1 and used_at is null', [parent.id]);
+    await client.query("insert into parent_password_resets (parent_id, token_hash, expires_at) values ($1, $2, now() + interval '30 minutes')", [parent.id, tokenHash]);
+  }));
+  const resetUrl = new URL('/parent/reset-password', config.frontendUrl);
+  resetUrl.searchParams.set('token', token);
+  try {
+    const email = buildParentPasswordResetEmail({ resetUrl: resetUrl.toString(), expiresMinutes: 30 });
+    const result = await sendBlock({ fromName: 'Nextech SMS', ...email, recipients: [parent.email] });
+    if (result.accepted === false || result.failures?.length || result.rejected?.length) throw new Error('Email provider rejected the reset email.');
+  } catch {
+    await runWithPlatformContext(() => query('update parent_password_resets set used_at = now() where token_hash = $1 and used_at is null', [tokenHash]));
+    throw httpError(502, 'We could not send the password reset email. Please try again.');
+  }
+  await runWithTenantContext(schoolId, () => logActivity(req.user, 'Parent password reset email sent', 'parentId=' + parent.id));
+  res.status(202).json({ ok: true, message: 'A password reset email has been sent to the parent.' });
+});
+
+router.post('/admin-parent-resend-verification', authenticate, async (req, res) => {
+  const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
+  const schoolId = await assertSchoolAdminForParent(req, input.parentId);
+  if (!isEmailConfigured()) throw httpError(503, 'Email verification is not available right now.');
+  const parent = await runWithPlatformContext(() => queryOne(
+    "select id, email from parent_accounts where id = $1 and status = 'pending' and email_verified_at is null",
+    [input.parentId]
+  ));
+  if (!parent) throw httpError(409, 'This parent account is not waiting for email verification.');
+  const code = String(randomInt(100000, 1000000));
+  const codeHash = hashToken(code);
+  await runWithPlatformContext(() => transaction(async client => {
+    await client.query("update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and used_at is null", [parent.id]);
+    await client.query("insert into parent_email_verifications (parent_id, code_hash, expires_at, purpose) values ($1, $2, now() + ($3 * interval '1 minute'), 'signup')", [parent.id, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes]);
+  }));
+  try {
+    const email = buildParentVerificationEmail({ code, expiresMinutes: PARENT_EMAIL_VERIFICATION_POLICY.expiresMinutes });
+    const result = await sendBlock({ fromName: 'Nextech SMS', ...email, recipients: [parent.email] });
+    if (result.accepted === false || result.failures?.length || result.rejected?.length) throw new Error('Email provider rejected the verification email.');
+  } catch {
+    await runWithPlatformContext(() => query("update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and code_hash = $2 and used_at is null", [parent.id, codeHash]));
+    throw httpError(502, 'We could not resend the verification email. Please try again.');
+  }
+  await runWithTenantContext(schoolId, () => logActivity(req.user, 'Parent verification email resent', 'parentId=' + parent.id));
+  res.status(202).json({ ok: true, message: 'A new verification email has been sent to the parent.' });
+});
+
 router.post('/parent-change-password', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = z.object({
