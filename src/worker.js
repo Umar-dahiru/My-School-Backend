@@ -55,7 +55,7 @@ async function initializeRuntime() {
     process.env[key] = String(value);
   }
 
-  const [{ default: app }, { runWithDatabaseClient }, { default: pg }] =
+  const [{ default: app }, { runWithDatabaseClient, runWithPlatformContext }, { default: pg }] =
     await Promise.all([
       import('./app.js'),
       import('./db.js'),
@@ -66,7 +66,7 @@ async function initializeRuntime() {
   // requests are bridged with handleAsNodeRequest, inside request context.
   app.listen(3000);
 
-  return { pg, runWithDatabaseClient };
+  return { pg, runWithDatabaseClient, runWithPlatformContext };
 }
 
 function getRuntime() {
@@ -83,7 +83,7 @@ export default {
   async scheduled(_controller, workerEnv) {
     let client;
     try {
-      const { pg } = await getRuntime();
+      const { pg, runWithDatabaseClient, runWithPlatformContext } = await getRuntime();
       const bindings = workerEnv || env;
       if (!bindings.HYPERDRIVE?.connectionString) throw new Error('HYPERDRIVE is unavailable for chat retention cleanup.');
       client = new pg.Client({ connectionString: bindings.HYPERDRIVE.connectionString });
@@ -93,6 +93,10 @@ export default {
         event: 'parent_school_chat_retention_cleanup',
         removedCount: Number(result.rows?.[0]?.removed_count || 0),
       }));
+      const { runSubscriptionLifecycleReminders } = await import('./services/subscriptionLifecycleReminders.js');
+      const reminders = await runWithDatabaseClient(client, () => runWithPlatformContext(() => runSubscriptionLifecycleReminders()));
+      console.log(JSON.stringify({ event: 'subscription_lifecycle_reminders', ...reminders }));
+      if (reminders.failures.length) throw new Error('One or more school subscription reminders failed.');
     } catch (error) {
       console.error(JSON.stringify({ event: 'parent_school_chat_retention_cleanup_failed', errorClass: error?.name || 'Error' }));
       throw error;
