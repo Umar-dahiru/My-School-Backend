@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { query, queryOne, transaction, runWithPlatformContext, runWithTenantContext } from '../db.js';
 import { httpError } from '../middleware/errors.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authenticateSchoolAdminPlatformAction } from '../middleware/auth.js';
 import { resolveSubscriptionAccess } from '../middleware/tierAccess.js';
 import { sendBlock, isEmailConfigured } from '../services/email.js';
 import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../services/parentEmailTemplates.js';
@@ -291,7 +291,7 @@ async function assertParentLinkedToSchool(schoolId, parentId) {
   if (!link) throw httpError(404, 'Parent not found in this school.');
 }
 
-router.post('/admin-parent-password-reset', authenticate, async (req, res) => {
+router.post('/admin-parent-password-reset', authenticateSchoolAdminPlatformAction, async (req, res) => {
   const schoolId = await assertSchoolAdminForParent(req);
   const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
   await assertParentLinkedToSchool(schoolId, input.parentId);
@@ -321,7 +321,7 @@ router.post('/admin-parent-password-reset', authenticate, async (req, res) => {
   res.status(202).json({ ok: true, message: 'A password reset email has been sent to the parent.' });
 });
 
-router.post('/admin-parent-resend-verification', authenticate, async (req, res) => {
+router.post('/admin-parent-resend-verification', authenticateSchoolAdminPlatformAction, async (req, res) => {
   const schoolId = await assertSchoolAdminForParent(req);
   const input = z.object({ parentId: z.string().uuid() }).parse(req.body);
   await assertParentLinkedToSchool(schoolId, input.parentId);
