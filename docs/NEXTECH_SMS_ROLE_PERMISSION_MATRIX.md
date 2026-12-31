@@ -156,6 +156,9 @@ The following route entries describe the current implemented backend boundary. T
 | GET /api/parent-links/parents/:parentId | 401 | 403 | 403 | 403 | Own-school parent details + activity; Tier 2 | Not currently a distinct role | 404 | 403 |
 | POST /api/parent-links/parents/:parentId/links | 401 | 403 | 403 | 403 | Own-school parent and active student; audited | Not currently a distinct role | 404 | 403 |
 | PATCH /api/parent-links/parents/:parentId/links/:linkId/unlink | 401 | 403 | 403 | 403 | Own-school link only; audited, non-destructive | Not currently a distinct role | 404 | 403 |
+| GET /api/parent-links/parents/:parentId/eligible-students | 401 | 403 | 403 | 403 | Own-school active students not already pending/approved | Not currently a distinct role | 404 | 403 |
+| POST /api/auth/admin-parent-password-reset | 401 | 403 | 403 | 403 | Own-school linked parent; active school admin only; audited | Not currently a distinct role | 404 | 403 |
+| POST /api/auth/admin-parent-resend-verification | 401 | 403 | 403 | 403 | Own-school linked pending parent; active school admin only; audited | Not currently a distinct role | 404 | 403 |
 | /api/parent-school-chat/* | 401 | Approved linked child and own conversation; Tier 2 chat entitlement | Assigned conversation only | 403 | Office conversations / audited report review only | Not currently a distinct role | 403 | 403 |
 
 ### Parent route guard and decision rules
