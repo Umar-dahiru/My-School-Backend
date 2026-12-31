@@ -85,7 +85,8 @@ const genericMessage = 'If an active, verified parent account matches that email
 
 export function isParentLinkVisibleForSubscription(subscription, now = new Date()) {
   const access = resolveSubscriptionAccess(subscription, now);
-  return access.tierLevel >= 1 && ['trial', 'active', 'due_soon', 'grace', 'read_only', 'suspended'].includes(access.state);
+  if (['read_only', 'suspended'].includes(access.state)) return access.tierLevel >= 1;
+  return access.tierLevel >= 2 && ['trial', 'active', 'due_soon', 'grace'].includes(access.state);
 }
 
 async function assertParentTier2FeatureAvailable(schoolId) {
