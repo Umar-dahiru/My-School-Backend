@@ -9,7 +9,7 @@ const tier3 = {
   status: 'active',
   tierCode: 'tier_3',
   tierAvailabilityStatus: 'in_development',
-  endsAt: null,
+  endsAt: '2027-01-31T23:00:00.000Z',
 };
 
 test('profile pictures are classified as a Tier 3 entitlement', () => {
@@ -56,17 +56,17 @@ test('non-Tier 3 school with parent-photo toggle on is denied with a clear Tier 
       requireUploadToggle: true,
       now: NOW,
     }),
-    (error) => error.status === 402 && /require an active Tier 3 subscription/i.test(error.message)
+    (error) => error.status === 402 && /This feature is paused/i.test(error.message)
   );
 });
 
-test('Parent Portal upload and delete enforce Tier 3, while viewing existing photos remains available', async () => {
+test('Parent Portal photo viewing, upload and delete all enforce Tier 3', async () => {
   const source = await readFile(new URL('../src/routes/parentAuth.js', import.meta.url), 'utf8');
   const getRoute = source.match(/router\.get\('\/parent-profile-photo',[\s\S]*?\n\}\);/);
   const postRoute = source.match(/router\.post\('\/parent-profile-photo',[\s\S]*?\n\}\);/);
   const deleteRoute = source.match(/router\.delete\('\/parent-profile-photo',[\s\S]*?\n\}\);/);
   assert.ok(getRoute && postRoute && deleteRoute);
-  assert.doesNotMatch(getRoute[0], /assertParentProfilePhotoTier3/);
+  assert.match(getRoute[0], /assertParentProfilePhotoTier3\(input\.schoolId\)/);
   assert.match(postRoute[0], /assertParentProfilePhotoTier3\(input\.schoolId, \{ allowUploads: Boolean\(setting\?\.allowed\), requireUploadToggle: true \}\)/);
   assert.match(postRoute[0], /allow_parent_profile_photos/);
   assert.match(deleteRoute[0], /assertParentProfilePhotoTier3\(schoolId\)/);
