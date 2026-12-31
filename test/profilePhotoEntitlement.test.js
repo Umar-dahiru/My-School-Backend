@@ -66,7 +66,7 @@ test('Parent Portal photo viewing, upload and delete all enforce Tier 3', async 
   const postRoute = source.match(/router\.post\('\/parent-profile-photo',[\s\S]*?\n\}\);/);
   const deleteRoute = source.match(/router\.delete\('\/parent-profile-photo',[\s\S]*?\n\}\);/);
   assert.ok(getRoute && postRoute && deleteRoute);
-  assert.match(getRoute[0], /assertParentProfilePhotoTier3\(input\.schoolId\)/);
+  assert.match(getRoute[0], /assertParentProfilePhotoTier3\(schoolId\)/);
   assert.match(postRoute[0], /assertParentProfilePhotoTier3\(input\.schoolId, \{ allowUploads: Boolean\(setting\?\.allowed\), requireUploadToggle: true \}\)/);
   assert.match(postRoute[0], /allow_parent_profile_photos/);
   assert.match(deleteRoute[0], /assertParentProfilePhotoTier3\(schoolId\)/);
