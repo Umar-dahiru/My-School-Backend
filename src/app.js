@@ -44,6 +44,7 @@ import messagingRoutes from './routes/messaging.js';
 import smsRoutes from './routes/sms.js';
 import overviewRoutes from './routes/overview.js';
 import platformRoutes from './routes/platform.js';
+import { createPlatformBillingRouter } from './routes/platformBilling.js';
 import schoolFeatureRoutes from './routes/schoolFeatures.js';
 import documentTemplateRoutes from './routes/documentTemplates.js';
 import { createAiRouter } from './routes/ai.js';
@@ -99,6 +100,7 @@ app.use('/api/auth', parentAuthRoutes);
 app.use('/api/public/school-applications', publicSchoolApplicationRoutes);
 app.use('/api/public', publicFeaturesRoutes);
 app.use('/api/public', brandingRoutes);
+app.use('/api/platform/billing', authenticate, platformAdminOnly, createPlatformBillingRouter());
 app.use('/api/platform', authenticate, platformAdminOnly, platformRoutes);
 // Parent-school chat authenticates both parent identities and school memberships;
 // the router establishes tenant context only after checking the relevant link.
