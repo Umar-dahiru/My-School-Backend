@@ -60,28 +60,33 @@ async function assertSchoolIdentity(req, schoolId) {
   }
 }
 
+export function assertParentSchoolChatAccess(access, user, { write = false } = {}) {
+  if (access.state === 'missing' || ['read_only', 'suspended'].includes(access.state) || access.tierLevel < CHAT_REQUIRED_TIER) {
+    const message = user?.isParent || user?.role === 'parent'
+      ? 'This feature is paused. Contact the school.'
+      : user?.role === 'teacher'
+        ? "Your school's subscription has ended. Please ask your school admin."
+        : 'Parent-school chat is paused until the school renews its subscription.';
+    throw httpError(402, message, { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
+  }
+  if (write && !access.writeAllowed) {
+    const message = user?.isParent || user?.role === 'parent'
+      ? 'This feature is paused. Contact the school.'
+      : user?.role === 'teacher'
+        ? "Your school's subscription has ended. Please ask your school admin."
+        : "Your school's subscription is read-only. Renew to restore changes.";
+    throw httpError(402, message, { code: 'SUBSCRIPTION_READ_ONLY' });
+  }
+  return access;
+}
+
 async function withSchoolAccess(req, schoolId, callback, { write = false } = {}) {
   await assertSchoolIdentity(req, schoolId);
   return runWithTenantContext(
     schoolId,
     async () => {
       const access = await subscriptionAccess.load({ user: { schoolId } });
-      if (access.state === 'missing' || ['read_only', 'suspended'].includes(access.state) || access.tierLevel < CHAT_REQUIRED_TIER) {
-        const message = req.user?.isParent
-          ? 'This feature is paused. Contact the school.'
-          : req.user?.role === 'teacher'
-            ? "Your school's subscription has ended. Please ask your school admin."
-            : 'Parent-school chat is paused until the school renews its subscription.';
-        throw httpError(402, message, { code: 'SUBSCRIPTION_FEATURE_PAUSED' });
-      }
-      if (write && !access.writeAllowed) {
-        const message = req.user?.isParent
-          ? 'This feature is paused. Contact the school.'
-          : req.user?.role === 'teacher'
-            ? "Your school's subscription has ended. Please ask your school admin."
-            : "Your school's subscription is read-only. Renew to restore changes.";
-        throw httpError(402, message, { code: 'SUBSCRIPTION_READ_ONLY' });
-      }
+      assertParentSchoolChatAccess(access, req.user, { write });
       return callback();
     },
     req.user?.isParent ? null : req.user.id,
