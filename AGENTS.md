@@ -90,3 +90,15 @@
 - Use only clearly labelled TEST records in the dev database for tests; never use real parent/student data.
 - The current schema has no office_admin role and parent_accounts.status is global across schools. These are open product questions in PROGRESS.md; do not invent a role or implement ambiguous disable/enable semantics.
 - Add every new or changed parent route to the route authorization matrix and test guessed foreign-school IDs. No claim of completion without Phase E evidence.
+
+
+## Subscription renewal and expiry rules (owner-approved 31 December 2026)
+
+- Follow docs/SUBSCRIPTION_AUDIT.md, docs/NEXTECH_SMS_ROLE_PERMISSION_MATRIX.md and PROGRESS.md. Keep all work on dev; never touch Git main.
+- Compute subscription lifecycle in src/utils/subscriptionLifecycle.js from stored trial/period dates, using Africa/Lagos. Do not add competing status calculations. The lifecycle is trial, active, due_soon (7 days before period end), grace (14 full days after period end, all existing features still work), then read_only.
+- Read-only and manual suspension must never lock a school out of its own data. Preserve safe school reads, published results, exports where available, parent published-result reads and public QR verification. Block writes with HTTP 402 and stable top-level error codes; never turn an entitlement denial into HTTP 500.
+- Tier 2 and Tier 3 features are paused after the read-only transition. Parents receive “This feature is paused. Contact the school.” Teachers receive “Your school's subscription has ended. Please ask your school admin.” Do not show billing prices to parents or teachers.
+- Expiry, downgrade, suspension and plan changes must never delete school data, photos, chat messages, published results or QR verification tokens. A downgrade applies at renewal and changes entitlement only.
+- School admins can create invoice/payment-submission records but cannot confirm payments. Only platform admins may confirm, extend trial, change plan, suspend or reactivate; require audit entries and confirmation in the UI.
+- Keep invoice price/student-count snapshots immutable. New students after invoice creation are billed in the next term. Bank details and WhatsApp proof contact live in src/config/billingSettings.js, one owner-maintained block. Do not add proof upload or online payment without approval.
+- Lifecycle reminders are in-app only on the existing scheduled Worker cron. Brevo Free currently allows 300 email sends/day shared across transactional and marketing; do not consume this quota for lifecycle reminders without explicit owner approval. No new Worker, database, paid service or dependency.
