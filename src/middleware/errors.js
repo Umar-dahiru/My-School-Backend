@@ -9,6 +9,7 @@ export function httpError(status, message, details) {
 
   error.status = status;
   error.details = details;
+  error.publicCode = typeof details?.code === 'string' ? details.code : null;
 
   return error;
 }
@@ -128,6 +129,7 @@ export function errorHandler(error, req, res, _next) {
   return res.status(status).json({
     error: status === 500 ? 'Something went wrong on the server.' : error.message,
     ...(requestId ? { requestId } : {}),
+    ...(error.publicCode ? { code: error.publicCode } : {}),
     details: error.details,
   });
 }
