@@ -33,7 +33,7 @@ test('parent list and detail routes are school-scoped and paginated', () => {
   assert.match(parentLinks, /getPagination\(req, 50\)/);
   assert.match(parentLinks, /search_student\.full_name ilike/);
   assert.match(parentLinks, /where l\.school_id = \$1 and l\.parent_id = \$2/);
-  assert.match(parentLinks, /activity_logs where school_id = \$1 and user_id = \$2/);
+  assert.match(parentLinks, /from activity_logs where school_id = \$1 and \(user_id = \$2 or details like \$3 or details like \$4\)/);
   assert.match(parentLinks, /last_sign_in_at as/);
 });
 
