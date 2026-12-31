@@ -7,6 +7,7 @@ import { SqlFilter, getPagination } from '../utils/filters.js';
 import { generateSchoolCode, isValidSchoolCode, normalizeSchoolCode } from '../utils/schoolCode.js';
 import { amountsMatchToMinorUnit, toMinorUnits } from '../utils/money.js';
 import { normalizeHostname } from '../utils/schoolDomain.js';
+import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
 
 export function createPlatformRouter(dependencies = {}) {
   const {
