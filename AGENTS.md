@@ -75,6 +75,18 @@
 - Parent chat access requires an approved parent-to-student link in the same school. Parents may contact the linked child's class teacher or the school office only; no parent-to-parent or student-account chat.
 - A teacher may access only conversations addressed to that teacher for an assigned class. School admins handle school-office conversations; they do not have blanket access to teacher conversations. Platform admins have no routine chat access.
 - Chat messages are plain text, at most 2,000 characters, stored in Neon with a 90-day retention period. Do not add attachments or message-deletion controls. Every route must be represented in the role/authorization matrix.
-- Durable Object relay, polling fallback, reporting, blocking, quiet hours, unread badge and scheduled cleanup are later stages; do not mark them complete until implemented and tested.
+- Parent-school chat stages 1–4 are implemented on the existing Worker/Neon/SQLite Durable Object infrastructure. Do not claim full live end-to-end verification until the parent, assigned teacher, office and other-class teacher test flow passes.
 - Gemini and all external AI calls remain disabled. Do not send student, parent, class, marks, attendance or behaviour data to any external model or service.
-- The local report-comment bank is a separate, offline feature. Do not add or enable any comment wording until the owner approves the complete sentence list. Build comments from independently validated academic, attendance and behaviour categories; omit unavailable parts and do not generate suggestions when marks are missing.
+- The local report-comment bank is a separate, offline feature. The owner approved the wording on 31 December 2026, with “below what is expected” retained. It is implemented in React behind a switch that is OFF by default. Preserve independently validated academic, attendance and behaviour categories; omit unavailable parts and do not generate suggestions when marks are missing.
+
+
+## Parent Portal and Admin Parents scope (31 December 2026)
+
+- Follow docs/PARENT_PORTAL_AUDIT.md in both repositories and the phase order in PROGRESS.md. Work on dev only.
+- Parent Portal data must be fetched only for the authenticated parent and approved child links in the selected school. Never expose draft/unpublished results, other families, staff private contact details, or cross-school records.
+- Keep parent UI mobile-first, plain-language, low-data and accessible: 360px/390px layouts, 16px minimum text, 44px tap targets, visible focus, no horizontal overflow, explicit loading/empty/error/retry states.
+- Admin parent-management routes must be school-scoped and audited. Teacher access, if added, is read-only and limited to parents of students in assigned classes. Platform admins must continue to use existing platform tools.
+- Use existing APIs, database tables, storage and entitlements where possible. No new Workers, databases, paid services or dependencies without approval. Do not delete parent/student records or routes used by clients.
+- Use only clearly labelled TEST records in the dev database for tests; never use real parent/student data.
+- The current schema has no office_admin role and parent_accounts.status is global across schools. These are open product questions in PROGRESS.md; do not invent a role or implement ambiguous disable/enable semantics.
+- Add every new or changed parent route to the route authorization matrix and test guessed foreign-school IDs. No claim of completion without Phase E evidence.
