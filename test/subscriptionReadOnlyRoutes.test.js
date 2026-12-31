@@ -32,7 +32,7 @@ async function start(role = 'admin') {
       return {
         id: '22222222-2222-4222-8222-222222222222',
         status: 'active',
-        tierCode: 'tier_2',
+        tierCode: 'tier_3',
         endsAt: '2027-01-15T23:00:00.000Z',
         graceEndsAt: '2027-01-29T23:00:00.000Z',
         tierAvailabilityStatus: 'live',
