@@ -44,6 +44,7 @@ async function start(role = 'admin') {
   app.use((req, _res, next) => { req.user = { id: '33333333-3333-4333-8333-333333333333', role, schoolId: SCHOOL_ID }; next(); });
   app.use('/api', access.requireSubscriptionAccess(), access.requireTier(1));
   for (const [method, path] of WRITES) app[method](path, (_req, res) => res.json({ ok: true }));
+  app.get('/api/subscription/access', (req, res) => res.json({ state: req.subscription.state, tierLevel: req.subscription.tierLevel }));
   app.get('/api/students', (_req, res) => res.json({ ok: true, data: [] }));
   app.get('/api/reports/class/:classId/data', (_req, res) => res.json({ ok: true, published: true }));
   app.get('/api/parent-links/requests', access.requireTier(2), (_req, res) => res.json({ ok: true }));
@@ -75,6 +76,9 @@ test('every inventoried school write route returns stable HTTP 402 in read-only 
 test('read-only keeps Tier 1 viewing and published result data available', async (t) => {
   const api = await start();
   t.after(() => api.close());
+  const access = await api.request('/api/subscription/access');
+  assert.equal(access.status, 200);
+  assert.equal(access.body.state, 'read_only');
   assert.equal((await api.request('/api/students')).status, 200);
   assert.equal((await api.request('/api/reports/class/' + FOREIGN_ID + '/data')).status, 200);
 });
@@ -107,4 +111,13 @@ test('public QR verification and parent published-result routes are mounted befo
   const subscriptionGate = source.indexOf("app.use('/api', authenticate, requireSchoolMembership, academicCoordinatorReadOnly, requireSubscriptionAccess, requireTier(1))");
   assert.ok(verificationMount >= 0 && verificationMount < subscriptionGate);
   assert.ok(parentAuthMount >= 0 && parentAuthMount < subscriptionGate);
+  const parentSource = await readFile(new URL('../src/routes/parentAuth.js', import.meta.url), 'utf8');
+  for (const path of ["router.get('/parent-students/:studentId/results/periods'", "router.get('/parent-students/:studentId/results'"]) {
+    const start = parentSource.indexOf(path);
+    assert.ok(start >= 0, path + ' exists');
+    const next = parentSource.indexOf('\n  router.', start + path.length);
+    const route = parentSource.slice(start, next < 0 ? undefined : next);
+    assert.match(route, /getApprovedParentChild/);
+    assert.doesNotMatch(route, /assertParentTier2FeatureAvailable/);
+  }
 });
