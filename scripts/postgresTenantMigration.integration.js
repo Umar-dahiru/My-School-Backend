@@ -72,6 +72,7 @@ const migrationPaths = [
   '../../migrations/20261214_parent_accounts_and_password_resets.sql',
   '20261231_parent_link_unlink_status.sql',
   '20261231_parent_last_sign_in.sql',
+  '20261231_parent_email_change.sql',
   '../../migrations/20261220_profile_pictures.sql',
   '../../migrations/20261226_parent_school_profiles_worker_grants.sql',
   '20261225_nextech_refresh_sessions.sql',
@@ -128,6 +129,8 @@ async function main() {
     assert.match(unlinkConstraint.rows[0]?.definition || '', /unlinked/, 'The additive unlink status must be accepted without deleting relationship rows.');
     const parentLastSignIn = await client.query("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'parent_accounts' and column_name = 'last_sign_in_at'");
     assert.equal(parentLastSignIn.rowCount, 1, 'Parent last sign-in must be stored on the existing parent account table.');
+    const parentEmailChange = await client.query("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'parent_email_verifications' and column_name in ('purpose', 'target_email')");
+    assert.equal(parentEmailChange.rowCount, 2, 'Parent email-change verification must reuse the existing verification table.');
         const phoneFormats = await client.query(
       "select normalize_ng_mobile_phone($1) as local, normalize_ng_mobile_phone($2) as international, normalize_ng_mobile_phone($3) as bare_international",
       ['0803 123 4567', '+234 803 123 4567', '2348031234567'],
