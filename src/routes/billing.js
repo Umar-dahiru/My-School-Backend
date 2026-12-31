@@ -4,6 +4,7 @@ import { query as defaultQuery, queryOne as defaultQueryOne, currentTenantId as 
 import { requireRole } from '../middleware/auth.js';
 import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
 import { BILLING_SETTINGS } from '../config/billingSettings.js';
+import { lagosDateParts } from '../utils/subscriptionLifecycle.js';
 import { httpError } from '../middleware/errors.js';
 import { calculateTierQuote } from '../utils/tierBilling.js';
 
@@ -232,6 +233,9 @@ export function createBillingRouter(dependencies = {}) {
       throw httpError(409, 'This quote has expired. Calculate a new quote before creating an invoice.');
     }
     if (!quote.periodEndDate) throw httpError(409, 'The school closing date is required before creating an invoice.');
+    const today = lagosDateParts(now());
+    const todayText = [today.year, String(today.month).padStart(2, '0'), String(today.day).padStart(2, '0')].join('-');
+    if (quote.periodEndDate < todayText) throw httpError(409, 'The configured term has already ended. Update Report Settings to the current term before creating an invoice.');
     const school = await queryOne('select school_code as "schoolCode" from schools where id = $1', [tenantId]);
     if (!school?.schoolCode) throw httpError(409, 'The school payment reference is not configured.');
     const sequence = await queryOne("select nextval('subscription_invoice_number_seq')::bigint as value");
