@@ -139,6 +139,16 @@ The following route entries describe the current implemented backend boundary. T
 | GET /api/auth/parent-students | 401 | Own approved children in requested school | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET/POST /api/auth/parent-students/:studentId/photo | 401 | Own approved child; photo entitlement on | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET/POST/DELETE /api/auth/parent-profile-photo | 401 | Own parent-school profile; write requires Tier 3 and upload toggle on POST | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST /api/auth/parent-resend-verification | Public rate-limited | Public | Public | Public | Public | Public | Public | Public |
+| POST /api/auth/parent-change-password | 401 | Own parent identity; current password required | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST /api/auth/parent-update-phone | 401 | Own parent identity; current password required | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST /api/auth/parent-request-email-change | 401 | Own parent identity; current password + new-email verification | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST /api/auth/parent-confirm-email-change | 401 | Own parent identity; one-time code | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-students/:studentId/notices | 401 | Own approved child; class/audience filtered | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-students/:studentId/attendance | 401 | Own approved child; attendance entitlement | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-students/:studentId/results/periods | 401 | Own approved child; only approved/published periods | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-students/:studentId/results | 401 | Own approved child; report approval rules; QR only when configured + entitled | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET /api/auth/parent-school-info | 401 | Own linked school information only | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET /api/parent-links/requests | 401 | 403 | 403 | 403 | Own school, Tier 2 | Not currently a distinct role | 403 | 403 |
 | PATCH /api/parent-links/:id/decision | 401 | 403 | 403 | 403 | Own school pending request, Tier 2; audited | Not currently a distinct role | 404 for foreign-school ID | 403 |
 | GET /api/parent-links/class-parents | 401 | 403 | Assigned-class approved parents; name/contact only | Assigned-class approved parents; name/contact only | Own school all approved parents | Not currently a distinct role | 403 | 403 |
