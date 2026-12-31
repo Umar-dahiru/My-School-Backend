@@ -241,6 +241,7 @@ export function createBillingRouter(dependencies = {}) {
     if (!quote.periodEndDate) throw httpError(409, 'The school closing date is required before creating an invoice.');
     const today = lagosDateParts(now());
     const todayText = [today.year, String(today.month).padStart(2, '0'), String(today.day).padStart(2, '0')].join('-');
+    if (quote.periodEndDate < quote.termStartDate) throw httpError(409, 'The configured term closing date must be on or after its start date.');
     if (quote.periodEndDate < todayText) throw httpError(409, 'The configured term has already ended. Update Report Settings to the current term before creating an invoice.');
     const school = await queryOne('select school_code as "schoolCode" from schools where id = $1', [tenantId]);
     if (!school?.schoolCode) throw httpError(409, 'The school payment reference is not configured.');
