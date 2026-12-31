@@ -167,9 +167,27 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - [ ] Create a separate production environment with its own production configuration, secrets and database. Confirm the production app cannot accidentally use the development database or development credentials.
 - [ ] If I have a payment card and approve the storage cost, move student and profile photos from the current storage to a private R2 bucket. Keep access private and serve photos only through authorized application requests. If there is no card or no approval, keep the existing storage for now.
 
+## 1. What I must test
+
+- [ ] Use a dedicated dev test school to exercise trial, due-soon, grace and read-only; test the exact boundary dates with the controllable-clock suite.
+- [ ] Verify every inventoried school write group returns HTTP 402 with a stable code in read-only; verify safe school reads, export/print/download, parent published results and public QR verification remain available.
+- [ ] Test parent/teacher/school-admin denial of payment confirmation and successful Platform Admin confirmation, receipt creation and school notification.
+- [ ] Test cross-school guessed student, invoice, notification and parent-child IDs; confirm they return no foreign data.
+- [ ] Test the trial extension once-only rule, scheduled downgrade, suspend/reactivate and late payment term extension.
+- [ ] Verify reminder notices at 7 days, due date, grace start and read-only using the controllable clock.
+
+## 2. What must be done before first real school
+
+- [ ] Fill the bank name, account name, account number and WhatsApp contact in `src/config/billingSettings.js`; deploy the settings change to dev and verify the payment instructions.
+- [ ] Complete the dedicated test-school walkthrough with school admin, teacher and linked parent accounts; verify direct refresh and browser console on the deployed React app.
+- [ ] Confirm the school's report-period start/closing dates before issuing an invoice. Verify the student-count and price snapshot and next-term billing behavior.
+- [ ] Independently verify a real bank transfer before using Platform Admin payment confirmation. Do not treat “I have paid” as proof of payment.
+- [ ] Do not onboard a real school until tenant isolation, read-only safe access, QR verification, parent published results and receipt/notification flows have been checked manually.
+
 ## 3. What can wait
 
 - [ ] Build the private payment-proof upload and download feature when the billing workflow is ready.
+- [ ] Add online card checkout and lifecycle email reminders only after owner approval and a sustainable free/paid service decision.
 - [ ] Consider stricter worldwide rate limiting if the current Cloudflare per-location limits are not enough.
 - [ ] Add stronger account lockout rules after launch requirements are clear.
 - [ ] Expand academic_coordinator permissions only after the school defines exactly what this role should be allowed to change.
