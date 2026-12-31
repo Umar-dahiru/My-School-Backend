@@ -85,9 +85,6 @@ export function createSubscriptionAccess(dependencies = {}) {
         const access = req.subscription || await load(req);
         req.subscription = access;
 
-        if (access.state === 'suspended' && requiredLevel > 1) {
-          return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
-        }
         if (access.state === 'missing' || access.tierLevel < 1) {
           return next(billingError(req, 'SUBSCRIPTION_REQUIRED', 'A school subscription is required. Contact Nextech support.'));
         }
@@ -97,7 +94,10 @@ export function createSubscriptionAccess(dependencies = {}) {
         if (access.tierLevel < requiredLevel) {
           return next(billingError(req, 'SUBSCRIPTION_TIER_REQUIRED', 'This feature is not included in the current school plan.'));
         }
-        if (access.state === 'read_only' && !SAFE_METHODS.has(req.method.toUpperCase())) {
+        if (['read_only', 'suspended'].includes(access.state) && requiredLevel > 1) {
+          return next(billingError(req, 'SUBSCRIPTION_FEATURE_PAUSED', 'This feature is paused. Renew your subscription to restore it.'));
+        }
+        if (['read_only', 'suspended'].includes(access.state) && !SAFE_METHODS.has(req.method.toUpperCase())) {
           return next(billingError(req, 'SUBSCRIPTION_READ_ONLY', 'Your school's subscription is read-only. Renew to restore changes.'));
         }
         return next();
