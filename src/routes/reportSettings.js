@@ -51,7 +51,7 @@ export const reportCardSettingsSchema = z.object({
 }).strict();
 
 const REPORT_CARD_DEFAULT_SHOW = Object.fromEntries(REPORT_SHOW_KEYS.map(key => [key, key === 'verificationPhoto' ? false : true]));
-function defaultReportCardSettings(levels = []) {
+export function defaultReportCardSettings(levels = []) {
   return {
     version: 1,
     designByLevel: Object.fromEntries(levels.map(level => [reportLevelKey(level), 'classic-green-sample'])),
