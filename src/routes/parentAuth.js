@@ -18,6 +18,7 @@ import { FEATURE_KEYS } from '../utils/featureKeys.js';
 import { approvedOnly } from '../utils/approval.js';
 import { visibleText } from '../utils/richHtml.js';
 import { buildBrowserReportPayload, attachReportVerificationUrls } from './reports.js';
+import { defaultReportCardSettings } from './reportSettings.js';
 import { logActivity } from '../utils/activity.js';
 import { assertParentCanAddStudentPhoto, assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
@@ -751,7 +752,9 @@ router.get('/parent-students/:studentId/results', authenticate, async (req, res)
     const payload = await buildBrowserReportPayload(input.classId, input.year, input.term);
     const student = payload.students.find(item => item.student.id === req.params.studentId);
     if (!student) throw httpError(404, 'No published result is available for this child and term.');
-    const qrAllowed = Boolean(payload.meta?.reportSettings?.show?.verificationQr)
+    const savedSettings = await queryOne('select settings from report_card_settings where school_id = $1', [input.schoolId]);
+    const reportCardSettings = savedSettings?.settings || defaultReportCardSettings([payload.meta.class.level]);
+    const qrAllowed = Boolean(reportCardSettings?.show?.verificationQr)
       && await hasActiveFeature(FEATURE_KEYS.RESULT_QR_VERIFICATION);
     if (qrAllowed) {
       await attachReportVerificationUrls([student], {
@@ -763,7 +766,7 @@ router.get('/parent-students/:studentId/results', authenticate, async (req, res)
         baseUrl: config.frontendUrl || (req.protocol + '://' + req.get('host')),
       });
     }
-    return { student, meta: payload.meta, qrAvailable: qrAllowed };
+    return { student, meta: payload.meta, reportCardSettings, qrAvailable: qrAllowed };
   });
   res.json({ data });
 });
