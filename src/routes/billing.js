@@ -2,9 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query as defaultQuery, queryOne as defaultQueryOne, currentTenantId as defaultCurrentTenantId } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
-import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
+import { resolveSubscriptionLifecycle, lagosDateParts } from '../utils/subscriptionLifecycle.js';
 import { BILLING_SETTINGS } from '../config/billingSettings.js';
-import { lagosDateParts } from '../utils/subscriptionLifecycle.js';
 import { httpError } from '../middleware/errors.js';
 import { calculateTierQuote } from '../utils/tierBilling.js';
 
@@ -226,11 +225,11 @@ export function createBillingRouter(dependencies = {}) {
     const tenantId = schoolId();
     const quote = await queryOne(
       `select id, school_id as "schoolId", tier_id as "tierId", academic_year as "academicYear",
-              term, term_start_date as "termStartDate", period_end_date as "periodEndDate",
+              term, term_start_date::text as "termStartDate", period_end_date::text as "periodEndDate",
               student_count as "studentCount", price_per_student_kobo as "pricePerStudentKobo",
               minimum_invoice_kobo as "minimumInvoiceKobo", total_kobo as "totalKobo",
               status, expires_at as "expiresAt", invoice_number as "invoiceNumber",
-              payment_reference as "paymentReference", due_date as "dueDate", issued_at as "issuedAt"
+              payment_reference as "paymentReference", due_date::text as "dueDate", issued_at as "issuedAt"
          from billing_quotes where id = $1 and school_id = $2`,
       [input.quoteId, tenantId]
     );
@@ -255,7 +254,7 @@ export function createBillingRouter(dependencies = {}) {
               due_date = term_start_date, issued_at = now()
         where id = $3 and school_id = $4 and status = 'quoted'
         returning id, tier_id as "tierId", academic_year as "academicYear", term,
-                  term_start_date as "termStartDate", period_end_date as "periodEndDate",
+                  term_start_date::text as "termStartDate", period_end_date::text as "periodEndDate",
                   student_count as "studentCount", price_per_student_kobo as "pricePerStudentKobo",
                   minimum_invoice_kobo as "minimumInvoiceKobo", total_kobo as "totalKobo",
                   status, invoice_number as "invoiceNumber", payment_reference as "paymentReference",
