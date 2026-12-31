@@ -80,8 +80,8 @@ router.get('/parents/:parentId', async (req, res) => {
       [req.user.schoolId, parentId]
     ),
     query(
-      "select id, user_name as \"userName\", role, action, details, created_at as \"createdAt\" from activity_logs where school_id = $1 and user_id = $2 order by created_at desc limit 50",
-      [req.user.schoolId, parentId]
+      "select id, user_name as \"userName\", role, action, details, created_at as \"createdAt\" from activity_logs where school_id = $1 and (user_id = $2 or details like $3 or details like $4) order by created_at desc limit 50",
+      [req.user.schoolId, parentId, '%parentId=' + parentId + '%', '%parentAccountId=' + parentId + '%']
     ),
   ]);
   res.json({ data: { ...parent, links: links.rows, activity: activity.rows } });
