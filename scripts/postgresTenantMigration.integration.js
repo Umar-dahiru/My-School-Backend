@@ -2012,7 +2012,8 @@ async function main() {
         const routeProbes = [];
         for (const [file, prefix, access] of routeMounts) {
           const source = await readFile(path.join(root, 'src/routes', file), 'utf8');
-          const routerAdminOnly = /router\.use\(\s*adminOnly(?:\s*,|\s*\))/.test(source);
+          const routerAdminOnlyMatch = /router\.use\(\s*adminOnly(?:\s*,|\s*\))/.exec(source);
+          const routerAdminOnlyIndex = routerAdminOnlyMatch ? routerAdminOnlyMatch.index : -1;
           const pattern = /router\.(get|post|put|patch|delete)\s*\(\s*(['"])([^'"]+)\2/g;
           let match;
           while ((match = pattern.exec(source)) !== null) {
@@ -2021,7 +2022,7 @@ async function main() {
             const header = source.slice(match.index, headerEnd < 0 ? match.index + 240 : headerEnd);
             routeProbes.push({
               file, prefix, access, method: match[1].toUpperCase(), routeTemplate,
-              routeAdminOnly: routerAdminOnly || /\badminOnly\b/.test(header),
+              routeAdminOnly: /\badminOnly\b/.test(header) || (routerAdminOnlyIndex >= 0 && match.index > routerAdminOnlyIndex),
             });
           }
         }
