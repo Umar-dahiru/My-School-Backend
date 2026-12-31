@@ -14,6 +14,10 @@ import { buildParentVerificationEmail, buildParentPasswordResetEmail } from '../
 import { currentProfilePhotoStorage } from '../utils/profilePhotoStorage.js';
 import { currentStudentPhotoStorage } from '../utils/studentPhotoStorage.js';
 import { hasActiveFeature } from '../utils/featureAccess.js';
+import { FEATURE_KEYS } from '../utils/featureKeys.js';
+import { approvedOnly } from '../utils/approval.js';
+import { visibleText } from '../utils/richHtml.js';
+import { buildBrowserReportPayload, attachReportVerificationUrls } from './reports.js';
 import { logActivity } from '../utils/activity.js';
 import { assertParentCanAddStudentPhoto, assertParentStudentPhotoEligibility, saveStudentPhotoIfEmpty } from '../utils/parentStudentPhoto.js';
 import { FEATURE_TIER_LEVELS } from '../utils/featureAccess.js';
@@ -664,5 +668,126 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
   return res.json({ ok: true, hasPhoto: false });
 });
 
+
+async function getApprovedParentChild(parentId, schoolId, studentId) {
+  const child = await queryOne(
+    'select s.id, s.full_name as name, s.class_id as "classId", c.name as "className", c.level from parent_student_links l join students s on s.school_id = l.school_id and s.id = l.student_id join classes c on c.school_id = s.school_id and c.id = s.class_id where l.school_id = $1 and l.parent_id = $2 and l.student_id = $3 and l.status = $4',
+    [schoolId, parentId, studentId, 'approved']
+  );
+  if (!child) throw httpError(404, 'This child is not linked to your account in this school.');
+  return child;
+}
+
+router.get('/parent-students/:studentId/notices', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
+  const data = await runWithTenantContext(input.schoolId, async () => {
+    const child = await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
+    const { rows } = await query(
+      "select a.id, a.title, a.body, a.body_format as \"bodyFormat\", a.audience, a.pinned, a.created_at as \"createdAt\", a.expires_at as \"expiresAt\", c.name as \"className\" from announcements a left join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and a.kind = 'announcement' and (a.expires_at is null or a.expires_at > now()) and (a.audience = 'parents_all' or (a.audience = 'parents_level' and a.level = $2) or (a.audience = 'parents_class' and a.class_id = $3)) order by a.pinned desc, a.created_at desc limit 100",
+      [input.schoolId, child.level, child.classId]
+    );
+    return rows.map(row => ({ ...row, body: visibleText(row.body || '') }));
+  });
+  res.json({ data });
+});
+
+router.get('/parent-students/:studentId/attendance', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
+  const data = await runWithTenantContext(input.schoolId, async () => {
+    const child = await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
+    if (!(await hasActiveFeature(FEATURE_KEYS.ATTENDANCE))) {
+      return { available: false, reason: 'not_in_plan', child: { id: child.id, name: child.name, className: child.className } };
+    }
+    const period = await queryOne(
+      'select s.academic_year as "academicYear", s.current_term as term, rp.term_begins as "termBegins", rp.school_closes as "schoolCloses" from settings s left join report_periods rp on rp.school_id = $1 and rp.academic_year = s.academic_year and rp.term = s.current_term where s.school_id = $1',
+      [input.schoolId]
+    );
+    if (!period?.termBegins || !period?.schoolCloses) {
+      return { available: false, reason: 'dates_not_set', child: { id: child.id, name: child.name, className: child.className }, period };
+    }
+    const totals = await queryOne(
+      "select count(*) filter (where status = 'present')::int as present, count(*) filter (where status = 'absent')::int as absent, count(*) filter (where status = 'late')::int as late, count(*) filter (where status = 'excused')::int as excused from attendance where school_id = $1 and student_id = $2 and attendance_date between $3 and $4",
+      [input.schoolId, child.id, period.termBegins, period.schoolCloses]
+    );
+    const counted = totals.present + totals.absent + totals.late;
+    return {
+      available: true,
+      child: { id: child.id, name: child.name, className: child.className },
+      period,
+      ...totals,
+      attendanceRate: counted ? Math.round(((totals.present + totals.late) / counted) * 100) : null,
+    };
+  });
+  res.json({ data });
+});
+
+router.get('/parent-students/:studentId/results/periods', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
+  const data = await runWithTenantContext(input.schoolId, async () => {
+    await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
+    const settings = await queryOne('select require_approval as "requireApproval" from settings where school_id = $1', [input.schoolId]);
+    const { rows } = await query(
+      "select distinct a.class_id as \"classId\", c.name as \"className\", a.academic_year as year, a.term from assessments a join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and a.student_id = $2 and " + approvedOnly('a', '$3') + " order by a.academic_year desc, case a.term when 'Third Term' then 3 when 'Second Term' then 2 else 1 end desc",
+      [input.schoolId, req.params.studentId, Boolean(settings?.requireApproval)]
+    );
+    return rows;
+  });
+  res.json({ data });
+});
+
+router.get('/parent-students/:studentId/results', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({
+    schoolId: z.string().uuid(),
+    classId: z.string().uuid(),
+    year: z.string().trim().min(4).max(20),
+    term: z.enum(['First Term', 'Second Term', 'Third Term']),
+  }).parse(req.query);
+  const data = await runWithTenantContext(input.schoolId, async () => {
+    await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
+    const payload = await buildBrowserReportPayload(input.classId, input.year, input.term);
+    const student = payload.students.find(item => item.student.id === req.params.studentId);
+    if (!student) throw httpError(404, 'No published result is available for this child and term.');
+    const qrAllowed = Boolean(payload.meta?.reportSettings?.show?.verificationQr)
+      && await hasActiveFeature(FEATURE_KEYS.RESULT_QR_VERIFICATION);
+    if (qrAllowed) {
+      await attachReportVerificationUrls([student], {
+        classId: input.classId,
+        year: input.year,
+        term: input.term,
+        schoolName: payload.meta.school.name,
+        className: payload.meta.class.name,
+        baseUrl: config.frontendUrl || (req.protocol + '://' + req.get('host')),
+      });
+    }
+    return { student, meta: payload.meta, qrAvailable: qrAllowed };
+  });
+  res.json({ data });
+});
+
+router.get('/parent-school-info', authenticate, async (req, res) => {
+  if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
+  const input = z.object({ schoolId: z.string().uuid() }).parse(req.query);
+  const data = await runWithTenantContext(input.schoolId, async () => {
+    const link = await queryOne(
+      'select 1 from parent_student_links where school_id = $1 and parent_id = $2 limit 1',
+      [input.schoolId, req.user.id]
+    );
+    if (!link) throw httpError(404, 'This school is not linked to your Parent Portal account.');
+    const [school, contact] = await Promise.all([
+      queryOne('select school_name as "schoolName", short_name as "shortName", address, principal, academic_year as "academicYear", current_term as "currentTerm" from settings where school_id = $1', [input.schoolId]),
+      queryOne('select phone, email, motto from report_header where school_id = $1', [input.schoolId]),
+    ]);
+    const term = school ? await queryOne(
+      'select term_begins as "termBegins", school_closes as "schoolCloses", next_term_begins as "nextTermBegins", notice from report_periods where school_id = $1 and academic_year = $2 and term = $3',
+      [input.schoolId, school.academicYear, school.currentTerm]
+    ) : null;
+    return { school, contact, term };
+  });
+  res.json({ data });
+});
 
 export default router;
