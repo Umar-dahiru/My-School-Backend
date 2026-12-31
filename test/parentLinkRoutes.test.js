@@ -25,3 +25,29 @@ test('school link decisions are tenant-scoped, final and audited', () => {
   assert.match(parentLinks, /logActivity\(req\.user, 'Parent link request ' \+ input\.decision/);
   assert.match(app, /app\.use\('\/api\/parent-links', parentLinkRoutes\)/);
 });
+
+test('parent list and detail routes are school-scoped and paginated', () => {
+  assert.match(parentLinks, /router\.get\('\/parents'/);
+  assert.match(parentLinks, /getPagination\(req, 50\)/);
+  assert.match(parentLinks, /search_student\.full_name ilike/);
+  assert.match(parentLinks, /where l\.school_id = \$1 and l\.parent_id = \$2/);
+  assert.match(parentLinks, /activity_logs where school_id = \$1 and user_id = \$2/);
+  assert.match(parentLinks, /runWithPlatformContext\(\(\) => queryOne/);
+});
+
+test('teachers receive only assigned-class parent contact records', () => {
+  const teacherRoute = parentLinks.slice(0, parentLinks.indexOf('router.use(adminOnly'));
+  assert.match(teacherRoute, /router\.get\('\/class-parents', requireRole\('admin', 'teacher'\)/);
+  assert.match(teacherRoute, /c\.class_teacher_id = \$3/);
+  assert.match(teacherRoute, /teacher_assignments/);
+  assert.match(teacherRoute, /l\.status = 'approved'/);
+});
+
+test('manual link and unlink actions preserve records and write audit entries', () => {
+  assert.match(parentLinks, /router\.post\('\/parents\/\:parentId\/links'/);
+  assert.match(parentLinks, /router\.patch\('\/parents\/\:parentId\/links\/\:linkId\/unlink'/);
+  assert.match(parentLinks, /status = 'unlinked'/);
+  assert.match(parentLinks, /logActivity\(req\.user, 'Parent linked to student'/);
+  assert.match(parentLinks, /logActivity\(req\.user, 'Parent-child link removed'/);
+  assert.doesNotMatch(parentLinks, /delete from parent_student_links/i);
+});
