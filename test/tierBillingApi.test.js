@@ -73,7 +73,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
         studentCountAtBilling: 0, currency: 'NGN',
       };
       if (sql.includes('from settings')) return { academicYear: '2026/2027', term: 'First Term' };
-      if (sql.includes('from report_periods')) return { termStartDate: '2026-09-01' };
+      if (sql.includes('from report_periods')) return { termStartDate: '2026-09-01', periodEndDate: '2026-12-18' };
       if (sql.includes('from student_enrollment_baselines')) return { baselineDate: '2026-08-31' };
       if (sql.includes('from student_enrollment_events')) return { studentCount };
       if (sql.includes('insert into billing_quotes')) return {
@@ -152,7 +152,8 @@ test('quote derives tenant and enrolled student count from authenticated server 
   const insert = db.calls.find((call) => call.sql.includes('insert into billing_quotes'));
   assert.equal(insert.params[0], SCHOOL_ID);
   assert.equal(insert.params[4], '2026-09-01');
-  assert.equal(insert.params[5], 100);
+  assert.equal(insert.params[5], '2026-12-18');
+  assert.equal(insert.params[6], 100);
 });
 
 test('quote rejects client-supplied tenant, student count or amount', async (t) => {
