@@ -684,7 +684,7 @@ router.get('/parent-students/:studentId/notices', authenticate, async (req, res)
   const data = await runWithTenantContext(input.schoolId, async () => {
     const child = await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
     const { rows } = await query(
-      "select a.id, a.title, a.body, a.body_format as \"bodyFormat\", a.audience, a.pinned, a.created_at as \"createdAt\", a.expires_at as \"expiresAt\", c.name as \"className\" from announcements a left join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and a.kind = 'announcement' and (a.expires_at is null or a.expires_at > now()) and (a.audience = 'parents_all' or (a.audience = 'parents_level' and a.level = $2) or (a.audience = 'parents_class' and a.class_id = $3)) order by a.pinned desc, a.created_at desc limit 100",
+      "select a.id, a.title, a.body, a.audience, a.pinned, a.created_at as \"createdAt\", a.expires_at as \"expiresAt\", c.name as \"className\" from announcements a left join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and (a.expires_at is null or a.expires_at > now()) and (a.audience = 'parents_all' or (a.audience = 'parents_level' and a.level = $2) or (a.audience = 'parents_class' and a.class_id = $3)) order by a.pinned desc, a.created_at desc limit 100",
       [input.schoolId, child.level, child.classId]
     );
     return rows.map(row => ({ ...row, body: visibleText(row.body || '') }));
