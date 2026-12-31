@@ -5,11 +5,13 @@ import {
   transaction as defaultTransaction,
 } from '../db.js';
 import { httpError } from '../middleware/errors.js';
+import { platformAdminOnly } from '../middleware/auth.js';
 import { resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
 
 export function createPlatformBillingRouter(dependencies = {}) {
   const { query = defaultQuery, transaction = defaultTransaction } = dependencies;
   const router = Router();
+  router.use(platformAdminOnly);
 
   router.get('/', async (_req, res) => {
     const { rows } = await query(
@@ -19,6 +21,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
               ss.starts_at as "startsAt", ss.ends_at as "endsAt",
               ss.grace_ends_at as "graceEndsAt", ss.admin_suspended_at as "adminSuspendedAt",
               ss.admin_suspend_reason as "suspendReason", ss.amount_due_kobo as "amountDueKobo",
+              s.trial_extended_at as "trialExtendedAt",
               ss.pending_tier_id as "pendingTierId",
               t.code as "tierCode", t.name as "tierName",
               pt.code as "pendingTierCode", pt.name as "pendingTierName"
