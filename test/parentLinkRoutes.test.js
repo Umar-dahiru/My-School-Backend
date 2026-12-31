@@ -77,3 +77,13 @@ test('parent activity uses a safe nullable actor reference and remains searchabl
   assert.match(activity, /parentAccountId=/);
   assert.match(parentLinks, /details like \$3 or details like \$4/);
 });
+
+test('parent account changes require parent authentication and current-password proof', () => {
+  assert.match(parentAuth, /router\.post\('\/parent-change-password', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter/);
+  assert.match(parentAuth, /router\.post\('\/parent-update-phone', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter/);
+  assert.match(parentAuth, /router\.post\('\/parent-request-email-change', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter/);
+  assert.match(parentAuth, /router\.post\('\/parent-confirm-email-change', authenticate, sharedParentAccountChangeLimiter, parentAccountChangeLimiter/);
+  assert.match(parentAuth, /currentPassword: z\.string\(\)\.min\(1\)/);
+  assert.match(parentAuth, /purpose = 'signup'/);
+  assert.match(parentAuth, /purpose = 'email_change'/);
+});
