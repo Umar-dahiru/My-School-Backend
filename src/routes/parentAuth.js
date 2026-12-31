@@ -156,7 +156,7 @@ router.post('/parent-register', sharedParentRecoveryLimiter, signupLimiter, asyn
       )).rows[0];
     }
     await client.query(
-      'update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and used_at is null',
+      "update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and used_at is null",
       [account.id]
     );
     await client.query(
