@@ -138,8 +138,7 @@ export async function authenticateSchoolAdminPlatformAction(req, _res, next) {
   let membership;
   try {
     membership = await runWithTenantContext(payload.schoolId, () => queryOne(
-      'select u.id, u.name, u.email, u.phone, u.status, sm.id as "membershipId", sm.school_id as "schoolId", sm.role as "membershipRole", sm.status as "membershipStatus", s.status as "schoolStatus" from users u join school_memberships sm on sm.user_id = u.id join schools s on s.id = sm.school_id where u.id = $1 and sm.id = $2 and sm.school_id = $3
-          and not exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')',
+      "select u.id, u.name, u.email, u.phone, u.status, sm.id as \"membershipId\", sm.school_id as \"schoolId\", sm.role as \"membershipRole\", sm.status as \"membershipStatus\", s.status as \"schoolStatus\" from users u join school_memberships sm on sm.user_id = u.id join schools s on s.id = sm.school_id where u.id = $1 and sm.id = $2 and sm.school_id = $3 and not exists (select 1 from platform_admins pa where pa.user_id = u.id and pa.status = 'active')",
       [payload.sub, payload.membershipId, payload.schoolId]
     ));
   } catch {
