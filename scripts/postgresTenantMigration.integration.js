@@ -1280,7 +1280,7 @@ async function main() {
       const missingRuntimeTablePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
         "where n.nspname = 'public' and c.relkind = 'r' " +
-        "and c.relname not in ('report_templates', 'report_template_versions', 'parent_school_chat_conversations', 'parent_school_chat_messages', 'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences') " +
+        "and c.relname not in ('report_templates', 'report_template_versions', 'parent_school_chat_conversations', 'parent_school_chat_messages', 'parent_school_chat_blocks', 'parent_school_chat_reports', 'parent_school_chat_preferences', 'school_notifications') " +
         "and not (has_table_privilege(current_user, c.oid, 'SELECT') " +
         "and has_table_privilege(current_user, c.oid, 'INSERT') " +
         "and has_table_privilege(current_user, c.oid, 'UPDATE') " +
@@ -1302,6 +1302,16 @@ async function main() {
         assert.equal(privilege.can_update, true, privilege.relname + ' must accept updates from the Worker runtime.');
         assert.equal(privilege.can_delete, false, privilege.relname + ' must not grant message/conversation deletion.');
       }
+      const noticePrivileges = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
+        "select has_table_privilege(current_user, 'public.school_notifications', 'SELECT') as can_read, " +
+        "has_table_privilege(current_user, 'public.school_notifications', 'INSERT') as can_insert, " +
+        "has_table_privilege(current_user, 'public.school_notifications', 'UPDATE') as can_update, " +
+        "has_table_privilege(current_user, 'public.school_notifications', 'DELETE') as can_delete",
+      ));
+      assert.equal(noticePrivileges.rows[0].can_read, true);
+      assert.equal(noticePrivileges.rows[0].can_insert, true);
+      assert.equal(noticePrivileges.rows[0].can_update, true);
+      assert.equal(noticePrivileges.rows[0].can_delete, false, 'The scheduled Worker must not delete retained subscription notices.');
       const chatCleanupPrivilege = await runtimeDb.runWithTenantContext(schoolAId, () => runtimeDb.query(
         "select has_function_privilege(current_user, 'cleanup_parent_school_chat_expired()', 'EXECUTE') as can_cleanup",
       ));
