@@ -122,6 +122,48 @@ export async function authenticate(req, _res, next) {
   }, membership.id);
 }
 
+// Revalidates a school administrator membership without retaining tenant context
+// in the route handler. This is only for narrowly scoped platform-owned account
+// actions that must cross from a verified school scope to a global parent record.
+export async function authenticateSchoolAdminPlatformAction(req, _res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) throw httpError(401, 'Sign in required.');
+  let payload;
+  try { payload = jwt.verify(token, config.jwtSecret); }
+  catch { throw httpError(401, 'Session expired. Sign in again.'); }
+  if (payload.kind === 'parent' || payload.kind === 'platform_admin' || !payload.schoolId || !payload.membershipId) {
+    throw httpError(403, 'An active school administrator account is required.');
+  }
+  let membership;
+  try {
+    membership = await runWithTenantContext(payload.schoolId, () => queryOne(
+      'select u.id, u.name, u.email, u.phone, u.status, sm.id as "membershipId", sm.school_id as "schoolId", sm.role as "membershipRole", sm.status as "membershipStatus", s.status as "schoolStatus" from users u join school_memberships sm on sm.user_id = u.id join schools s on s.id = sm.school_id where u.id = $1 and sm.id = $2 and sm.school_id = $3',
+      [payload.sub, payload.membershipId, payload.schoolId]
+    ));
+  } catch {
+    throw httpError(503, 'School access verification is temporarily unavailable. Please retry.');
+  }
+  if (!membership || membership.status !== 'active' || membership.membershipStatus !== 'active' || membership.schoolStatus !== 'active') {
+    throw httpError(401, 'Your school account or membership is unavailable.');
+  }
+  if (membership.membershipRole !== 'school_admin') {
+    throw httpError(403, 'Only an active school administrator can manage parent accounts.');
+  }
+  req.user = {
+    id: membership.id,
+    name: membership.name,
+    email: membership.email,
+    phone: membership.phone || '',
+    role: 'admin',
+    membershipRole: membership.membershipRole,
+    membershipId: membership.membershipId,
+    schoolId: membership.schoolId,
+    isPlatformAdmin: false,
+  };
+  return next();
+}
+
 export function requireSchoolMembership(req, _res, next) {
   if (req.user?.isPlatformAdmin || !req.user?.schoolId) {
     return next(httpError(403, 'A school membership is required to access this resource.'));
