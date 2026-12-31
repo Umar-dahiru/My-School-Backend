@@ -270,3 +270,25 @@ This section supersedes the earlier "chat was not built" / "wait for approval" s
 - Latest backend CI on commit `8193de6e` passed: JavaScript validation, Worker bundle validation and disposable PostgreSQL tenant/migration integration all passed. Cloudflare dev deployment on `8193de6e` succeeded.
 - Live parent/teacher/office/other-class end-to-end exchange has not yet been performed. Quiet-hours preferences are stored, but this chat currently has no push/browser notification channel to suppress.
 - No new Worker, database, paid service or package dependency was added. No main branch was touched.
+
+
+## 2026-12-31 — Parent Portal and Admin Parents audit / route foundation
+
+- Phase A source inventories are recorded in docs/PARENT_PORTAL_AUDIT.md in both repositories. The audit found the Parent Dashboard still imports mock parent/school/notification data; child detail, results, attendance, notices, fees placeholder, account and school-information pages are absent; and the admin Parents area contains only the parent-link request queue.
+- Phase B route foundation: parent routes now require a parent session; staff/platform sessions are denied; unauthenticated users are sent through Parent sign-in with the original path/search/hash preserved. Expired parent sessions are cleared and the portal guard returns to sign-in with a clear message.
+- School workspace no longer returns a blank render for a missing session; it redirects to sign-in with the requested location. Platform identities are denied from the school workspace.
+- Admin parent link-request route is explicitly guarded in the React app for school administrators. A shared 404 page and retryable React error boundary are in place.
+- Backend parent-school-link requests now have a five-per-hour local IP limiter and reuse the existing Cloudflare parent-login rate-limit binding under a separate key prefix; no new binding or service was added.
+- A parent link request may refresh an existing pending request, but cannot reset an approved or rejected decision. Such attempts return 409 and require the future explicit unlink workflow.
+- School approval/decline now writes an activity_logs entry. The route permission matrix has a Parent Portal route inventory section.
+- Backend CI passed on 9c0ed888; Cloudflare dev Worker deployment passed on 9c0ed888. Frontend CI on 6a44433a is being verified; Render deployment status is pending verification.
+- No parent/student test records or database changes were made. No external service calls, paid services, new Workers, databases or dependencies were added.
+
+### Open product questions — keep working on independent tasks
+
+1. The current school_memberships role constraint permits school_admin, teacher and academic_coordinator only. There is no office_admin role. Confirm whether office staff should become a distinct role, and if so the exact parent-management permissions. Until decided, do not grant office access by guessing.
+2. parent_accounts.status is global across schools, while the admin Parents area is school-scoped. Confirm whether “disable parent access” means suspend the global parent account (affects every school) or disable access only in the current school. Do not implement disable/enable until this is resolved.
+
+### LATER
+
+Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent-to-parent chat, paid infrastructure, and platform-admin cross-school parent management outside existing platform tools.
