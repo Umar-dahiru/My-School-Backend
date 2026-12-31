@@ -156,7 +156,7 @@ router.post('/parent-register', sharedParentRecoveryLimiter, signupLimiter, asyn
       )).rows[0];
     }
     await client.query(
-      'update parent_email_verifications set used_at = now() where parent_id = $1 and used_at is null',
+      'update parent_email_verifications set used_at = now() where parent_id = $1 and purpose = 'signup' and used_at is null',
       [account.id]
     );
     await client.query(
@@ -231,7 +231,7 @@ router.post('/parent-verify-email', sharedParentResetLimiter, verifyLimiter, asy
          join parent_email_verifications v on v.parent_id = p.id
         where lower(p.email) = $1 and p.status = 'pending'
           and p.email_verified_at is null and v.code_hash = $2
-          and v.used_at is null and v.expires_at > now() and v.attempts < $3
+          and v.purpose = 'signup' and v.used_at is null and v.expires_at > now() and v.attempts < $3
         order by v.created_at desc limit 1 for update of v`,
       [email, codeHash, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
     )).rows[0];
@@ -239,7 +239,7 @@ router.post('/parent-verify-email', sharedParentResetLimiter, verifyLimiter, asy
       await client.query(
         `update parent_email_verifications v set attempts = attempts + 1
           from parent_accounts p where v.parent_id = p.id and lower(p.email) = $1
-          and v.used_at is null and v.expires_at > now() and v.attempts < $2`,
+          and v.purpose = 'signup' and v.used_at is null and v.expires_at > now() and v.attempts < $2`,
         [email, PARENT_EMAIL_VERIFICATION_POLICY.maxAttempts]
       );
       return null;
