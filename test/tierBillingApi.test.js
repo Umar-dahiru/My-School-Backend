@@ -65,6 +65,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
     },
     async queryOne(sql, params = []) {
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
+      if (sql.includes('pending_tier_id')) return null;
       if (/from tiers\s+where id = \$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
       if (sql.includes('from school_subscriptions ss')) return {
         id: '66666666-6666-4666-8666-666666666666',
