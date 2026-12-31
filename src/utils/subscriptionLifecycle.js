@@ -35,6 +35,46 @@ export function addLagosCalendarDays(value, days) {
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days, -1));
 }
 
+
+function dateOnly(value) {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value || '').slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) throw new TypeError('A valid school term date is required.');
+  return text;
+}
+
+function addDateOnlyDays(value, days) {
+  const [year, month, day] = dateOnly(value).split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+}
+
+// A payment confirmed late must still activate immediately and grant the full
+// paid term. A future invoice end is used as-is; otherwise extend from the
+// later of the existing period end and the confirmation instant.
+export function resolvePaidSubscriptionPeriod({ termStartDate, periodEndDate, currentPeriodEnd = null, now = new Date() }) {
+  const nowMs = timestamp(now);
+  if (nowMs == null) throw new TypeError('A valid current time is required.');
+  const startDate = dateOnly(termStartDate);
+  const endDate = dateOnly(periodEndDate);
+  const startMs = Date.parse(startDate + 'T00:00:00.000Z');
+  const endMs = Date.parse(endDate + 'T00:00:00.000Z');
+  if (endMs < startMs) throw new TypeError('The school term end date must not precede its start date.');
+  const durationDays = Math.max(1, Math.round((endMs - startMs) / DAY_MS) + 1);
+  const invoiceEndExclusive = lagosMidnightUtc(addDateOnlyDays(endDate, 1)).getTime();
+  const existingEnd = timestamp(currentPeriodEnd);
+  const baseEnd = Math.max(existingEnd ?? nowMs, nowMs);
+  const endsAt = invoiceEndExclusive > baseEnd
+    ? invoiceEndExclusive
+    : baseEnd + durationDays * DAY_MS;
+  return {
+    startsAt: iso(nowMs),
+    endsAt: iso(endsAt),
+    graceEndsAt: iso(endsAt + 14 * DAY_MS),
+    durationDays,
+  };
+}
+
 export function resolveSubscriptionLifecycle(subscription, now = new Date()) {
   if (!subscription) {
     return { state: 'read_only', tierCode: null, tierLevel: 0, writeAllowed: false, daysLeft: 0, readOnlyAt: null };
