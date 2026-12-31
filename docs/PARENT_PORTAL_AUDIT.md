@@ -82,7 +82,7 @@ Parent-school chat routes remain in the chat-specific section of `docs/NEXTECH_S
 1. **Office role:** the current membership model has no `office_admin` role. Do not grant office parent-management access by guessing.
 2. **Disable/enable:** `parent_accounts.status` is global across schools. The UI labels a suspended account as global, but no disable/enable action is implemented. Confirm whether the requested action should suspend the global parent account or disable access only in one school.
 3. **Student photo school setting:** the existing `allow_parent_profile_photos` setting clearly gates a parent's own profile photo. The student-photo helper currently checks Tier 3 but has no separate parent-upload setting. Confirm whether the same setting should also gate parent-uploaded student photos.
-4. **Dev database target:** repository migrations for `last_sign_in_at` and email-change fields are additive and included in the disposable PostgreSQL test sequence. The Neon project has no branch literally named `dev`; do not apply these migrations to the default Neon `main` branch. Confirm the active dev database branch before applying.
+4. **Dev database target (resolved 31 December 2026):** the existing Cloudflare dev Worker’s Hyperdrive binding points to the sole current development database, Neon project `Nextech SMS Cloudflare`, database `nextech_sms`, Neon branch label `main`. This is not the Git `main` branch; under `AGENTS.md`, it is the current development database and contains test data. No separate Neon branch/database was created. The additive chat Stage 4, parent last-sign-in and parent email-change migrations were applied transactionally and verified.
 5. Parent result, attendance, notices and school-info endpoints have source-level tests but still need real dev test-account verification. No real parent/student data was used.
 6. Parent notice counts on the home page are available notices, not read/unread state. The app does not yet store parent notice-read markers.
 
@@ -91,8 +91,15 @@ Parent-school chat routes remain in the chat-specific section of `docs/NEXTECH_S
 - Source-level tests were added for parent routes, link state transitions, activity logging, account actions, child scoping and admin actions.
 - Backend CI run [53044909676](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53044909676) passed all three jobs on commit `e7ce29c31a194b88cb4db72ebf2dc2b34ff2353d`; Cloudflare dev deployment run [53044909699](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53044909699) passed.
 - Frontend CI run [53044915355](https://github.com/Umar-dahiru/My-school-frontend/actions/runs/53044915355) passed on commit `83eb3ca3c36ccf6686acbf175b7262ca21479c7d`; Render deployment `dep-dcrd09brjlhs73f9m8vg` is live.
-- No database schema was applied to Neon, no test parent/student records were created, and no email provider or other outside service was called in this continuation.
+- At the time of this source-audit snapshot, no database schema had been applied and no test parent/student records had been created. The later 31 December database-reconciliation entry in `PROGRESS.md` supersedes the database status; no parent/student test records or email-provider calls were made.
 - A full dedicated parent identity/guessed-ID matrix and authenticated browser verification remain required before Phase E can be marked complete.
 - The exact additive migration files are `sql/migrations/20261231_parent_last_sign_in.sql` and `sql/migrations/20261231_parent_email_change.sql`; they are in the PostgreSQL integration sequence.
 
 LATER: automated SMS/WhatsApp notifications, fee collection/payment processing, student accounts, parent-to-parent messaging, paid infrastructure, and platform-admin cross-school parent management outside existing platform tools.
+
+
+## 31 December 2026 — Development database reconciliation
+
+The current dev Worker’s actual Hyperdrive target was verified rather than inferred from branch names. The existing Neon `main` branch is the backing database for the development Worker; it is the only current database under the development-only project rules in `AGENTS.md`. No new branch or database was created.
+
+The approved additive chat Stage 4 and parent-account migrations were applied in one transaction. Verification confirmed all five chat tables, tenant RLS policies on the three Stage 4 tables, both read-marker columns, the parent sign-in column, both email-change columns, and the retention cleanup function. The cleanup function returned zero; no chat rows were present or deleted. The full authenticated browser/role matrix remains outstanding.
