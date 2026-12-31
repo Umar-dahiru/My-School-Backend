@@ -259,3 +259,5 @@ export function createPlatformBillingRouter(dependencies = {}) {
     res.json(result);
   });
 
+  return router;
+}
