@@ -35,12 +35,14 @@ export const PARENT_AUTH_RATE_LIMIT_OPTIONS = Object.freeze({
   signup: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   verify: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   login: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
+  link: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   forgot: Object.freeze({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
   reset: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator }),
 });
 const signupLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.signup);
 const verifyLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.verify);
 const loginLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.login);
+const parentLinkLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.link);
 const signupSchema = z.object({
   fullName: z.string().trim().min(2).max(150),
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
@@ -64,6 +66,7 @@ const DUMMY_PARENT_HASH = '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinva
 const forgotLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.forgot);
 const resetLimiter = rateLimit(PARENT_AUTH_RATE_LIMIT_OPTIONS.reset);
 const sharedParentLoginLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-login');
+const sharedParentLinkLimiter = cloudflareRateLimit('PARENT_LOGIN_SHARED_LIMITER', 'parent-school-link');
 const sharedParentRecoveryLimiter = cloudflareRateLimit('AUTH_RECOVERY_SHARED_LIMITER', 'parent-recovery');
 const sharedParentResetLimiter = cloudflareRateLimit('AUTH_RESET_SHARED_LIMITER', 'parent-reset');
 const forgotSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()) });
@@ -224,7 +227,7 @@ router.post('/parent-login', sharedParentLoginLimiter, loginLimiter, async (req,
   res.json({ token, user: { id: parent.id, name: parent.full_name, email: parent.email, phone: parent.phone, role: 'parent' } });
 });
 
-router.post('/parent-school-link', authenticate, async (req, res) => {
+router.post('/parent-school-link', authenticate, sharedParentLinkLimiter, parentLinkLimiter, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = parentLinkSchema.parse(req.body);
   const parent = await runWithPlatformContext(() => queryOne(
@@ -280,12 +283,13 @@ router.post('/parent-school-link', authenticate, async (req, res) => {
       `insert into parent_student_links (school_id, student_id, parent_id, relationship, status, requested_at, reviewed_at, reviewed_by, review_note)
         values ($1, $2, $3, $4, 'pending', now(), null, null, null)
         on conflict (school_id, student_id, parent_id)
-        do update set relationship = excluded.relationship, status = 'pending',
-          requested_at = now(), reviewed_at = null, reviewed_by = null, review_note = null
+        do update set relationship = excluded.relationship, requested_at = now()
+          where parent_student_links.status = 'pending'
         returning id, status, requested_at as "requestedAt"`,
       [school.id, student.id, parent.id, input.relationship]
     );
   });
+  if (!result) throw httpError(409, 'A decision already exists for this child. Contact the school if the link needs to be changed.');
   res.status(201).json({ ...result, school: { id: school.id, name: school.name, schoolCode: school.school_code } });
 });
 
