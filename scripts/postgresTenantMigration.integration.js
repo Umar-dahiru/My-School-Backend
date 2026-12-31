@@ -79,6 +79,7 @@ const migrationPaths = [
   '20261225_nextech_unique_user_phones.sql',
   '20261230_parent_school_chat_stage1.sql',
   '20261230_parent_school_chat_stage4.sql',
+  '20261231_parent_school_chat_revoke_worker_delete.sql',
 ];
 
 const tenantTables = [
