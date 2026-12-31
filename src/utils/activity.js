@@ -11,9 +11,11 @@ export async function logActivity(user, action, details = '', db = null) {
   }
 
   const executor = db || { query };
+  const isParentActor = user?.isParent === true;
+  const actorDetails = isParentActor ? ['parentAccountId=' + user.id, details].filter(Boolean).join('; ') : details;
   await executor.query(
     `insert into activity_logs (school_id, user_id, user_name, role, action, details)
      values ($1, $2, $3, $4, $5, $6)`,
-    [schoolId, user.id, user.name, user.membershipRole || user.role, action, details]
+    [schoolId, isParentActor ? null : user.id, user.name, user.membershipRole || user.role || 'parent', action, actorDetails]
   );
 }
