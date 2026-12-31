@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { query, queryOne, transaction, runWithPlatformContext } from '../db.js';
+import { query, queryOne, transaction } from '../db.js';
 import { adminOnly, requireRole } from '../middleware/auth.js';
 import { requireTier } from '../middleware/tierAccess.js';
 import { httpError } from '../middleware/errors.js';
@@ -70,11 +70,11 @@ router.get('/parents', async (req, res) => {
 router.get('/parents/:parentId', async (req, res) => {
   const parentId = z.string().uuid().parse(req.params.parentId);
   const parent = await queryOne(
-    "select p.id, p.full_name as \"name\", p.email, p.phone, p.status, p.created_at as \"createdAt\" from parent_accounts p where p.id = $1 and exists (select 1 from parent_student_links l where l.school_id = $2 and l.parent_id = p.id)",
+    "select p.id, p.full_name as \"name\", p.email, p.phone, p.status, p.created_at as \"createdAt\", p.last_sign_in_at as \"lastSignInAt\" from parent_accounts p where p.id = $1 and exists (select 1 from parent_student_links l where l.school_id = $2 and l.parent_id = p.id)",
     [parentId, req.user.schoolId]
   );
   if (!parent) throw httpError(404, 'Parent not found in this school.');
-  const [links, activity, signIn] = await Promise.all([
+  const [links, activity] = await Promise.all([
     query(
       "select l.id, l.student_id as \"studentId\", st.full_name as \"studentName\", st.admission_no as \"admissionNumber\", c.name as \"className\", l.relationship, l.status, l.requested_at as \"requestedAt\", l.reviewed_at as \"reviewedAt\", l.review_note as \"reviewNote\" from parent_student_links l join students st on st.school_id = l.school_id and st.id = l.student_id join classes c on c.school_id = st.school_id and c.id = st.class_id where l.school_id = $1 and l.parent_id = $2 order by l.requested_at desc",
       [req.user.schoolId, parentId]
@@ -83,12 +83,8 @@ router.get('/parents/:parentId', async (req, res) => {
       "select id, user_name as \"userName\", role, action, details, created_at as \"createdAt\" from activity_logs where school_id = $1 and user_id = $2 order by created_at desc limit 50",
       [req.user.schoolId, parentId]
     ),
-    runWithPlatformContext(() => queryOne(
-      'select max(coalesce(last_used_at, created_at)) as "lastSignInAt" from auth_refresh_sessions where parent_id = $1',
-      [parentId]
-    )),
   ]);
-  res.json({ data: { ...parent, lastSignInAt: signIn?.lastSignInAt || null, links: links.rows, activity: activity.rows } });
+  res.json({ data: { ...parent, links: links.rows, activity: activity.rows } });
 });
 
 router.post('/parents/:parentId/links', async (req, res) => {
