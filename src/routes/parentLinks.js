@@ -21,22 +21,32 @@ router.get('/class-parents', requireRole('admin', 'teacher'), requireTier(2), as
 router.use(adminOnly, requireTier(2));
 
 router.get('/requests', async (req, res) => {
-  const result = await query(
-    `select l.id, l.student_id as "studentId", st.full_name as "studentName",
-            st.admission_no as "admissionNumber", c.name as "className",
-            l.parent_id as "parentId", p.full_name as "parentName",
-            exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto",
-            p.email as "parentEmail", p.phone as "parentPhone",
-            l.relationship, l.status, l.requested_at as "requestedAt"
-       from parent_student_links l
-       join students st on st.id = l.student_id and st.school_id = l.school_id
-       join classes c on c.id = st.class_id and c.school_id = l.school_id
-       join parent_accounts p on p.id = l.parent_id
-      where l.school_id = $1
-      order by case when l.status = 'pending' then 0 else 1 end, l.requested_at desc`,
-    [req.user.schoolId]
+  const { page, limit, offset } = getPagination(req, 50);
+  const input = z.object({
+    q: z.string().trim().max(120).optional(),
+    status: z.enum(['pending', 'approved', 'rejected', 'unlinked']).optional(),
+  }).parse(req.query);
+  const params = [req.user.schoolId];
+  const conditions = ['l.school_id = $1'];
+  if (input.status) {
+    params.push(input.status);
+    conditions.push('l.status = $' + params.length);
+  }
+  if (input.q) {
+    params.push('%' + input.q + '%');
+    const index = params.length;
+    conditions.push('(p.full_name ilike $' + index + ' or p.email ilike $' + index + ' or p.phone ilike $' + index + ' or st.full_name ilike $' + index + ')');
+  }
+  const where = conditions.join(' and ');
+  const count = await queryOne(
+    'select count(*)::int as total from parent_student_links l join parent_accounts p on p.id = l.parent_id join students st on st.school_id = l.school_id and st.id = l.student_id where ' + where,
+    params
   );
-  res.json({ data: result.rows });
+  const { rows } = await query(
+    'select l.id, l.student_id as "studentId", st.full_name as "studentName", st.admission_no as "admissionNumber", c.name as "className", l.parent_id as "parentId", p.full_name as "parentName", exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto", p.email as "parentEmail", p.phone as "parentPhone", l.relationship, l.status, l.requested_at as "requestedAt", l.reviewed_at as "reviewedAt", l.review_note as "reviewNote" from parent_student_links l join students st on st.id = l.student_id and st.school_id = l.school_id join classes c on c.id = st.class_id and c.school_id = l.school_id join parent_accounts p on p.id = l.parent_id where ' + where + ' order by case when l.status = ' + "'pending'" + ' then 0 else 1 end, l.requested_at desc limit ' + limit + ' offset ' + offset,
+    params
+  );
+  res.json({ data: rows, total: count.total, page, limit });
 });
 
 // Searchable, paginated parents who have a relationship record in this school.
