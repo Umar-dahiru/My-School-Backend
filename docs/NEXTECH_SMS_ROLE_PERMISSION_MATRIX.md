@@ -171,3 +171,45 @@ The following route entries describe the current implemented backend boundary. T
 - Teacher read-only access is exposed through GET /api/parent-links/class-parents before the admin-only router guard. It returns only approved parents connected to the teacher's assigned classes; it must not inherit admin parent-management routes.
 
 - Parent relationship status includes additive `unlinked`. It preserves the row and its audit history. A parent may submit a new request after an administrator explicitly unlinks the relationship; approved/rejected decisions cannot be overwritten by a new request.
+
+
+## Subscription renewal and expiry — route authorization matrix
+
+The subscription lifecycle is date-derived in one place. In trial, active and due-soon states, normal permissions continue. Grace lasts 14 days after the paid/trial period end and remains fully writable. In read-only, ordinary school GET/HEAD/OPTIONS requests remain available; school writes return HTTP 402 with a stable subscription code. Tier 2 and Tier 3 feature routes are paused in read-only. A manual platform suspension also preserves safe reads.
+
+| Method / path | Unauthenticated | Parent | Teacher | School admin | Platform admin | Read-only behavior / tenant boundary |
+|---|---|---|---|---|---|---|
+| POST /api/auth/login, /api/auth/forgot-password, /api/auth/reset-password | Public rate-limited / token-gated | N/A | Public / token-gated | Public / token-gated | Platform identity uses separate login | Always available; no billing details in reset responses |
+| GET /api/billing/subscription, /history, /tiers | 401 | 403 | 403 | Own school only | 403 | Available to school admin so renewal remains possible |
+| POST /api/billing/quote | 401 | 403 | 403 | Own school only | 403 | Available; quote snapshots term-start student count and current price |
+| GET /api/billing/payment-instructions, /invoices | 401 | 403 | 403 | Own school only | 403 | Available in every lifecycle state |
+| POST /api/billing/invoices | 401 | 403 | 403 | Own school quote only | 403 | Available in every lifecycle state; guessed invoice ID from another school returns 404 |
+| POST /api/billing/invoices/:invoiceId/paid | 401 | 403 | 403 | Own school invoice only | 403 | Available in every lifecycle state; records waiting confirmation only; cannot activate a subscription |
+| GET /api/billing/notifications | 401 | 403 | 403 | Own admin notifications only | 403 | Available; tenant and recipient scoped |
+| POST /api/billing/notifications/:notificationId/read | 401 | 403 | 403 | Own notification only | 403 | Available; another school's notification ID returns 404 |
+| GET /api/platform/billing | 403 | 403 | 403 | 403 | Platform billing queue | Platform admin only |
+| POST /api/platform/billing/payments/:paymentId/confirm | 403 | 403 | 403 | 403 | Confirm waiting payment, issue receipt, activate paid term | Only platform admin; teacher, parent and school admin are denied before transaction |
+| POST /api/platform/billing/schools/:schoolId/trial-extension | 403 | 403 | 403 | 403 | One-time, 1–14 day extension | Platform admin only; school is locked and action audited |
+| PATCH /api/platform/billing/schools/:schoolId/plan | 403 | 403 | 403 | 403 | Schedule plan for next confirmed renewal | Platform admin only; does not immediately remove data |
+| POST /api/platform/billing/schools/:schoolId/suspend, /reactivate | 403 | 403 | 403 | 403 | Suspend or reactivate | Platform admin only; each action requires reason and audit entry; suspension retains safe reads |
+| GET /api/reports/class/:classId/data, /student/:id/data | 401 | 403 | Existing school roles | Own school | 403 | Safe report viewing/printing remains available; report approval rules still apply |
+| GET /api/auth/parent-students/:studentId/results/periods and /results | 401 | Own approved child only | 403 | 403 | 403 | Published results remain available after expiry; guessed child IDs from another school return 404 |
+| GET /api/verify/:token and /verify/:token | Public | Public | Public | Public | Public | Existing QR verification remains public and is never revoked by subscription expiry |
+| POST /api/students, PUT/DELETE /api/students/:id, POST /api/students/import | 401 | 403 | 403 | Own school | 403 | HTTP 402 SUBSCRIPTION_READ_ONLY; foreign student IDs remain tenant-scoped |
+| POST /api/teachers, PUT/PATCH/DELETE /api/teachers/:id | 401 | 403 | 403 | Own school | 403 | HTTP 402 SUBSCRIPTION_READ_ONLY |
+| PUT /api/assessments/bulk, PUT /api/results/draft, POST /api/results/submit, /review, /correct | 401 | 403 | Assigned teacher permissions | Own school | 403 | HTTP 402 SUBSCRIPTION_READ_ONLY |
+| PUT /api/attendance/bulk, POST /api/attendance/requests, PATCH /api/attendance/requests/:id, PUT /api/term-attendance/sheet, POST /api/term-attendance/submit, PATCH /api/term-attendance/review | 401 | 403 | Assigned class permissions | Own school | 403 | HTTP 402 SUBSCRIPTION_READ_ONLY |
+| POST /api/announcements, DELETE /api/announcements/:id, PUT /api/settings | 401 | 403 | 403 | Own school | 403 | HTTP 402 SUBSCRIPTION_READ_ONLY |
+| POST /api/students/:id/photo, DELETE /api/students/:id/photo, POST/DELETE /api/profile-photos/* | 401 | 403 | Existing role rules | Own school | 403 | Tier 3 writes return HTTP 402 SUBSCRIPTION_FEATURE_PAUSED in read-only; stored photo objects are not deleted |
+| /api/parent-school-chat/* writes and Tier 2 reads | 401 | Own approved child/conversation | Assigned conversation | Office conversation | 403 | Tier 2 chat is paused in read-only; grace remains fully available; no messages are deleted |
+
+### Read-only and no-data-loss rules
+
+- The shared subscription middleware runs before school workspace routes. It permits safe methods for the base school data in read-only and blocks write methods with HTTP 402 and a stable top-level code.
+- Tier 2 and Tier 3 routes have an additional tier-level check; they return SUBSCRIPTION_FEATURE_PAUSED after read-only even for GET requests.
+- Parent published-result endpoints are intentionally outside the school workspace middleware and continue to verify the authenticated parent, approved link, school ID and student ID. Notices, attendance, chat and photo features are paused separately.
+- Public QR verification is mounted before the subscription middleware. Expiry never changes a verification token or its status.
+- School billing is admin-only and bypasses the lifecycle write gate so renewal can proceed. Payment submission creates a pending-review record; it does not activate a plan.
+- Platform billing is protected by platformAdminOnly in the application mount and inside the billing router. Every mutation requires a reason or explicit confirmation in the Platform Admin screen and writes platform_audit_logs.
+- Tenant-scoped queries must include school_id. Guessed invoice, notification, child, student, conversation or payment identifiers from another school must not reveal data; school-side lookups return 404.
+- No expiry, downgrade, suspension, or plan change deletes school records, photos, reports, chat history or QR verification tokens.
