@@ -80,7 +80,7 @@ test('Tier 1 subscription cannot access Tier 2 routes', async (t) => {
   t.after(() => api.close());
   const response = await api.request('/tier2', 'GET');
   assert.equal(response.status, 402);
-  assert.match(response.body.error, /higher subscription tier/i);
+  assert.match(response.body.error, /not included in the current school plan/i);
 });
 
 test('grace period permits reads and writes for all fourteen days', async (t) => {
@@ -130,7 +130,7 @@ test('Tier 2 cannot access Tier 3 routes and receives an upgrade message', async
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 402);
-  assert.match(response.body.error, /higher subscription tier/i);
+  assert.match(response.body.error, /not included in the current school plan/i);
 });
 
 test('Tier 3 in development grants Tier 3 route access', async (t) => {
@@ -146,7 +146,7 @@ test('Tier 3 routes remain closed while lifecycle status is coming soon', async 
   t.after(() => api.close());
   const response = await api.request('/tier3', 'GET');
   assert.equal(response.status, 402);
-  assert.match(response.body.error, /not available yet/i);
+  assert.match(response.body.error, /not available on the current plan/i);
 });
 
 test('subscription lookup uses the authenticated school ID, not a request parameter', async (t) => {
