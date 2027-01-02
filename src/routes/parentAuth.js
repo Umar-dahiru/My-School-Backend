@@ -570,7 +570,7 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
        from parent_student_links l
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
-       join classes c on c.id = st.class_id and c.school_id = l.school_id
+       left join classes c on c.id = st.class_id and c.school_id = l.school_id
       left join lateral (
         select ss.status, ss.trial_ends_at, ss.grace_ends_at, ss.ends_at,
                ss.admin_suspended_at, t.code as tier_code,
@@ -592,8 +592,9 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
       graceEndsAt: link.graceEndsAt,
       endsAt: link.endsAt,
       tierCode: link.tierCode,
+      adminSuspendedAt: link.adminSuspendedAt,
     }))
-    .map(({ subscriptionStatus, trialEndsAt, graceEndsAt, endsAt, tierCode, ...link }) => link);
+    .map(({ subscriptionStatus, trialEndsAt, graceEndsAt, endsAt, adminSuspendedAt, tierCode, tierAvailabilityStatus, ...link }) => link);
   res.json({ data: visibleLinks });
 });
 
@@ -760,7 +761,7 @@ router.get('/parent-students', authenticate, async (req, res) => {
             s.photo_path is not null as "hasPhoto", c.name as "className"
        from parent_student_links l
        join students s on s.school_id = l.school_id and s.id = l.student_id
-       join classes c on c.school_id = s.school_id and c.id = s.class_id
+       left join classes c on c.school_id = s.school_id and c.id = s.class_id
       where l.school_id = $1 and l.parent_id = $2 and l.status = 'approved'
       order by s.full_name`,
     [schoolId, req.user.id]
@@ -925,7 +926,7 @@ router.delete('/parent-profile-photo', authenticate, async (req, res) => {
 async function getApprovedParentChild(parentId, schoolId, studentId) {
   const safeStudentId = z.string().uuid().parse(studentId);
   const child = await queryOne(
-    'select s.id, s.full_name as name, s.class_id as "classId", c.name as "className", c.level from parent_student_links l join students s on s.school_id = l.school_id and s.id = l.student_id join classes c on c.school_id = s.school_id and c.id = s.class_id where l.school_id = $1 and l.parent_id = $2 and l.student_id = $3 and l.status = $4',
+    'select s.id, s.full_name as name, s.class_id as "classId", c.name as "className", c.level from parent_student_links l join students s on s.school_id = l.school_id and s.id = l.student_id left join classes c on c.school_id = s.school_id and c.id = s.class_id where l.school_id = $1 and l.parent_id = $2 and l.student_id = $3 and l.status = $4',
     [schoolId, parentId, safeStudentId, 'approved']
   );
   if (!child) throw httpError(404, 'This child is not linked to your account in this school.');
@@ -986,7 +987,7 @@ router.get('/parent-students/:studentId/results/periods', authenticate, async (r
     await getApprovedParentChild(req.user.id, input.schoolId, req.params.studentId);
     const settings = await queryOne('select require_approval as "requireApproval" from settings where school_id = $1', [input.schoolId]);
     const { rows } = await query(
-      "select distinct a.class_id as \"classId\", c.name as \"className\", a.academic_year as year, a.term from assessments a join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and a.student_id = $2 and " + approvedOnly('a', '$3') + " order by a.academic_year desc, case a.term when 'Third Term' then 3 when 'Second Term' then 2 else 1 end desc",
+      "select distinct a.class_id as \"classId\", c.name as \"className\", a.academic_year as year, a.term from assessments a left join classes c on c.school_id = a.school_id and c.id = a.class_id where a.school_id = $1 and a.student_id = $2 and " + approvedOnly('a', '$3') + " order by a.academic_year desc, case a.term when 'Third Term' then 3 when 'Second Term' then 2 else 1 end desc",
       [input.schoolId, req.params.studentId, Boolean(settings?.requireApproval)]
     );
     return rows;
