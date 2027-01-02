@@ -220,7 +220,7 @@ router.post('/schools/:schoolId/conversations', async (req, res) => {
       `select st.id, st.class_id as "classId", sm.user_id as "classTeacherId"
          from parent_student_links l
          join students st on st.school_id = l.school_id and st.id = l.student_id
-         join classes c on c.school_id = st.school_id and c.id = st.class_id
+         left join classes c on c.school_id = st.school_id and c.id = st.class_id
          left join school_memberships sm on sm.school_id = c.school_id and sm.user_id = c.class_teacher_id
           and sm.status = 'active' and sm.role = 'teacher'
         where l.school_id = $1 and l.student_id = $2
