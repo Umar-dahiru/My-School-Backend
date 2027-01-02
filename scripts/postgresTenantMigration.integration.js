@@ -309,6 +309,16 @@ async function main() {
     assert.equal(legacySchool.rows.length, 1, 'Legacy settings must provision exactly one tenant.');
     const legacySchoolId = legacySchool.rows[0].id;
 
+    const directoryPolicy = await client.query(
+      `select public_directory_enabled as enabled,
+              has_column_privilege('nextech_worker','public.schools','public_directory_enabled','UPDATE') as can_toggle,
+              has_column_privilege('nextech_worker','public.schools','name','UPDATE') as can_rename
+         from schools where id = $1`,
+      [legacySchoolId],
+    );
+    assert.deepEqual(directoryPolicy.rows[0], { enabled: false, can_toggle: true, can_rename: false },
+      'School directory must be private by default and runtime may update only the opt-in flag.');
+
     const refreshSessionSecurity = await client.query(
       `select c.relrowsecurity as rls_enabled,
               c.relforcerowsecurity as rls_forced,
