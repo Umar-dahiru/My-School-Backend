@@ -10,7 +10,7 @@ const USER_ID = '22222222-2222-4222-8222-222222222222';
 const TIER_ID = '33333333-3333-4333-8333-333333333333';
 const SNAPSHOT_ID = '44444444-4444-4444-8444-444444444444';
 
-async function start({ baselineDate, termStartDate, snapshot = null, enrollmentCount = 0 }) {
+async function start({ baselineDate, termStartDate, snapshot = null, enrollmentCount = 0, outstanding = null }) {
   const calls = [];
   const app = express();
   app.use(express.json());
@@ -27,6 +27,7 @@ async function start({ baselineDate, termStartDate, snapshot = null, enrollmentC
     queryOne: async (sql, params) => {
       calls.push({ kind: 'queryOne', sql, params });
       if (/select pending_tier_id as "pendingTierId" from school_subscriptions/i.test(sql)) return null;
+      if (sql.includes('from billing_quotes')) return outstanding;
       if (sql.includes('from tiers')) {
         return {
           id: TIER_ID, code: 'tier_1', name: 'Tier 1',
@@ -107,5 +108,36 @@ test('quotes fail closed when a pre-baseline term has no approved snapshot', asy
   const response = await api.quote();
   assert.equal(response.status, 409);
   assert.match(response.body.error, /Platform Admin must approve an enrollment snapshot/i);
+  assert.equal(api.calls.some((call) => call.sql.includes('insert into billing_quotes')), false);
+});
+
+
+test('reuses an existing invoice for the same school term and tier', async (t) => {
+  const existing = {
+    quoteId: '55555555-5555-4555-8555-555555555555',
+    tierId: TIER_ID,
+    academicYear: '2026/2027',
+    term: 'First Term',
+    termStartDate: '2026-12-10',
+    periodEndDate: '2027-01-31',
+    enrollmentSource: 'event_history',
+    studentCount: 17,
+    pricePerStudentKobo: 20000,
+    minimumInvoiceKobo: 3000000,
+    totalKobo: 3000000,
+    expiresAt: '2026-12-15T12:30:00.000Z',
+    invoiceNumber: 'NXT-INV-2026-000001',
+  };
+  const api = await start({
+    baselineDate: '2026-12-01',
+    termStartDate: '2026-12-10',
+    enrollmentCount: 17,
+    outstanding: existing,
+  });
+  t.after(() => api.close());
+  const response = await api.quote();
+  assert.equal(response.status, 200);
+  assert.equal(response.body.quoteId, existing.quoteId);
+  assert.equal(response.body.invoiceNumber, existing.invoiceNumber);
   assert.equal(api.calls.some((call) => call.sql.includes('insert into billing_quotes')), false);
 });
