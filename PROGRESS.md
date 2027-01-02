@@ -177,7 +177,7 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - Repeated `GET /api/platform/schools` requests were traced to an unstable parsed user object in the Platform Operations effect dependency. Frontend now memoizes the platform user to prevent repeated refreshes.
 - Separate Cloudflare errors remain outside this billing fix: student photo-filter requests (`photoStatus=has_photo`) returned 500 because a SQL filter condition had no placeholder; the daily `0 3 * * *` scheduled task failed on 1 and 2 January with a Neon connection-creation timeout. These were not changed as part of the billing work.
 - Backend CI [53271680540](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53271680540) and Cloudflare dev deployment [53271680556](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53271680556) passed on commit `51992d0675cd0d53b7cc72f0b52da92720c4ba28`.
-- **Still required:** fill `src/config/billingSettings.js` with approved bank and WhatsApp details, then perform an authenticated end-to-end test of school invoice creation, payment submission and Platform Admin confirmation. Do not confirm the existing test submissions.
+- Billing settings now read private Cloudflare Worker variables, not hard-coded source values. **Still required:** configure `BILLING_BANK_NAME`, `BILLING_ACCOUNT_NAME`, `BILLING_ACCOUNT_NUMBER` and `BILLING_WHATSAPP_NUMBER` in Worker Variables and Secrets, then perform an authenticated end-to-end test of school invoice creation, payment submission and Platform Admin confirmation. Do not commit bank details to the public repository or confirm the existing test submissions.
 
 ## 1. What I must test
 
