@@ -167,6 +167,18 @@ Do not stop autonomous work for these. Record exact steps and expected results f
 - [ ] Create a separate production environment with its own production configuration, secrets and database. Confirm the production app cannot accidentally use the development database or development credentials.
 - [ ] If I have a payment card and approve the storage cost, move student and profile photos from the current storage to a private R2 bucket. Keep access private and serve photos only through authorized application requests. If there is no card or no approval, keep the existing storage for now.
 
+## 2 January 2027 — Subscription payment journey audit and hardening
+
+- Cloudflare Worker logs showed four HTTP 409 responses from `POST /api/billing/quote` and one 409 from `POST /api/billing/invoices` during the user's renewal attempts. The event telemetry does not retain the response body, so the exact original 409 messages cannot be recovered. Later invoice and payment-submission requests returned 201.
+- The existing dev database contains two unreviewed submissions for the test school `Fake school`: Tier 2 invoice `NXT-INV-2027-000001` (₦54,400) and Tier 3 invoice `NXT-INV-2027-000003` (₦81,600). Both remain `pending_review`; neither has a receipt or review timestamp. Invoice `NXT-INV-2027-000002` remains invoiced without a payment submission. No payment was confirmed or any record deleted.
+- Tier 3 was incorrectly marked `live` and available in the dev database despite the owner's Coming soon decision. Added `20270102_tier3_coming_soon.sql` and applied the same update to the existing dev Worker database: Tier 3 is now `coming_soon` and unavailable. Existing quotes and payments remain unchanged.
+- Added server-side renewal quote reuse for the same school/term/tier to prevent duplicate invoices; a different outstanding plan returns a clear conflict. Payment submission now fails closed until official bank name, account name and account number are configured. Platform Admin confirmation refuses unavailable tiers.
+- The Platform Admin billing endpoint had no requests in the observed six-hour window. Platform Admin APIs initially returned 401, then later returned 200/304 after a fresh sign-in. The dashboard lacked a Billing & Renewals link; frontend navigation now exposes it and expired sessions redirect to platform login.
+- Repeated `GET /api/platform/schools` requests were traced to an unstable parsed user object in the Platform Operations effect dependency. Frontend now memoizes the platform user to prevent repeated refreshes.
+- Separate Cloudflare errors remain outside this billing fix: student photo-filter requests (`photoStatus=has_photo`) returned 500 because a SQL filter condition had no placeholder; the daily `0 3 * * *` scheduled task failed on 1 and 2 January with a Neon connection-creation timeout. These were not changed as part of the billing work.
+- Backend CI [53271680540](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53271680540) and Cloudflare dev deployment [53271680556](https://github.com/Umar-dahiru/My-School-Backend/actions/runs/53271680556) passed on commit `51992d0675cd0d53b7cc72f0b52da92720c4ba28`.
+- **Still required:** fill `src/config/billingSettings.js` with approved bank and WhatsApp details, then perform an authenticated end-to-end test of school invoice creation, payment submission and Platform Admin confirmation. Do not confirm the existing test submissions.
+
 ## 1. What I must test
 
 - [ ] Use a dedicated dev test school to exercise trial, due-soon, grace and read-only; test the exact boundary dates with the controllable-clock suite.
