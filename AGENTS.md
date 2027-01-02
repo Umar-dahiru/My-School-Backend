@@ -16,6 +16,7 @@
 - No automatic KV to R2 switch. When I get R2, we plan a one-time migration.
 - Photos are private: served only through the Worker, with a staff login or a valid QR token. No public URLs.
 - Payment proofs, when introduced, use `currentPrivateFileStorage()` on the existing `STUDENT_PHOTOS` KV binding and `paymentProofStorageKey(schoolId, uploaderId, proofId)`. Store no public URL; the Worker may serve a proof only to the uploader or an administrator of the same school. No R2 or new storage service. The payment-proof upload/retrieval flow is not active yet; legacy feature-order proof routes remain HTTP 410.
+- Billing bank name, account name, account number and WhatsApp contact are private Cloudflare Worker variables (`BILLING_BANK_NAME`, `BILLING_ACCOUNT_NAME`, `BILLING_ACCOUNT_NUMBER`, `BILLING_WHATSAPP_NUMBER`). Never commit real bank details or payment-contact data to this public repository.
 
 ## Architecture
 - Stay on Cloudflare Workers. Workers return small JSON or file responses. No PDF or QR image generation on the Worker.
