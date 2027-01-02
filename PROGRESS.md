@@ -375,3 +375,11 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - Existing platform routes remain mounted behind `authenticate` and `platformAdminOnly`; no backend route, schema, Worker, database, dependency or existing record was changed for the redesign audit.
 - The canonical subscription lifecycle and payment review endpoints remain authoritative. New UI work must call these endpoints rather than create duplicate billing logic.
 - Remaining backend work depends on proving which existing routes/data support school notes, activity filtering/export, time-bounded pilot entitlements and scheduled platform announcements. Do not create tables or infrastructure without owner approval.
+
+## 2 January 2027 — Payment confirmation RLS recovery and activation email
+
+- Fixed the payment-confirmation notification write path by setting the verified payment's `app.tenant_id` inside the existing platform-admin transaction immediately before school-scoped notification access. The existing forced tenant RLS policy remains unchanged; no policy was relaxed and no migration was added.
+- Payment confirmation now collects active school-admin email addresses and sends a branded NEXTECH SMS plan-activation email through the existing configured transactional email provider after the payment/subscription transaction commits. The message includes the school, tier, amount, academic period, active-through date and receipt number, with a blue NEXTECH lettermark/wordmark header.
+- Email-provider errors are logged without rolling back a confirmed payment or returning a false payment failure. If email is not configured, the in-app school notification remains the fallback.
+- Added regression tests for tenant-context ordering, school-admin email recipients, branded confirmation content and provider-failure isolation.
+- Source commits on `dev`: `805c75e` (implementation) and `f25e63f` (regression tests). CI results and deployment have not yet been verified; no deployment or database schema/policy change was made.
