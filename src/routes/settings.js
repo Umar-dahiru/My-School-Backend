@@ -49,6 +49,7 @@ const settingsSchema = z.object({
   promotionPassMark: z.number().int().min(0).max(100, 'The pass mark is out of 100').optional(),
   promotionMinAttendance: z.number().int().min(0).max(100, 'Attendance is a percentage (0 to 100)').optional(),
   allowParentProfilePhotos: z.boolean().optional(),
+  publicDirectoryEnabled: z.boolean().optional(),
 
   educationSections: z.record(
     z.object({ electivesEnabled: z.boolean() }).strict()
@@ -98,6 +99,10 @@ router.get('/', async (req, res) => {
     settings.shortName = registeredSchoolName.slice(0, 40);
   }
 
+  settings.publicDirectoryEnabled = Boolean((await queryOne(
+    'select public_directory_enabled as "enabled" from schools where id = $1',
+    [req.user.schoolId]
+  ))?.enabled);
   settings.educationSections = await getEducationLevelSettings();
   res.json(settings);
 });
@@ -200,6 +205,13 @@ router.put('/', adminOnly, async (req, res) => {
           [req.user.schoolId, level, sectionSettings.electivesEnabled]
         );
       }
+    }
+
+    if (input.publicDirectoryEnabled !== undefined) {
+      await client.query(
+        'update schools set public_directory_enabled = $2, updated_at = now() where id = $1',
+        [req.user.schoolId, input.publicDirectoryEnabled]
+      );
     }
 
     await logActivity(
