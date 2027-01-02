@@ -130,7 +130,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
          select $1, t.id, 'active', $2, $3, $4, $5, $6, $7, $8,
                 now(), $9, $10, $11
            from tiers t where t.id = $12
-         returning id`,
+         returning id, ends_at as "endsAt"`,
         [payment.school_id, payment.student_count, payment.price_per_student_kobo,
           payment.minimum_invoice_kobo, payment.amount_kobo, payment.academic_year,
           payment.term, payment.term_start_date, period.endsAt, period.graceEndsAt,
@@ -148,6 +148,10 @@ export function createPlatformBillingRouter(dependencies = {}) {
         `update billing_quotes set status = 'paid' where id = $1 and school_id = $2`,
         [payment.quote_id, payment.school_id]
       );
+      const activeThroughDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(new Date(subscription.endsAt));
+
       // The platform-admin transaction has platform context, not a school tenant
       // context. Set the verified payment's tenant for this transaction only so
       // the existing forced tenant RLS policy can authorize these notices.
@@ -171,7 +175,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
           where sm.school_id = $1 and sm.role = 'school_admin' and sm.status = 'active'
          on conflict (school_id, target_user_id, dedupe_key) do nothing`,
         [payment.school_id,
-          'Your ' + payment.tier_name + ' subscription payment was confirmed. Your plan is active until ' + payment.period_end_date + '. Receipt ' + receiptNumber + '.',
+          'Your ' + payment.tier_name + ' subscription payment was confirmed. Your plan is active until ' + activeThroughDate + '. Receipt ' + receiptNumber + '.',
           paymentId]
       );
       await client.query(
@@ -193,7 +197,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
         academicYear: payment.academic_year,
         term: payment.term,
         amountKobo: payment.amount_kobo,
-        periodEndDate: payment.period_end_date,
+        periodEndDate: activeThroughDate,
         receiptNumber,
         subscriptionId: subscription.id,
         emailRecipients: admins.map((admin) => admin.email),
