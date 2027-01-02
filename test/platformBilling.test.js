@@ -7,7 +7,7 @@ import { errorHandler } from '../src/middleware/errors.js';
 
 const PAYMENT_ID = '11111111-1111-4111-8111-111111111111';
 
-async function serve(user, transaction = async () => ({ confirmed: true })) {
+async function serve(user, transaction = async () => ({ confirmed: true }), dependencies = {}) {
   let transactionCalls = 0;
   const router = createPlatformBillingRouter({
     query: async () => ({ rows: [], rowCount: 0 }),
@@ -15,6 +15,7 @@ async function serve(user, transaction = async () => ({ confirmed: true })) {
       transactionCalls += 1;
       return transaction(callback);
     },
+    ...dependencies,
   });
   const app = express();
   app.use(express.json());
@@ -90,4 +91,104 @@ test('an unavailable subscription tier cannot be activated by payment confirmati
   assert.equal(response.status, 409);
   assert.match(response.body.error, /tier is not currently available/i);
   assert.equal(api.transactionCalls, 1);
+});
+
+
+test('payment confirmation scopes school notifications and emails active-plan confirmation to school admins', async (t) => {
+  const calls = [];
+  const emails = [];
+  const api = await serve({
+    id: '55555555-5555-4555-8555-555555555555',
+    role: 'platform_admin',
+    isPlatformAdmin: true,
+  }, async (callback) => callback({
+    query: async (sql) => {
+      calls.push(sql);
+      if (sql.includes('from payments p')) return { rows: [{
+        id: PAYMENT_ID,
+        school_id: '66666666-6666-4666-8666-666666666666',
+        quote_id: '77777777-7777-4777-8777-777777777777',
+        tier_id: '88888888-8888-4888-8888-888888888888',
+        student_count: 100,
+        amount_kobo: 5000000,
+        payment_reference: 'BANK-REF-123',
+        status: 'pending_review',
+        academic_year: '2026/2027',
+        term: 'First Term',
+        term_start_date: '2026-09-01',
+        period_end_date: '2026-12-18',
+        invoice_number: 'NXT-INV-2027-000001',
+        school_name: 'Example Academy',
+        school_code: 'NXT-ABC123',
+        tier_code: 'tier_2',
+        tier_name: 'Tier 2',
+        tier_availability_status: 'live',
+        is_available: true,
+        price_per_student_kobo: 40000,
+        minimum_invoice_kobo: 5000000,
+      }], rowCount: 1 };
+      if (sql.includes('coalesce(ends_at')) return { rows: [], rowCount: 0 };
+      if (sql.includes("nextval('subscription_receipt_number_seq')")) return { rows: [{ value: 12 }], rowCount: 1 };
+      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999' }], rowCount: 1 };
+      if (sql.includes('select distinct u.email')) return { rows: [{ email: 'admin@example.edu', name: 'School Admin' }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+  }), {
+    emailConfigured: () => true,
+    sendEmail: async (message) => { emails.push(message); },
+    logger: { warn() {}, error() {} },
+  });
+  t.after(() => api.close());
+
+  const response = await api.confirm();
+  assert.equal(response.status, 200);
+  assert.equal(emails.length, 1);
+  assert.deepEqual(emails[0].recipients, ['admin@example.edu']);
+  assert.equal(emails[0].fromName, 'NEXTECH SMS');
+  assert.match(emails[0].subject, /subscription is now active/i);
+  assert.match(emails[0].html, /NEXTECH/);
+  assert.match(emails[0].html, /Example Academy/);
+  assert.match(emails[0].html, /NXT-RCP-2027-000012/);
+
+  const tenantContextIndex = calls.findIndex((sql) => sql.includes("set_config('app.tenant_id'"));
+  const notificationIndex = calls.findIndex((sql) => sql.includes('insert into school_notifications'));
+  assert.ok(tenantContextIndex >= 0, 'the transaction must establish the verified school tenant');
+  assert.ok(notificationIndex > tenantContextIndex, 'the RLS-scoped notification insert must follow tenant context setup');
+});
+
+test('email provider failure does not undo an already committed payment activation', async (t) => {
+  let emailAttempted = false;
+  const api = await serve({
+    id: '55555555-5555-4555-8555-555555555555',
+    role: 'platform_admin',
+    isPlatformAdmin: true,
+  }, async (callback) => callback({
+    query: async (sql) => {
+      if (sql.includes('from payments p')) return { rows: [{
+        id: PAYMENT_ID, school_id: '66666666-6666-4666-8666-666666666666',
+        quote_id: '77777777-7777-4777-8777-777777777777', tier_id: '88888888-8888-4888-8888-888888888888',
+        student_count: 100, amount_kobo: 5000000, status: 'pending_review',
+        academic_year: '2026/2027', term: 'First Term', term_start_date: '2026-09-01',
+        period_end_date: '2026-12-18', invoice_number: 'NXT-INV-2027-000001',
+        school_name: 'Example Academy', school_code: 'NXT-ABC123', tier_name: 'Tier 2',
+        tier_code: 'tier_2', tier_availability_status: 'live', is_available: true,
+        price_per_student_kobo: 40000, minimum_invoice_kobo: 5000000,
+      }], rowCount: 1 };
+      if (sql.includes("nextval('subscription_receipt_number_seq')")) return { rows: [{ value: 13 }], rowCount: 1 };
+      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999' }], rowCount: 1 };
+      if (sql.includes('select distinct u.email')) return { rows: [{ email: 'admin@example.edu' }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+  }), {
+    emailConfigured: () => true,
+    sendEmail: async () => { emailAttempted = true; throw new Error('provider unavailable'); },
+    logger: { warn() {}, error() {} },
+  });
+  t.after(() => api.close());
+
+  const response = await api.confirm();
+  assert.equal(response.status, 200);
+  assert.equal(emailAttempted, true);
+  assert.equal(response.body.paymentId, PAYMENT_ID);
+  assert.ok(response.body.subscriptionId);
 });
