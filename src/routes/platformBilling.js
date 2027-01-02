@@ -52,7 +52,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
               p.created_at as "submittedAt", q.invoice_number as "invoiceNumber",
               q.academic_year as "academicYear", q.term, q.period_end_date as "periodEndDate",
               t.name as "tierName", t.availability_status as "tierAvailabilityStatus",
-              p.student_count as "studentCount"
+              t.is_available as "tierIsAvailable", p.student_count as "studentCount"
          from payments p
          join schools s on s.id = p.school_id
          join billing_quotes q on q.id = p.quote_id and q.school_id = p.school_id
