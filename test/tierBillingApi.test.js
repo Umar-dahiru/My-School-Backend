@@ -58,7 +58,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
           { ...tier, currency: 'NGN', sortOrder: 1 },
           { id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
             pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000',
-            currency: 'NGN', availabilityStatus: 'in_development', isAvailable: true, sortOrder: 3 },
+            currency: 'NGN', availabilityStatus: 'coming_soon', isAvailable: false, sortOrder: 3 },
         ], rowCount: 2 };
       }
       throw new Error('Unexpected query: ' + sql);
@@ -66,6 +66,7 @@ function billingDatabase({ tierAvailable = true, studentCount = 100, tenantId = 
     async queryOne(sql, params = []) {
       calls.push({ sql: sql.replace(/\\s+/g, ' ').trim(), params });
       if (/select pending_tier_id as "pendingTierId" from school_subscriptions/i.test(sql)) return null;
+      if (sql.includes('from billing_quotes')) return null;
       if (/from tiers\s+where id = \$1/i.test(sql)) return params[0] === TIER_1_ID ? tier : undefined;
       if (sql.includes('from school_subscriptions ss')) return {
         id: '66666666-6666-4666-8666-666666666666',
@@ -113,14 +114,14 @@ test('tier quote calculator rejects unsafe and negative integer inputs', () => {
   }), /supported integer range/i);
 });
 
-test('school tier catalogue exposes Tier 3 as in development', async (t) => {
+test('school tier catalogue exposes Tier 3 as coming soon and unavailable', async (t) => {
   const db = billingDatabase();
   const api = await serve(createBillingRouter(db));
   t.after(() => api.close());
   const response = await api.request('/tiers');
   assert.equal(response.status, 200);
-  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').availabilityStatus, 'in_development');
-  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').isAvailable, true);
+  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').availabilityStatus, 'coming_soon');
+  assert.equal(response.body.data.find((tier) => tier.code === 'tier_3').isAvailable, false);
 });
 
 test('school can read its current subscription and subscription history', async (t) => {
