@@ -170,13 +170,13 @@ test('quote rejects client-supplied tenant, student count or amount', async (t) 
   assert.equal(db.calls.length, 0);
 });
 
-test('quote accepts Tier 3 while its lifecycle status is in development', async (t) => {
+test('quote rejects Tier 3 while it is coming soon', async (t) => {
   const db = billingDatabase();
   const original = db.queryOne;
   db.queryOne = async (sql, params = []) => {
     if (/from tiers\s+where id = \$1/i.test(sql)) return {
       id: TIER_3_ID, code: 'tier_3', name: 'Automation & Customization',
-      pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', availabilityStatus: 'in_development', isAvailable: true,
+      pricePerStudentKobo: '60000', minimumInvoiceKobo: '7500000', availabilityStatus: 'coming_soon', isAvailable: false,
     };
     return original(sql, params);
   };
@@ -185,8 +185,9 @@ test('quote accepts Tier 3 while its lifecycle status is in development', async 
   const response = await api.request('/quote', {
     method: 'POST', body: JSON.stringify({ tierId: TIER_3_ID }),
   });
-  assert.equal(response.status, 201);
-  assert.equal(response.body.pricePerStudentKobo, 60000);
+  assert.equal(response.status, 409);
+  assert.match(response.body.error, /not available yet/i);
+  assert.equal(db.calls.some(call => call.sql.includes('insert into billing_quotes')), false);
 });
 
 test('quote refuses to operate without authenticated tenant context', async (t) => {
