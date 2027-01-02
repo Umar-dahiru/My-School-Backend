@@ -481,6 +481,35 @@ router.post('/parent-confirm-email-change', authenticate, sharedParentAccountCha
   res.json({ ok: true, email: updated.email, message: 'Your email address has been updated.' });
 });
 
+const schoolDirectoryLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: clientIpKeyGenerator });
+
+router.get('/public-schools', schoolDirectoryLimiter, async (req, res) => {
+  const input = z.object({
+    search: z.string().trim().max(100).default(''),
+    limit: z.coerce.number().int().min(1).max(30).default(20),
+  }).parse(req.query);
+  if (input.search && input.search.length < 2) {
+    throw httpError(400, 'Enter at least two characters to search schools.');
+  }
+  const result = await runWithPlatformContext(() => query(
+    `select s.id, s.name as "schoolName", s.school_code as "schoolCode",
+            coalesce(nullif(st.short_name, ''), s.name) as "shortName",
+            coalesce(st.address, '') as address
+       from schools s
+       left join settings st on st.school_id = s.id
+      where s.status = 'active'
+        and s.public_directory_enabled = true
+        and ($1 = '' or s.name ilike '%' || $1 || '%'
+             or coalesce(st.short_name, '') ilike '%' || $1 || '%'
+             or coalesce(st.address, '') ilike '%' || $1 || '%')
+      order by s.name
+      limit $2`,
+    [input.search, input.limit]
+  ));
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  res.json({ data: result.rows });
+});
+
 router.post('/parent-school-link', authenticate, sharedParentLinkLimiter, parentLinkLimiter, async (req, res) => {
   if (!req.user?.isParent) throw httpError(403, 'A Parent Portal account is required.');
   const input = parentLinkSchema.parse(req.body);
