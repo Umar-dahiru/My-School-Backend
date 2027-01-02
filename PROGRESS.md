@@ -408,3 +408,12 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - Added rate-limited `GET /api/auth/public-schools?search=...`, returning only active opted-in school name, short name, school code and configured address. Student, parent, guardian-contact and academic data are not part of this response.
 - Added `publicDirectoryEnabled` to the school-admin settings read/write contract. The setting updates the existing `schools` row; no new database, Worker, dependency or paid service was introduced.
 - Added the migration to the disposable PostgreSQL tenant integration sequence. Rehearsed it on a temporary Neon branch, verified the non-null boolean/default-false column, and applied it to the existing dev database (`Nextech SMS Cloudflare` / `nextech_sms`). Dev DB verification found 2 active schools and 0 publicly listed schools. Backend CI, Worker deployment and authenticated browser verification are pending.
+
+## 2027-01-02 — Parent school data and school-office chat reliability
+
+- Changed the parent-school chat conversation-start query to use a left join for class metadata. A parent can now start a school-office conversation for an approved child even when the student has no current class assignment; teacher conversations still require an assigned class teacher.
+- Added a regression assertion for the no-class school-office path.
+- Verified the current dev database contains one approved parent-child link, an active school, an active Tier 3 subscription, and existing student/class records. A read-only check under the nextech_worker role confirmed the approved link, student and class are visible when tenant context is established. No student or parent records were changed.
+- Current dev chat data has zero conversations and zero unexpired messages. This is not proof of a send failure; it means an authenticated parent-to-office send/receive walkthrough is still required.
+- Backend CI for the current chat change: JavaScript validation/tests and Worker bundle validation passed; disposable PostgreSQL tenant migration integration remains in progress. Cloudflare deployment has not been run for this change.
+- Full authenticated parent, assigned-teacher, school-office and cross-school chat verification remains outstanding. Do not claim end-to-end completion until those flows pass.
