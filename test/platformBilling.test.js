@@ -66,3 +66,28 @@ test('only a platform admin reaches the payment confirmation transaction', async
   assert.equal(api.transactionCalls, 1);
   assert.deepEqual(response.body, { confirmed: true });
 });
+
+
+test('an unavailable subscription tier cannot be activated by payment confirmation', async (t) => {
+  const api = await serve({
+    id: '55555555-5555-4555-8555-555555555555',
+    role: 'platform_admin',
+    isPlatformAdmin: true,
+  }, async (callback) => callback({
+    query: async () => ({
+      rows: [{
+        id: PAYMENT_ID,
+        status: 'pending_review',
+        period_end_date: '2027-05-12',
+        tier_availability_status: 'coming_soon',
+        is_available: false,
+      }],
+      rowCount: 1,
+    }),
+  }));
+  t.after(() => api.close());
+  const response = await api.confirm();
+  assert.equal(response.status, 409);
+  assert.match(response.body.error, /tier is not currently available/i);
+  assert.equal(api.transactionCalls, 1);
+});
