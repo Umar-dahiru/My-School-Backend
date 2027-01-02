@@ -129,7 +129,7 @@ export function createBillingRouter(dependencies = {}) {
               expires_at as "expiresAt", invoice_number as "invoiceNumber"
          from billing_quotes
         where school_id = $1 and academic_year = $2 and term = $3
-          and (status in ('invoiced', 'payment_submitted')
+          and (status in ('invoiced', 'payment_submitted', 'paid')
                or (status = 'quoted' and expires_at > $4))
         order by created_at desc
         limit 1`,
