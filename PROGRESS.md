@@ -383,3 +383,11 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - Email-provider errors are logged without rolling back a confirmed payment or returning a false payment failure. If email is not configured, the in-app school notification remains the fallback.
 - Added regression tests for tenant-context ordering, school-admin email recipients, branded confirmation content and provider-failure isolation.
 - The email uses the actual resolved subscription end date (including late-payment extension), not just the invoice's original closing date. Source commits on `dev`: `805c75e`, `f25e63f`, `9ef10cf` and `4386908`. CI results and deployment have not yet been verified; no deployment or database schema/policy change was made.
+
+
+## 2 January 2027 — Parent Portal approved-link visibility fix
+
+- Fixed the parent school-link query so approved parent/student relationships are not silently dropped by an inner subscription join when a school's latest subscription is read-only or administratively suspended.
+- The query now loads the latest subscription regardless of lifecycle status and includes the administrator-suspension and tier-availability fields required by the existing visibility resolver. The resolver remains the authority for whether a school link should be shown; no parent/student access boundary was relaxed.
+- Added regression coverage for links remaining visible during an administrator suspension and for links remaining hidden when no subscription exists. Existing grace/read-only and Tier 1 visibility tests remain intact.
+- Source commits on dev: 3a6a04c and 89c7f8e. CI, Cloudflare deployment and authenticated parent browser verification are still pending; do not claim the live portal is fixed until those checks pass.
