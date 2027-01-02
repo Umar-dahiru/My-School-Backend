@@ -188,6 +188,18 @@ test('parent school links remain visible in read-only but are hidden on an activ
 });
 
 
+test('parent school links remain visible when an administrator has suspended a Tier 1 school', () => {
+  assert.equal(isParentLinkVisibleForSubscription({
+    status: 'active',
+    tierCode: 'tier_1',
+    adminSuspendedAt: '2026-12-01T10:00:00.000Z',
+  }, NOW), true);
+});
+
+test('parent school links are hidden when no subscription exists', () => {
+  assert.equal(isParentLinkVisibleForSubscription(null, NOW), false);
+});
+
 test('Tier 1 trial does not inherit Tier 2 access', () => {
   const access = resolveSubscriptionAccess({
     status: 'trial', tierCode: 'tier_1',
