@@ -1,8 +1,8 @@
-// One owner-maintained block for bank-transfer instructions and proof contact.
-// Fill these values when the account details are ready. Empty values stay hidden.
+// Private Cloudflare Worker variables supply bank-transfer instructions.
+// Keep bank account details out of this public source repository.
 export const BILLING_SETTINGS = Object.freeze({
-  bankName: '',
-  accountName: '',
-  accountNumber: '',
-  whatsappNumber: '',
+  bankName: process.env.BILLING_BANK_NAME || '',
+  accountName: process.env.BILLING_ACCOUNT_NAME || '',
+  accountNumber: process.env.BILLING_ACCOUNT_NUMBER || '',
+  whatsappNumber: process.env.BILLING_WHATSAPP_NUMBER || '',
 });
