@@ -302,6 +302,7 @@ export function createBillingRouter(dependencies = {}) {
               q.price_per_student_kobo as "pricePerStudentKobo",
               q.minimum_invoice_kobo as "minimumInvoiceKobo", q.total_kobo as "totalKobo",
               q.issued_at as "issuedAt", t.code as "tierCode", t.name as "tierName",
+              t.availability_status as "tierAvailabilityStatus", t.is_available as "tierIsAvailable",
               p.id as "paymentId", p.status as "paymentStatus",
               p.receipt_number as "receiptNumber", p.receipt_issued_at as "receiptIssuedAt",
               p.reviewed_at as "confirmedAt"
