@@ -51,7 +51,8 @@ export function createPlatformBillingRouter(dependencies = {}) {
               p.amount_kobo as "amountKobo", p.payment_reference as "paymentReference",
               p.created_at as "submittedAt", q.invoice_number as "invoiceNumber",
               q.academic_year as "academicYear", q.term, q.period_end_date as "periodEndDate",
-              t.name as "tierName", p.student_count as "studentCount"
+              t.name as "tierName", t.availability_status as "tierAvailabilityStatus",
+              p.student_count as "studentCount"
          from payments p
          join schools s on s.id = p.school_id
          join billing_quotes q on q.id = p.quote_id and q.school_id = p.school_id
@@ -71,6 +72,7 @@ export function createPlatformBillingRouter(dependencies = {}) {
                 p.payment_reference, p.status, q.academic_year, q.term, q.term_start_date,
                 q.period_end_date, q.invoice_number, s.name as school_name, s.school_code,
                 t.code as tier_code, t.name as tier_name,
+                t.availability_status as tier_availability_status, t.is_available,
                 q.price_per_student_kobo, q.minimum_invoice_kobo
            from payments p
            join billing_quotes q on q.id = p.quote_id and q.school_id = p.school_id
@@ -82,6 +84,9 @@ export function createPlatformBillingRouter(dependencies = {}) {
       )).rows[0];
       if (!payment) throw httpError(404, 'Payment submission not found.');
       if (payment.status !== 'pending_review') throw httpError(409, 'This payment is no longer waiting for confirmation.');
+      if (payment.tier_availability_status !== 'live' || !payment.is_available) {
+        throw httpError(409, 'This subscription tier is not currently available and cannot be activated.');
+      }
       if (!payment.period_end_date) throw httpError(409, 'The invoice has no school closing date; payment cannot be activated safely.');
       const currentPeriod = (await client.query(
         `select coalesce(ends_at, trial_ends_at) as "currentPeriodEnd"
