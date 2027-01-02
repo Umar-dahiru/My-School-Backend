@@ -29,6 +29,7 @@ test('parent and staff chat access is bounded by approved child links and role-s
   assert.match(route, /recipient_kind = 'office'/);
   assert.match(route, /recipient_kind = 'teacher' and c\.recipient_user_id = \$2/);
   assert.match(route, /school_memberships/);
+  assert.match(route, /left join classes c on c\.school_id = st\.school_id and c\.id = st\.class_id/);
   assert.match(route, /Only a parent can start a parent-school conversation/);
   assert.match(route, /runWithTenantContext/);
 });
