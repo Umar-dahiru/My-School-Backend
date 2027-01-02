@@ -118,6 +118,33 @@ export function createBillingRouter(dependencies = {}) {
       throw httpError(409, 'School academic year and current term must be configured before requesting a quote.');
     }
 
+    // Reuse the school's existing quote/invoice for this term. This makes
+    // retries safe and prevents multiple invoices for the same renewal.
+    const outstanding = await queryOne(
+      `select id as "quoteId", tier_id as "tierId", academic_year as "academicYear",
+              term, term_start_date as "termStartDate", period_end_date as "periodEndDate",
+              enrollment_source as "enrollmentSource", student_count as "studentCount",
+              price_per_student_kobo as "pricePerStudentKobo",
+              minimum_invoice_kobo as "minimumInvoiceKobo", total_kobo as "totalKobo",
+              expires_at as "expiresAt", invoice_number as "invoiceNumber"
+         from billing_quotes
+        where school_id = $1 and academic_year = $2 and term = $3
+          and (status in ('invoiced', 'payment_submitted')
+               or (status = 'quoted' and expires_at > $4))
+        order by created_at desc
+        limit 1`,
+      [tenantId, settings.academicYear, settings.term, now()]
+    );
+    if (outstanding) {
+      if (outstanding.tierId !== tier.id) {
+        throw httpError(409, 'An invoice already exists for this term. Open the existing invoice below or contact Nextech before changing the plan.');
+      }
+      return res.status(200).json({
+        ...outstanding,
+        tier: { id: tier.id, code: tier.code, name: tier.name },
+      });
+    }
+
     const period = await queryOne(
       `select term_begins::text as "termStartDate", school_closes::text as "periodEndDate"
          from report_periods
@@ -295,6 +322,11 @@ export function createBillingRouter(dependencies = {}) {
   router.post('/invoices/:invoiceId/paid', async (req, res) => {
     const { invoiceId } = z.object({ invoiceId: z.string().uuid() }).parse(req.params);
     const tenantId = schoolId();
+    if (!BILLING_SETTINGS.bankName?.trim() ||
+        !BILLING_SETTINGS.accountName?.trim() ||
+        !BILLING_SETTINGS.accountNumber?.trim()) {
+      throw httpError(503, 'Nextech has not configured bank transfer details yet. Do not submit payment until the official details are available.');
+    }
     const invoice = await queryOne(
       `select id, tier_id as "tierId", student_count as "studentCount",
               total_kobo as "totalKobo", payment_reference as "paymentReference",
