@@ -129,7 +129,7 @@ test('payment confirmation scopes school notifications and emails active-plan co
       }], rowCount: 1 };
       if (sql.includes('coalesce(ends_at')) return { rows: [], rowCount: 0 };
       if (sql.includes("nextval('subscription_receipt_number_seq')")) return { rows: [{ value: 12 }], rowCount: 1 };
-      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999' }], rowCount: 1 };
+      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999', endsAt: '2027-03-19T23:00:00.000Z' }], rowCount: 1 };
       if (sql.includes('select distinct u.email')) return { rows: [{ email: 'admin@example.edu', name: 'School Admin' }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     },
@@ -175,7 +175,7 @@ test('email provider failure does not undo an already committed payment activati
         price_per_student_kobo: 40000, minimum_invoice_kobo: 5000000,
       }], rowCount: 1 };
       if (sql.includes("nextval('subscription_receipt_number_seq')")) return { rows: [{ value: 13 }], rowCount: 1 };
-      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999' }], rowCount: 1 };
+      if (sql.includes('insert into school_subscriptions')) return { rows: [{ id: '99999999-9999-4999-8999-999999999999', endsAt: '2027-03-19T23:00:00.000Z' }], rowCount: 1 };
       if (sql.includes('select distinct u.email')) return { rows: [{ email: 'admin@example.edu' }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     },
