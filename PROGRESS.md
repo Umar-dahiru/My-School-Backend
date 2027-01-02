@@ -391,3 +391,12 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - The query now loads the latest subscription regardless of lifecycle status and includes the administrator-suspension and tier-availability fields required by the existing visibility resolver. The resolver remains the authority for whether a school link should be shown; no parent/student access boundary was relaxed.
 - Added regression coverage for links remaining visible during an administrator suspension and for links remaining hidden when no subscription exists. Existing grace/read-only and Tier 1 visibility tests remain intact.
 - Source commits on dev: 3a6a04c and 89c7f8e. CI, Cloudflare deployment and authenticated parent browser verification are still pending; do not claim the live portal is fixed until those checks pass.
+
+
+## 2 January 2027 — Parent Portal student and school detail recovery
+
+- Follow-up audit found two additional causes of missing parent-visible records: approved-link/student queries used inner joins to `classes`, which hid otherwise valid linked students if their class association was absent or stale; and the approved-link subscription visibility check did not pass `adminSuspendedAt` into the existing lifecycle resolver.
+- Changed those class joins to left joins so a valid approved student remains visible even when class metadata is unavailable. The parent result-period query also preserves assessment periods if a class row is missing. Parent school-link visibility now passes the administrator suspension timestamp into the lifecycle resolver and strips subscription-internal fields from the response.
+- No parent authentication or approved-link ownership checks were relaxed. Parent student, results, attendance, notice, photo and school-contact endpoints continue to require the approved parent/student/school relationship.
+- Source commits on dev: `3a6a04c`, `89c7f8e`, and `9acb4a8` (latest). Backend CI run `53305832365` passed all three jobs, including JavaScript tests, disposable PostgreSQL migration/tenant integration, and Worker bundle validation. Cloudflare dev deployment run `53305832357` passed, including deployed database-readiness smoke test.
+- Remaining verification: authenticated parent browser walkthrough against the deployed dev API, confirming the approved development student appears on the dashboard, child profile, school information/contact page, and available result/attendance/notice tabs. No production student data was modified.
