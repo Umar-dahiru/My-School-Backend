@@ -368,3 +368,10 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - Unit tests cover trial/active/due-soon/grace/read-only boundaries, Lagos midnight, late and early renewal periods, stable 402 write denials, safe read access, parent chat/photo pause behavior, reminder boundaries, cross-school guessed invoice/notification IDs, and Platform Admin-only payment confirmation.
 - **Billing bank configuration:** the existing `nextech-sms-api` development Worker now has the four private `BILLING_*` bindings configured and read-back verified (bank details are intentionally not committed to this repository). The existing `src/config/billingSettings.js` reads these Worker variables. Before the first real school: run the manual test-school walkthrough; verify authenticated parent/admin browser flows and direct refresh; inspect the actual school export/print/download path. Do not confirm a real payment until bank transfer is independently verified.
 - Email lifecycle reminders remain disabled. In-app notices run on the existing daily Worker cron. Online checkout and in-app proof upload remain in `PAID_LATER.md`.
+
+## 2 January 2027 — Platform Admin redesign audit
+
+- Phase A source audit is recorded in `docs/PLATFORM_ADMIN_AUDIT.md`. It inventories the existing platform-only backend routes, their access boundary, frontend call families, billing/subscription reuse rules, missing owner workflows and support-mode risks.
+- Existing platform routes remain mounted behind `authenticate` and `platformAdminOnly`; no backend route, schema, Worker, database, dependency or existing record was changed for the redesign audit.
+- The canonical subscription lifecycle and payment review endpoints remain authoritative. New UI work must call these endpoints rather than create duplicate billing logic.
+- Remaining backend work depends on proving which existing routes/data support school notes, activity filtering/export, time-bounded pilot entitlements and scheduled platform announcements. Do not create tables or infrastructure without owner approval.
