@@ -22,7 +22,7 @@
 - Heavy work (resize, compress, QR drawing, PDF building) happens in the browser. Compress photos once in the browser. Never recompress on the server.
 
 ## Product
-- Tier 3 is being opened for development. Features: student passport photos, QR verification on result sheets, profile pictures for staff, admin and parents.
+- Tier 3 features are in development: student passport photos, QR verification on result sheets, and profile pictures for staff, admin and parents. For school billing, Tier 3 remains `coming_soon` and unavailable for purchase until the owner explicitly approves launch. Preserve existing quote/payment snapshots; never auto-confirm a pending Tier 3 payment.
 - Result sheets use a library of finished templates. Each school section picks one; schools cannot rearrange templates. Color and font customization is postponed. The supplied sample sheets are examples, and the library must support adding many templates. All templates share the same building blocks (header, student details, photo, subject table, summaries, attendance, grade key, comments, QR).
 - Keep existing report settings for headings, motto, dates, fees, principal details, signatures and notices. Report templates are fixed layouts; do not expose section visibility controls or add school-level fixed-design settings. Do not expose custom trait or rating-scale editors; existing development ratings and snapshots must be preserved.
 
