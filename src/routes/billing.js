@@ -322,11 +322,6 @@ export function createBillingRouter(dependencies = {}) {
   router.post('/invoices/:invoiceId/paid', async (req, res) => {
     const { invoiceId } = z.object({ invoiceId: z.string().uuid() }).parse(req.params);
     const tenantId = schoolId();
-    if (!BILLING_SETTINGS.bankName?.trim() ||
-        !BILLING_SETTINGS.accountName?.trim() ||
-        !BILLING_SETTINGS.accountNumber?.trim()) {
-      throw httpError(503, 'Nextech has not configured bank transfer details yet. Do not submit payment until the official details are available.');
-    }
     const invoice = await queryOne(
       `select id, tier_id as "tierId", student_count as "studentCount",
               total_kobo as "totalKobo", payment_reference as "paymentReference",
@@ -344,6 +339,11 @@ export function createBillingRouter(dependencies = {}) {
     );
     if (existing?.status === 'pending_review') {
       return res.json({ status: 'waiting_for_confirmation', paymentId: existing.id, receiptNumber: null });
+    }
+    if (!BILLING_SETTINGS.bankName?.trim() ||
+        !BILLING_SETTINGS.accountName?.trim() ||
+        !BILLING_SETTINGS.accountNumber?.trim()) {
+      throw httpError(503, 'Nextech has not configured bank transfer details yet. Do not submit payment until the official details are available.');
     }
     if (!['invoiced', 'payment_submitted'].includes(invoice.status)) {
       throw httpError(409, 'Create a current invoice before submitting payment.');
