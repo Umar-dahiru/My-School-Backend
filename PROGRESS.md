@@ -400,3 +400,11 @@ Automated SMS/WhatsApp alerts, fee collection/payments, student accounts, parent
 - No parent authentication or approved-link ownership checks were relaxed. Parent student, results, attendance, notice, photo and school-contact endpoints continue to require the approved parent/student/school relationship.
 - Source commits on dev: `3a6a04c`, `89c7f8e`, and `9acb4a8` (latest). Backend CI run `53305832365` passed all three jobs, including JavaScript tests, disposable PostgreSQL migration/tenant integration, and Worker bundle validation. Cloudflare dev deployment run `53305832357` passed, including deployed database-readiness smoke test.
 - Remaining verification: authenticated parent browser walkthrough against the deployed dev API, confirming the approved development student appears on the dashboard, child profile, school information/contact page, and available result/attendance/notice tabs. No production student data was modified.
+
+
+## 2 January 2027 — Opt-in Parent Portal school directory
+
+- Added additive migration `sql/migrations/20270102_public_school_directory.sql`; `schools.public_directory_enabled` defaults to false, so existing schools are not listed without explicit school-admin opt-in.
+- Added rate-limited `GET /api/auth/public-schools?search=...`, returning only active opted-in school name, short name, school code and configured address. Student, parent, guardian-contact and academic data are not part of this response.
+- Added `publicDirectoryEnabled` to the school-admin settings read/write contract. The setting updates the existing `schools` row; no new database, Worker, dependency or paid service was introduced.
+- Added the migration to the disposable PostgreSQL tenant integration sequence. CI, database integration, deployment and authenticated browser verification are pending.
