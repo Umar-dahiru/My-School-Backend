@@ -562,20 +562,22 @@ router.get('/parent-school-links', authenticate, async (req, res) => {
             subscription.trial_ends_at as "trialEndsAt",
             subscription.grace_ends_at as "graceEndsAt",
             subscription.ends_at as "endsAt",
+            subscription.admin_suspended_at as "adminSuspendedAt",
             subscription.tier_code as "tierCode",
+            subscription.tier_availability_status as "tierAvailabilityStatus",
             coalesce((select st.allow_parent_profile_photos from settings st where st.school_id = l.school_id), false) as "allowParentProfilePhotos",
             exists (select 1 from parent_school_profiles psp where psp.school_id = l.school_id and psp.parent_id = l.parent_id and psp.profile_photo_path is not null) as "hasProfilePhoto"
        from parent_student_links l
        join schools s on s.id = l.school_id
        join students st on st.id = l.student_id and st.school_id = l.school_id
        join classes c on c.id = st.class_id and c.school_id = l.school_id
-      join lateral (
+      left join lateral (
         select ss.status, ss.trial_ends_at, ss.grace_ends_at, ss.ends_at,
-               t.code as tier_code
+               ss.admin_suspended_at, t.code as tier_code,
+               t.availability_status as tier_availability_status
           from school_subscriptions ss
           join tiers t on t.id = ss.tier_id
          where ss.school_id = l.school_id
-           and ss.status in ('trial', 'active', 'grace')
          order by ss.created_at desc
          limit 1
       ) subscription on true
