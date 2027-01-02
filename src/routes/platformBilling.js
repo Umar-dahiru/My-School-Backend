@@ -7,9 +7,16 @@ import {
 import { httpError } from '../middleware/errors.js';
 import { platformAdminOnly } from '../middleware/auth.js';
 import { resolvePaidSubscriptionPeriod, resolveSubscriptionLifecycle } from '../utils/subscriptionLifecycle.js';
+import { isEmailConfigured, sendBlock } from '../services/email.js';
 
 export function createPlatformBillingRouter(dependencies = {}) {
-  const { query = defaultQuery, transaction = defaultTransaction } = dependencies;
+  const {
+    query = defaultQuery,
+    transaction = defaultTransaction,
+    sendEmail = sendBlock,
+    emailConfigured = isEmailConfigured,
+    logger = console,
+  } = dependencies;
   const router = Router();
   router.use(platformAdminOnly);
 
@@ -141,6 +148,20 @@ export function createPlatformBillingRouter(dependencies = {}) {
         `update billing_quotes set status = 'paid' where id = $1 and school_id = $2`,
         [payment.quote_id, payment.school_id]
       );
+      // The platform-admin transaction has platform context, not a school tenant
+      // context. Set the verified payment's tenant for this transaction only so
+      // the existing forced tenant RLS policy can authorize these notices.
+      await client.query("select set_config('app.tenant_id', $1, true)", [payment.school_id]);
+      const admins = (await client.query(
+        `select distinct u.email, u.name
+           from school_memberships sm
+           join users u on u.id = sm.user_id
+          where sm.school_id = $1 and sm.role = 'school_admin'
+            and sm.status = 'active' and u.status = 'active'
+            and u.email is not null and btrim(u.email) <> ''
+          order by u.email`,
+        [payment.school_id]
+      )).rows;
       await client.query(
         `insert into school_notifications
            (school_id, target_user_id, kind, title, body, dedupe_key)
@@ -162,9 +183,101 @@ export function createPlatformBillingRouter(dependencies = {}) {
           periodEndDate: payment.period_end_date, note: input.note,
         })]
       );
-      return { paymentId, schoolId: payment.school_id, receiptNumber, subscriptionId: subscription.id };
+      return {
+        paymentId,
+        schoolId: payment.school_id,
+        schoolName: payment.school_name,
+        schoolCode: payment.school_code,
+        tierName: payment.tier_name,
+        invoiceNumber: payment.invoice_number,
+        academicYear: payment.academic_year,
+        term: payment.term,
+        amountKobo: payment.amount_kobo,
+        periodEndDate: payment.period_end_date,
+        receiptNumber,
+        subscriptionId: subscription.id,
+        emailRecipients: admins.map((admin) => admin.email),
+      };
     });
-    res.json(result);
+
+    // Email is deliberately sent after COMMIT: a provider outage must never
+    // roll back a verified payment or the newly activated subscription.
+    const { emailRecipients = [], ...response } = result;
+    if (emailRecipients.length) {
+      if (!emailConfigured()) {
+        logger.warn?.(JSON.stringify({
+          event: 'subscription_activation_email_skipped',
+          paymentId,
+          reason: 'email_provider_not_configured',
+        }));
+      } else {
+        const amount = new Intl.NumberFormat('en-NG', {
+          style: 'currency', currency: 'NGN', maximumFractionDigits: 2,
+        }).format(Number(result.amountKobo || 0) / 100);
+        const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        })[character]);
+        const endDate = new Intl.DateTimeFormat('en-NG', {
+          dateStyle: 'long', timeZone: 'Africa/Lagos',
+        }).format(new Date(result.periodEndDate + 'T12:00:00+01:00'));
+        const subject = 'Your NEXTECH SMS subscription is now active';
+        const text = [
+          'Your payment has been confirmed and your NEXTECH SMS plan is active.',
+          '',
+          'School: ' + result.schoolName,
+          'Plan: ' + result.tierName,
+          'Invoice: ' + result.invoiceNumber,
+          'Amount: ' + amount,
+          'Academic period: ' + result.academicYear + ', ' + result.term,
+          'Active through: ' + endDate,
+          'Receipt: ' + result.receiptNumber,
+          '',
+          'Sign in to NEXTECH SMS to continue managing your school.',
+        ].join('\\n');
+        const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:32px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172033">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden">
+<tr><td style="padding:26px 32px;background:#0b5ed7">
+<table role="presentation" cellspacing="0" cellpadding="0"><tr>
+<td width="42" height="42" align="center" valign="middle" style="background:#fff;border-radius:11px;color:#0b5ed7;font-size:27px;font-weight:800">N</td>
+<td style="padding-left:12px;color:#fff;font-size:19px;font-weight:800;letter-spacing:1px">NEXTECH <span style="font-weight:400">SMS</span><div style="font-size:10px;font-weight:400;letter-spacing:2px;margin-top:3px">SCHOOL MANAGEMENT</div></td>
+</tr></table></td></tr>
+<tr><td style="padding:34px 32px 12px">
+<div style="display:inline-block;padding:7px 12px;border-radius:20px;background:#e8f7ef;color:#167344;font-size:12px;font-weight:700">PAYMENT CONFIRMED</div>
+<h1 style="margin:18px 0 10px;font-size:26px;line-height:1.25;color:#12213a">Your school plan is active.</h1>
+<p style="margin:0;color:#526078;font-size:15px;line-height:1.7">Hello, the payment for <strong>${safe(result.schoolName)}</strong> has been confirmed. Your NEXTECH SMS subscription is now active and ready to use.</p>
+</td></tr>
+<tr><td style="padding:20px 32px 28px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5eaf2;border-radius:12px">
+<tr><td style="padding:17px 18px;border-bottom:1px solid #e5eaf2"><span style="color:#738096;font-size:12px">SUBSCRIPTION PLAN</span><div style="margin-top:5px;font-size:18px;font-weight:700;color:#15243c">${safe(result.tierName)}</div></td></tr>
+<tr><td style="padding:14px 18px;border-bottom:1px solid #e5eaf2"><span style="color:#738096;font-size:12px">AMOUNT CONFIRMED</span><div style="margin-top:5px;font-size:17px;font-weight:700;color:#15243c">${safe(amount)}</div></td></tr>
+<tr><td style="padding:14px 18px;border-bottom:1px solid #e5eaf2"><span style="color:#738096;font-size:12px">ACTIVE THROUGH</span><div style="margin-top:5px;font-size:15px;font-weight:700;color:#15243c">${safe(endDate)}</div></td></tr>
+<tr><td style="padding:14px 18px"><span style="color:#738096;font-size:12px">RECEIPT NUMBER</span><div style="margin-top:5px;font-size:15px;font-weight:700;color:#15243c">${safe(result.receiptNumber)}</div></td></tr>
+</table>
+<p style="margin:18px 0 0;color:#526078;font-size:13px;line-height:1.7">Invoice ${safe(result.invoiceNumber)} · ${safe(result.academicYear)} · ${safe(result.term)}</p>
+</td></tr>
+<tr><td style="padding:0 32px 32px"><a href="https://nextechsms.vercel.app" style="display:inline-block;padding:13px 20px;border-radius:9px;background:#0b5ed7;color:#fff;text-decoration:none;font-size:14px;font-weight:700">Open NEXTECH SMS</a></td></tr>
+<tr><td style="padding:20px 32px;background:#f7f9fc;color:#8290a5;font-size:11px;line-height:1.6">This is an automated subscription confirmation from NEXTECH SMS. Please keep this email as your payment receipt reference.</td></tr>
+</table></body></html>`;
+        try {
+          await sendEmail({
+            fromName: 'NEXTECH SMS',
+            subject,
+            text,
+            html,
+            recipients: emailRecipients,
+          });
+        } catch (error) {
+          logger.error?.(JSON.stringify({
+            event: 'subscription_activation_email_failed',
+            paymentId,
+            errorClass: error?.name || 'Error',
+          }));
+        }
+      }
+    }
+    res.json(response);
   });
 
   router.post('/schools/:schoolId/trial-extension', async (req, res) => {
